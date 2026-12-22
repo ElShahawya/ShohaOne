@@ -51,7 +51,7 @@ export const NativeTopBar: React.FC<NativeTopBarProps> = ({
 
   return (
     <div
-      className={`sticky top-0 md:top-20 z-40 -mx-3 sm:mx-0 mb-4 sm:mb-5 bg-white/92 dark:bg-slate-950/92 backdrop-blur-2xl border-b md:border border-slate-200/80 dark:border-slate-800/80 rounded-none sm:rounded-3xl px-3 py-2.5 sm:p-3 shadow-xs md:shadow-sm transition-all ${className}`}
+      className={`sticky top-0 z-40 -mx-3 sm:-mx-6 lg:-mx-8 mb-4 sm:mb-5 bg-white/92 dark:bg-slate-950/92 backdrop-blur-2xl border-b border-slate-200/80 dark:border-slate-800/80 rounded-none px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 shadow-xs transition-all ${className}`}
       style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 10px)' }}
     >
       <div className="flex items-center justify-between gap-2">

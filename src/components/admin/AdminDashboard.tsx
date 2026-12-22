@@ -56,9 +56,13 @@ import {
   FileSpreadsheet,
   Newspaper,
   FileText,
-  TrainFront
+  TrainFront,
+  Bell,
+  Layers,
+  Radio
 } from 'lucide-react';
 import { useDirectory } from '../../context/DirectoryContext';
+import { useLiveUpdates } from '../../context/LiveUpdatesContext';
 import { apiUrl } from '../../lib/net';
 import { getErrorHistory, clearErrorHistory, ErrorEntry } from '../../lib/notify';
 import {
@@ -68,7 +72,9 @@ import {
 } from '../../utils/shahaBackup';
 import { ListingCard } from '../listings/ListingCard';
 import { NewsAdmin } from './NewsAdmin';
-import { LiveOperationsAdminTab } from './LiveOperationsAdminTab';
+import { TrainsAdminTab } from './TrainsAdminTab';
+import { DynamicModulesAdminTab } from './DynamicModulesAdminTab';
+import { InstantBroadcastAdminTab } from './InstantBroadcastAdminTab';
 import { SiteTextsAdmin } from './SiteTextsAdmin';
 import {
   Listing,
@@ -306,12 +312,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     deleteAdminMember,
     villageNews
   } = useDirectory();
+  const { trains: liveTrains, dynamicModules: liveDynamicModules, broadcasts: liveBroadcasts } = useLiveUpdates();
 
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'overview' | 'live_ops' | 'listings' | 'requests' | 'reports' | 'categories' | 'ads' | 'news' | 'texts' | 'emergency' | 'blood' | 'charity' | 'badges' | 'aid' | 'messages' | 'community_pages' | 'reviews' | 'users' | 'admins' | 'audit' | 'settings' | 'claims' | 'suggestions' | 'quality' | 'import' | 'flags' | 'platform_credits' | 'mansoura_schedule'
+    'overview' | 'trains' | 'dynamic_modules' | 'broadcasts' | 'listings' | 'requests' | 'reports' | 'categories' | 'ads' | 'news' | 'texts' | 'emergency' | 'blood' | 'charity' | 'badges' | 'aid' | 'messages' | 'community_pages' | 'reviews' | 'users' | 'admins' | 'audit' | 'settings' | 'claims' | 'suggestions' | 'quality' | 'import' | 'flags' | 'platform_credits' | 'mansoura_schedule'
   >('overview');
 
-  const [tabGroupFilter, setTabGroupFilter] = useState<'all' | 'directory' | 'moderation' | 'community' | 'system'>('all');
+  const [tabGroupFilter, setTabGroupFilter] = useState<'all' | 'live' | 'directory' | 'moderation' | 'community' | 'system'>('all');
   const [tabQuickSearch, setTabQuickSearch] = useState('');
   const isTabLoading = false;
 
@@ -470,6 +477,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const allowedTabIds = React.useMemo(() => {
     const map: { id: string; ok: boolean }[] = [
       { id: 'overview', ok: hasPermission('manage_overview') },
+      { id: 'trains', ok: isOwner || hasPermission('manage_overview') || hasPermission('manage_listings') },
+      { id: 'dynamic_modules', ok: isOwner || hasPermission('manage_overview') || hasPermission('manage_ads') },
+      { id: 'broadcasts', ok: isOwner || hasPermission('manage_overview') || hasPermission('manage_news') },
       { id: 'listings', ok: hasPermission('manage_listings') },
       { id: 'categories', ok: hasPermission('manage_categories') },
       { id: 'ads', ok: hasPermission('manage_ads') },
@@ -904,11 +914,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8">
         
         {/* Admin Tab Group Filter & Quick Jump Search */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 mb-6 shadow-xs space-y-3">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-3.5 sm:p-4 mb-6 shadow-xs space-y-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center gap-1.5 flex-wrap">
               {[
-                { id: 'all', label: 'كل الأقسام' },
+                { id: 'all', label: 'الكل' },
+                { id: 'live', label: 'التحكم الفوري أونلاين' },
                 { id: 'directory', label: 'الدليل والمحتوى' },
                 { id: 'moderation', label: 'الطلبات والرقابة' },
                 { id: 'community', label: 'المجتمع والطوارئ' },
@@ -918,9 +929,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   key={group.id}
                   type="button"
                   onClick={() => setTabGroupFilter(group.id as typeof tabGroupFilter)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
                     tabGroupFilter === group.id
-                      ? 'bg-slate-900 text-white dark:bg-blue-600'
+                      ? group.id === 'live'
+                        ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
+                        : 'bg-slate-900 text-white dark:bg-emerald-600'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                   }`}
                 >
@@ -935,7 +948,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 value={tabQuickSearch}
                 onChange={(e) => setTabQuickSearch(e.target.value)}
                 placeholder="بحث سريع عن أداة أو قسم..."
-                className="w-full pr-9 pl-3 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-500"
+                className="w-full pr-9 pl-3 py-1.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-emerald-500"
               />
               <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
@@ -945,12 +958,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <HorizontalScrollStrip contentClassName="pb-1 pt-1" ariaLabel="أقسام لوحة التحكم">
             <div className="flex items-center gap-2 w-max">
               {[
-                { id: 'overview', label: 'الإحصائيات والقيادة', icon: BarChart3, permission: 'manage_overview' as AdminPermission, group: 'all' },
-                { id: 'live_ops', label: 'القطارات والإضافات الفورية', icon: TrainFront, highlight: true, permission: 'manage_overview' as AdminPermission, group: 'all' },
+                { id: 'overview', label: 'الرئيسية والقيادة', icon: BarChart3, permission: 'manage_overview' as AdminPermission, group: 'all' },
+                { id: 'trains', label: `مواعيد القطارات (${liveTrains.length})`, icon: TrainFront, accent: 'emerald' as const, group: 'live' },
+                { id: 'dynamic_modules', label: `الإضافات الفورية (${liveDynamicModules.length})`, icon: Layers, accent: 'violet' as const, group: 'live' },
+                { id: 'broadcasts', label: `الإشعارات الفورية (${liveBroadcasts.length})`, icon: Bell, accent: 'rose' as const, group: 'live' },
                 { id: 'listings', label: `الأرقام والخدمات (${listings.length})`, icon: ListPlus, permission: 'manage_listings' as AdminPermission, group: 'directory' },
                 { id: 'categories', label: `الأقسام (${categories.length})`, icon: FolderTree, permission: 'manage_categories' as AdminPermission, group: 'directory' },
                 { id: 'ads', label: `الإعلانات والبانرات (${advertisements.length})`, icon: Megaphone, highlight: true, permission: 'manage_ads' as AdminPermission, group: 'directory' },
-                { id: 'news', label: `أخبار شها (${villageNews.length})`, icon: Newspaper, highlight: true, permission: 'manage_news' as AdminPermission, group: 'directory' },
+                { id: 'news', label: `أخبار شها (${villageNews.length})`, icon: Newspaper, highlight: true, permission: 'manage_news' as AdminPermission, group: 'live' },
                 { id: 'badges', label: `علامات التوثيق (${verificationBadges.length})`, icon: ShieldCheck, highlight: true, permission: 'manage_badges' as AdminPermission, group: 'directory' },
                 { id: 'texts', label: 'المحتوى والنصوص', icon: FileText, highlight: true, permission: 'manage_texts' as AdminPermission, group: 'directory' },
                 { id: 'requests', label: `طلبات الإضافة (${pendingRequests.length})`, icon: Inbox, badge: pendingRequests.length, permission: 'manage_requests' as AdminPermission, group: 'moderation' },
@@ -975,22 +990,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 { id: 'settings', label: 'الإعدادات والأمان', icon: Settings, permission: 'manage_settings' as AdminPermission, group: 'system' }
               ]
                 .filter(tab => (!tab.ownerOnly || isOwner) && (!(tab as any).permission || hasPermission((tab as any).permission)))
+                .filter(tab => allowedTabIds.includes(tab.id))
                 .filter(tab => tabGroupFilter === 'all' || tab.group === 'all' || tab.group === tabGroupFilter)
                 .filter(tab => !tabQuickSearch.trim() || tab.label.toLowerCase().includes(tabQuickSearch.trim().toLowerCase()))
                 .map(tab => {
                   const Icon = tab.icon;
                   const isActive = activeAdminTab === tab.id;
+                  const accentClass =
+                    (tab as any).accent === 'emerald'
+                      ? isActive
+                        ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25'
+                        : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
+                      : (tab as any).accent === 'violet'
+                      ? isActive
+                        ? 'bg-violet-600 text-white shadow-md shadow-violet-600/25'
+                        : 'bg-violet-50 dark:bg-violet-950/40 text-violet-800 dark:text-violet-200 border border-violet-200 dark:border-violet-800 hover:bg-violet-100'
+                      : (tab as any).accent === 'rose'
+                      ? isActive
+                        ? 'bg-rose-600 text-white shadow-md shadow-rose-600/25'
+                        : 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800 hover:bg-rose-100'
+                      : isActive
+                      ? 'bg-slate-900 dark:bg-emerald-600 text-white shadow-md'
+                      : tab.highlight
+                      ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800 hover:bg-amber-100'
+                      : 'bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-400';
+
                   return (
                     <button
                       key={tab.id}
+                      type="button"
                       onClick={() => handleTabChange(tab.id as any)}
-                      className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold shrink-0 transition-all cursor-pointer ${
-                        isActive
-                          ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
-                          : tab.highlight
-                          ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800 hover:bg-amber-100'
-                          : 'bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-blue-400'
-                      }`}
+                      className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-black shrink-0 transition-all cursor-pointer ${accentClass}`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
                       <span>{tab.label}</span>
@@ -1026,44 +1056,103 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {activeAdminTab === 'overview' && hasPermission('manage_overview') && (
           <div className="space-y-6">
             {/* Quick Actions Command Bar */}
-            <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">مركز القيادة السريع</h2>
-                <p className="text-xs text-slate-500">تحكم فوري في خدمات القرية، المراجعات المعلقة، والنسخ الاحتياطي</p>
+            <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                    <Radio className="w-4 h-4 text-emerald-600" />
+                    <span>مركز القيادة والتحكم الفوري</span>
+                  </h2>
+                  <p className="text-xs text-slate-500">وصول مباشر بنقرة واحدة للقطارات، الإضافات الفورية، الإشعارات، والخدمات</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleTabChange('listings');
+                      setEditingListing({
+                        categoryId: 'doctors',
+                        name: '',
+                        phone: '',
+                        status: 'active',
+                        isVerified: true
+                      });
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>إضافة خدمة</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExportData('csv')}
+                    className="px-3.5 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 hover:bg-blue-100 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExportData('json')}
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>JSON</span>
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+
+              {/* 3 Dedicated One-Tap Live Launchers */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                 <button
                   type="button"
-                  onClick={() => {
-                    handleTabChange('listings');
-                    setEditingListing({
-                      categoryId: 'doctors',
-                      name: '',
-                      phone: '',
-                      status: 'active',
-                      isVerified: true
-                    });
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                  onClick={() => handleTabChange('trains')}
+                  className="p-3.5 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 hover:border-emerald-500 text-right flex items-center justify-between gap-3 cursor-pointer transition-all"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>إضافة خدمة جديدة</span>
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                      <TrainFront className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <div className="text-xs font-black text-slate-900 dark:text-white">مواعيد القطارات</div>
+                      <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold">{liveTrains.length} موعد مسجل</div>
+                    </div>
+                  </div>
+                  <Plus className="w-4 h-4 text-emerald-600 shrink-0" />
                 </button>
+
                 <button
                   type="button"
-                  onClick={() => handleExportData('csv')}
-                  className="px-3.5 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 hover:bg-blue-100 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                  onClick={() => handleTabChange('dynamic_modules')}
+                  className="p-3.5 rounded-2xl bg-violet-50/80 dark:bg-violet-950/35 border border-violet-200 dark:border-violet-800/70 hover:border-violet-500 text-right flex items-center justify-between gap-3 cursor-pointer transition-all"
                 >
-                  <Download className="w-4 h-4" />
-                  <span>تصدير CSV</span>
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-9 h-9 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0">
+                      <Layers className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <div className="text-xs font-black text-slate-900 dark:text-white">الإضافات الفورية</div>
+                      <div className="text-[11px] text-violet-700 dark:text-violet-300 font-bold">{liveDynamicModules.length} بطاقة وقسم</div>
+                    </div>
+                  </div>
+                  <Plus className="w-4 h-4 text-violet-600 shrink-0" />
                 </button>
+
                 <button
                   type="button"
-                  onClick={() => handleExportData('json')}
-                  className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                  onClick={() => handleTabChange('broadcasts')}
+                  className="p-3.5 rounded-2xl bg-rose-50/80 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/70 hover:border-rose-500 text-right flex items-center justify-between gap-3 cursor-pointer transition-all"
                 >
-                  <Download className="w-4 h-4" />
-                  <span>نسخة JSON</span>
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
+                      <Bell className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <div className="text-xs font-black text-slate-900 dark:text-white">بث إشعار فوري</div>
+                      <div className="text-[11px] text-rose-700 dark:text-rose-300 font-bold">{liveBroadcasts.length} إشعار مرسل</div>
+                    </div>
+                  </div>
+                  <Plus className="w-4 h-4 text-rose-600 shrink-0" />
                 </button>
               </div>
             </div>
@@ -3739,9 +3828,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* ================= LIVE TRAINS, MODULES & INSTANT BROADCASTS TAB ================= */}
-        {activeAdminTab === 'live_ops' && (
-          <LiveOperationsAdminTab onSuccessToast={onSuccessToast} />
+        {/* ================= SEPARATE LIVE CONTROL TABS ================= */}
+        {activeAdminTab === 'trains' && (
+          <TrainsAdminTab onSuccessToast={onSuccessToast} />
+        )}
+
+        {activeAdminTab === 'dynamic_modules' && (
+          <DynamicModulesAdminTab onSuccessToast={onSuccessToast} />
+        )}
+
+        {activeAdminTab === 'broadcasts' && (
+          <InstantBroadcastAdminTab onSuccessToast={onSuccessToast} />
         )}
 
         {/* ================= VILLAGE NEWS TAB ================= */}

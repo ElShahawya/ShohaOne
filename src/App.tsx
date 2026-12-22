@@ -350,11 +350,13 @@ function DirectoryMain() {
     else if (tab === 'account') navigateTo({ page: 'account' });
     else if (tab === 'provider') navigateTo({ page: 'provider' });
     else if (tab === 'chat') navigateTo({ page: 'chat' });
+    else if (tab === 'workspace') navigateTo({ page: 'workspace' });
+    else if (tab === 'trains') navigateTo({ page: 'trains' });
     else if (tab === 'about') navigateTo({ page: 'about' });
     else if (tab === 'admin') navigateTo({ page: 'admin' });
   };
 
-  // Root tabs keep the native bottom tab bar; all sub-screens open FULL-SCREEN on mobile
+  // Root tabs keep the native bottom tab bar; all sub-screens open FULL-SCREEN on mobile & desktop
   const isRootTab =
     currentRoute.page === 'home' ||
     currentRoute.page === 'categories' ||
@@ -414,8 +416,8 @@ function DirectoryMain() {
         </div>
       )}
 
-      {/* Global Header: hidden on mobile when inside a Full-Screen Native Sub-Page */}
-      <div className={isFullScreenSubPage ? 'hidden md:block' : 'block'}>
+      {/* Global Header: shown only on root tabs; ALL sub-pages open true Full-Screen Native */}
+      {!isFullScreenSubPage && (
         <Header
           onOpenAddService={() => {
             setDefaultAddCatId(undefined);
@@ -426,7 +428,7 @@ function DirectoryMain() {
           onNavigateTab={handleGlobalNavigateTab}
           activeTab={activeTabKey}
         />
-      </div>
+      )}
 
       {/* Real-time Admin Instant Broadcast Banner */}
       <LiveBroadcastBanner />
@@ -442,7 +444,7 @@ function DirectoryMain() {
           id="main-content"
           className={
             isFullScreenSubPage
-              ? 'w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-0 md:pt-6 pb-10 min-h-[100dvh] overflow-x-clip'
+              ? 'w-full max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-0 pb-12 min-h-[100dvh] overflow-x-clip'
               : 'w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-28 md:pb-12 min-h-[75vh] overflow-x-clip'
           }
         >
