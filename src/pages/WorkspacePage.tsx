@@ -35,7 +35,9 @@ import {
   Scale,
   Wrench,
   HardHat,
-  Scissors
+  Scissors,
+  Upload,
+  FolderArchive
 } from 'lucide-react';
 import {
   useWorkspace,
@@ -50,6 +52,11 @@ import {
 import { useDirectory } from '../context/DirectoryContext';
 import { matchesQuery } from '../utils/search';
 import { escapeHtml } from '../lib/security';
+import {
+  downloadWorkspaceBackupZip,
+  inspectBackupFile,
+  type BackupInspectionResult
+} from '../utils/shahaBackup';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { CustomSelect } from '../components/common/CustomSelect';
 import { navigateTo } from '../utils/navigation';
@@ -136,13 +143,18 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
     upsertStaffMember,
     deleteStaffMember,
     syncNow,
-    exportOwnWorkspaceJson
+    exportOwnWorkspaceJson,
+    restoreWorkspaceData
   } = useWorkspace();
 
   const [activeTab, setActiveTab] = useState<WorkspaceTabId>(activityConfig.tabs[0]?.id || 'overview');
   const [searchTerm, setSearchTerm] = useState('');
   const [businessNameDraft, setBusinessNameDraft] = useState(workspace.businessName || '');
   const [showExportConfirm, setShowExportConfirm] = useState(false);
+  const [backupModalTab, setBackupModalTab] = useState<'export' | 'restore'>('export');
+  const [isExportingZip, setIsExportingZip] = useState(false);
+  const [restoreInspection, setRestoreInspection] = useState<BackupInspectionResult | null>(null);
+  const [isInspectingBackup, setIsInspectingBackup] = useState(false);
 
   // One-time initial activation state (ONLY shown if user registered as citizen without a locked business activity)
   const [initialRolePick, setInitialRolePick] = useState<UserRoleType>('shop');
@@ -631,7 +643,23 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
     onShowToast?.('تم تصدير كشف الحسابات بصيغة CSV.', 'success');
   };
 
-  const handleExportBackup = () => {
+  const handleExportBackupZip = async () => {
+    setIsExportingZip(true);
+    try {
+      const manifest = await downloadWorkspaceBackupZip(workspace, activityConfig.workspaceTitleAr);
+      setShowExportConfirm(false);
+      onShowToast?.(
+        `تم تنزيل حزمة .shaha.zip المنظّمة (${Object.keys(manifest.files).length} ملفات موثقة بـ SHA-256).`,
+        'success'
+      );
+    } catch {
+      onShowToast?.('تعذّر إنشاء حزمة النسخة الاحتياطية المضغوطة.', 'error');
+    } finally {
+      setIsExportingZip(false);
+    }
+  };
+
+  const handleExportBackupLegacyJson = () => {
     const blob = new Blob([exportOwnWorkspaceJson()], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -639,8 +667,35 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
     a.download = `shaha-workspace-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    onShowToast?.('تم تنزيل نسخة JSON الاحتياطية على جهازك فقط.', 'success');
+  };
+
+  const handleInspectRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsInspectingBackup(true);
+    try {
+      const report = await inspectBackupFile(file);
+      setRestoreInspection(report);
+    } finally {
+      setIsInspectingBackup(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleApplyRestore = (mode: 'merge' | 'replace') => {
+    if (!restoreInspection?.valid || restoreInspection.scope !== 'workspace' || !restoreInspection.workspaceData) {
+      return;
+    }
+    restoreWorkspaceData(restoreInspection.workspaceData, mode);
+    setRestoreInspection(null);
     setShowExportConfirm(false);
-    onShowToast?.('تم تنزيل نسختك الاحتياطية الخاصة على جهازك فقط.', 'success');
+    onShowToast?.(
+      mode === 'merge'
+        ? 'تم دمج بيانات النسخة الاحتياطية بنجاح دون فقدان سجلاتك الحالية.'
+        : 'تمت استعادة النسخة الاحتياطية بالكامل بنجاح.',
+      'success'
+    );
   };
 
   const RoleIcon = ROLE_ICONS[workspace.activityType] || Briefcase;
@@ -1472,20 +1527,157 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
         </div>
       )}
 
-      {/* Owner-Confirmed Private Backup Modal */}
+      {/* Structured .shaha.zip Backup & Verified Restore Center */}
       {showExportConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm" onClick={() => setShowExportConfirm(false)}>
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-black text-sm">
-              <ShieldCheck className="w-5 h-5" /> تأكيد تنزيل نسخة احتياطية خاصة
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm"
+          onClick={() => setShowExportConfirm(false)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-black text-sm">
+                <FolderArchive className="w-5 h-5" /> مركز النسخ الاحتياطي والاستعادة (.shaha.zip)
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowExportConfirm(false)}
+                className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              تحتوي هذه النسخة على كافة بيانات مساحة عملك (العناصر، العملاء، العمليات، الحسابات، الديون، الموردين، والفريق). احفظها بمكان آمن ولا تشاركها بدون إذن.
-            </p>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowExportConfirm(false)} className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold cursor-pointer">إلغاء</button>
-              <button type="button" onClick={handleExportBackup} className="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-black cursor-pointer">تأكيد التنزيل</button>
+
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setBackupModalTab('export')}
+                className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                  backupModalTab === 'export'
+                    ? 'bg-emerald-700 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                إنشاء حزمة .shaha.zip
+              </button>
+              <button
+                type="button"
+                onClick={() => setBackupModalTab('restore')}
+                className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                  backupModalTab === 'restore'
+                    ? 'bg-emerald-700 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                فحص واستعادة نسخة
+              </button>
             </div>
+
+            {backupModalTab === 'export' ? (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  يُنشئ النظام حزمة مضغوطة منظّمة بصيغة <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">.shaha.zip</span> مقسّمة إلى مجلدات مرتبة مع ملفات Excel (CSV) وبصمة تحقق رقمية <span className="font-mono font-bold">SHA-256</span> لكل ملف لضمان عدم تلف البيانات.
+                </p>
+
+                <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 space-y-1.5 text-[11px] font-mono text-slate-700 dark:text-slate-300" dir="ltr">
+                  <div className="font-bold text-emerald-700 dark:text-emerald-400">shaha-workspace-{workspace.activityType}.shaha.zip</div>
+                  <div className="pl-3">├── manifest.json <span className="text-slate-400">(SHA-256 checksums)</span></div>
+                  <div className="pl-3">├── README_AR.txt</div>
+                  <div className="pl-3">├── 01_meta/workspace_profile.json</div>
+                  <div className="pl-3">├── 02_catalog/items.json <span className="text-slate-400">({workspace.items.length})</span></div>
+                  <div className="pl-3">├── 03_people/clients, suppliers, staff <span className="text-slate-400">({workspace.clients.length + workspace.suppliers.length + workspace.staff.length})</span></div>
+                  <div className="pl-3">├── 04_operations/records.json <span className="text-slate-400">({workspace.records.length})</span></div>
+                  <div className="pl-3">├── 05_finance/daily_ledger & debts <span className="text-slate-400">({workspace.ledger.length + workspace.debts.length})</span></div>
+                  <div className="pl-3">└── 06_excel_csv/*.csv <span className="text-slate-400">(4 Arabic Excel files)</span></div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={handleExportBackupLegacyJson}
+                    className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold cursor-pointer"
+                  >
+                    تنزيل JSON مفرد
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isExportingZip}
+                    onClick={handleExportBackupZip}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>{isExportingZip ? 'جاري ضغط وتوثيق الحزمة...' : 'تنزيل حزمة .shaha.zip'}</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  اختر ملف <span className="font-mono font-bold">.shaha.zip</span> (أو <span className="font-mono font-bold">.json</span>) لفحص سلامة كل ملف والتحقق من بصمات SHA-256 قبل الاستعادة.
+                </p>
+
+                <label className="flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed border-emerald-400/60 bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer">
+                  <Upload className="w-6 h-6 text-emerald-700 dark:text-emerald-400" />
+                  <span className="text-xs font-black text-emerald-800 dark:text-emerald-300">
+                    {isInspectingBackup ? 'جاري فحص بصمات SHA-256...' : 'اضغط لاختيار ملف النسخة الاحتياطية (.shaha.zip)'}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".zip,.shaha.zip,.json"
+                    onChange={handleInspectRestoreFile}
+                    className="hidden"
+                  />
+                </label>
+
+                {restoreInspection && (
+                  <div className="space-y-3 rounded-2xl border border-slate-200 dark:border-slate-700 p-3.5 bg-slate-50 dark:bg-slate-800/60">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-xs font-black inline-flex items-center gap-1.5 ${restoreInspection.valid ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'}`}>
+                        {restoreInspection.valid ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+                        {restoreInspection.valid ? 'تم التحقق من سلامة الحزمة بنسبة 100%' : restoreInspection.error || 'حزمة غير صالحة'}
+                      </span>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                        {restoreInspection.format}
+                      </span>
+                    </div>
+
+                    {restoreInspection.fileChecks.length > 0 && (
+                      <div className="max-h-36 overflow-y-auto space-y-1 text-[11px] font-mono" dir="ltr">
+                        {restoreInspection.fileChecks.map(fc => (
+                          <div key={fc.path} className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-white dark:bg-slate-900">
+                            <span className="truncate text-slate-700 dark:text-slate-300">{fc.path}</span>
+                            <span className={fc.status === 'ok' ? 'text-emerald-600 font-bold' : 'text-rose-600 font-bold'}>
+                              {fc.status === 'ok' ? `✓ ${fc.sha256Short}` : fc.status}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {restoreInspection.valid && restoreInspection.scope === 'workspace' && (
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleApplyRestore('merge')}
+                          className="py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer"
+                        >
+                          دمج ذكي مع الحالي
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleApplyRestore('replace')}
+                          className="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black cursor-pointer"
+                        >
+                          استبدال كامل بالنسخة
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

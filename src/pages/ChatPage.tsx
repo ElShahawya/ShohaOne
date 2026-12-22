@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { MessageCircle, Send, ShieldCheck, CheckCheck, Plus, User } from 'lucide-react';
 import { useDirectory } from '../context/DirectoryContext';
 import { readCache, scheduleCacheWrite } from '../utils/storage';
+import { fetchUserChatThreads, sendCloudChatMessage } from '../lib/communityCloudSync';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { goBack } from '../utils/navigation';
 
@@ -79,6 +80,40 @@ export const ChatPage: React.FC<ChatPageProps> = ({
     setActiveThreadId(initialPartnerId);
   }, [initialPartnerId, initialPartnerName]);
 
+  // Hydrate private chat threads from Firestore for signed-in users
+  useEffect(() => {
+    if (!currentUser?.uid) return;
+    let cancelled = false;
+    fetchUserChatThreads().then(remote => {
+      if (cancelled || !remote || remote.length === 0) return;
+      setThreads(prev => {
+        const map = new Map<string, ChatThread>();
+        prev.forEach(t => map.set(t.id, t));
+        remote.forEach(rt => {
+          map.set(rt.id, {
+            id: rt.id,
+            partnerName: rt.partnerName,
+            partnerType: rt.partnerType,
+            updatedAt: rt.updatedAt,
+            messages: rt.messages.map(m => ({
+              id: m.id,
+              sender: m.senderId === currentUser.uid ? 'me' : 'partner',
+              text: m.text,
+              createdAt: m.createdAt,
+              isRead: m.isRead
+            }))
+          });
+        });
+        const next = Array.from(map.values());
+        scheduleCacheWrite('shaha_chat_threads_v1', next);
+        return next;
+      });
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.uid]);
+
   const activeThread = threads.find(t => t.id === activeThreadId) || threads[0];
 
   useEffect(() => {
@@ -108,6 +143,18 @@ export const ChatPage: React.FC<ChatPageProps> = ({
       return next;
     });
     setDraft('');
+
+    // Sync private chat message to Firestore when signed in
+    if (currentUser?.uid) {
+      void sendCloudChatMessage({
+        threadId: activeThread.id,
+        partnerName: activeThread.partnerName,
+        partnerType: activeThread.partnerType,
+        messageId: msg.id,
+        text,
+        senderName: currentUser.displayName || 'مستخدم شها ون'
+      });
+    }
 
     // Forward admin support messages directly to the real admin inbox
     if (activeThread.partnerType === 'admin') {

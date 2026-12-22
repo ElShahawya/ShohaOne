@@ -695,6 +695,7 @@ interface WorkspaceContextType {
 
   syncNow: () => Promise<boolean>;
   exportOwnWorkspaceJson: () => string;
+  restoreWorkspaceData: (incoming: Partial<WorkspaceData>, mode: 'merge' | 'replace') => void;
   resetLocalWorkspaceAndOnboarding: () => void;
 }
 
@@ -1242,6 +1243,56 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setLastSyncedAt(null);
   }, [ownerId]);
 
+  const restoreWorkspaceData = useCallback(
+    (incoming: Partial<WorkspaceData>, mode: 'merge' | 'replace') => {
+      const now = new Date().toISOString();
+      const mergeById = <T extends { id: string }>(existing: T[], added?: T[]): T[] => {
+        if (!Array.isArray(added) || added.length === 0) return existing;
+        const map = new Map<string, T>();
+        existing.forEach(e => map.set(e.id, e));
+        added.forEach(a => {
+          if (a && a.id) map.set(a.id, a);
+        });
+        return Array.from(map.values());
+      };
+
+      const next: WorkspaceData =
+        mode === 'replace'
+          ? {
+              ...workspace,
+              businessName: incoming.businessName || workspace.businessName,
+              items: Array.isArray(incoming.items) ? incoming.items : [],
+              clients: Array.isArray(incoming.clients) ? incoming.clients : [],
+              records: Array.isArray(incoming.records) ? incoming.records : [],
+              ledger: Array.isArray(incoming.ledger) ? incoming.ledger : [],
+              debts: Array.isArray(incoming.debts) ? incoming.debts : [],
+              suppliers: Array.isArray(incoming.suppliers) ? incoming.suppliers : [],
+              staff: Array.isArray(incoming.staff) ? incoming.staff : [],
+              updatedAt: now
+            }
+          : {
+              ...workspace,
+              businessName: workspace.businessName || incoming.businessName || '',
+              items: mergeById(workspace.items, incoming.items),
+              clients: mergeById(workspace.clients, incoming.clients),
+              records: mergeById(workspace.records, incoming.records),
+              ledger: mergeById(workspace.ledger, incoming.ledger),
+              debts: mergeById(workspace.debts, incoming.debts),
+              suppliers: mergeById(workspace.suppliers, incoming.suppliers),
+              staff: mergeById(workspace.staff, incoming.staff),
+              updatedAt: now
+            };
+
+      persistWorkspace(next);
+      enqueueOp('meta', 'upsert', {
+        businessName: next.businessName,
+        restoredAt: now,
+        restoreMode: mode
+      });
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
   const activityConfig =
     WORKSPACE_ACTIVITY_REGISTRY[workspace.activityType] || WORKSPACE_ACTIVITY_REGISTRY.other;
 
@@ -1278,6 +1329,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         deleteStaffMember,
         syncNow,
         exportOwnWorkspaceJson,
+        restoreWorkspaceData,
         resetLocalWorkspaceAndOnboarding
       }}
     >

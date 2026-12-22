@@ -1,5 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { readCache, scheduleCacheWrite } from '../utils/storage';
+import { auth } from '../lib/firebase';
+import {
+  fetchPublicCollection,
+  syncPublicDoc,
+  updatePublicDoc,
+  syncUserOrderOrBooking,
+  loadPrivateHubState,
+  savePrivateHubState
+} from '../lib/communityCloudSync';
 
 // ── Ask the Village (اسأل القرية) ────────────────────────────────────
 export interface VillageAnswer {
@@ -365,6 +374,53 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
     ...readCache<Partial<UserPreferences>>('shaha_user_prefs_v1', {})
   }));
 
+  // Hydrate public community collections & private user hub from Firestore when available
+  useEffect(() => {
+    let cancelled = false;
+    const mergeById = <T extends { id: string }>(local: T[], remote: T[] | null): T[] => {
+      if (!remote || remote.length === 0) return local;
+      const map = new Map<string, T>();
+      remote.forEach(item => map.set(item.id, item));
+      local.forEach(item => {
+        if (!map.has(item.id)) map.set(item.id, item);
+      });
+      return Array.from(map.values());
+    };
+
+    const hydrateFromCloud = async () => {
+      const [remoteQ, remoteMkt, remoteRe, remoteJobs, privateState] = await Promise.all([
+        fetchPublicCollection<VillageQuestion>('village_questions'),
+        fetchPublicCollection<MarketplaceItem>('marketplace_items'),
+        fetchPublicCollection<RealEstateListing>('real_estate_listings'),
+        fetchPublicCollection<JobPost>('job_posts'),
+        loadPrivateHubState()
+      ]);
+      if (cancelled) return;
+
+      if (remoteQ) setQuestions(prev => mergeById(prev, remoteQ));
+      if (remoteMkt) setMarketplaceItems(prev => mergeById(prev, remoteMkt));
+      if (remoteRe) setRealEstateListings(prev => mergeById(prev, remoteRe));
+      if (remoteJobs) setJobPosts(prev => mergeById(prev, remoteJobs));
+
+      if (privateState) {
+        if (Array.isArray(privateState.walletEntries) && privateState.walletEntries.length > 0) {
+          setWalletEntries(prev => (prev.length === 0 ? (privateState.walletEntries as WalletEntry[]) : prev));
+        }
+        if (typeof privateState.monthlyBudget === 'number' && privateState.monthlyBudget > 0) {
+          setMonthlyBudgetState(privateState.monthlyBudget);
+        }
+        if (Array.isArray(privateState.cashbackBalances) && privateState.cashbackBalances.length > 0) {
+          setCashbackBalances(prev => (prev.length === 0 ? (privateState.cashbackBalances as CashbackBalance[]) : prev));
+        }
+      }
+    };
+
+    hydrateFromCloud().catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Apply font scale & reduced motion to root element
   useEffect(() => {
     const root = document.documentElement;
@@ -420,18 +476,25 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       scheduleCacheWrite('shaha_ask_village_v1', next);
       return next;
     });
+    void syncPublicDoc('village_questions', entry.id, entry as unknown as Record<string, unknown>, 'authorId');
   }, []);
 
   const addAnswer = useCallback((questionId: string, answer: Omit<VillageAnswer, 'id' | 'upvotes' | 'createdAt'>) => {
     const ans: VillageAnswer = {
       ...answer,
+      authorId: auth?.currentUser?.uid || answer.authorId || undefined,
       id: `ans_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       upvotes: 0,
+      isOfficial: false,
       createdAt: new Date().toISOString()
     };
     setQuestions(prev => {
       const next = prev.map(q => (q.id === questionId ? { ...q, answers: [...q.answers, ans] } : q));
       scheduleCacheWrite('shaha_ask_village_v1', next);
+      const updated = next.find(q => q.id === questionId);
+      if (updated) {
+        void updatePublicDoc('village_questions', questionId, { answers: updated.answers });
+      }
       return next;
     });
   }, []);
@@ -464,6 +527,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       scheduleCacheWrite('shaha_marketplace_v1', next);
       return next;
     });
+    void syncPublicDoc('marketplace_items', entry.id, entry as unknown as Record<string, unknown>, 'sellerId');
   }, []);
 
   const markMarketplaceSold = useCallback((id: string) => {
@@ -472,6 +536,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       scheduleCacheWrite('shaha_marketplace_v1', next);
       return next;
     });
+    void updatePublicDoc('marketplace_items', id, { status: 'sold' });
   }, []);
 
   // Real Estate
@@ -487,6 +552,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       scheduleCacheWrite('shaha_realestate_v1', next);
       return next;
     });
+    void syncPublicDoc('real_estate_listings', entry.id, entry as unknown as Record<string, unknown>, 'ownerId');
   }, []);
 
   // Jobs
@@ -502,6 +568,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       scheduleCacheWrite('shaha_jobs_v1', next);
       return next;
     });
+    void syncPublicDoc('job_posts', entry.id, entry as unknown as Record<string, unknown>, 'posterId');
   }, []);
 
   // Store Products
@@ -652,6 +719,10 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
         });
         setCashbackBalances(updatedCashback);
         scheduleCacheWrite('shaha_cashback_v1', updatedCashback);
+        createdOrders.forEach(ord => {
+          void syncUserOrderOrBooking('platform_orders', ord.id, ord as unknown as Record<string, unknown>, 'customerId');
+        });
+        void savePrivateHubState({ cashbackBalances: updatedCashback });
         clearCart();
         pushNotification({
           title: 'تم إرسال طلبك بنجاح',
@@ -694,6 +765,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const setMonthlyBudget = useCallback((val: number) => {
     setMonthlyBudgetState(val);
     scheduleCacheWrite('shaha_wallet_budget_v1', val);
+    void savePrivateHubState({ monthlyBudget: val });
   }, []);
 
   const addWalletEntry = useCallback((entry: Omit<WalletEntry, 'id'>) => {
@@ -701,6 +773,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setWalletEntries(prev => {
       const next = [item, ...prev];
       scheduleCacheWrite('shaha_wallet_v1', next);
+      void savePrivateHubState({ walletEntries: next });
       return next;
     });
   }, []);
@@ -709,6 +782,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setWalletEntries(prev => {
       const next = prev.filter(e => e.id !== id);
       scheduleCacheWrite('shaha_wallet_v1', next);
+      void savePrivateHubState({ walletEntries: next });
       return next;
     });
   }, []);

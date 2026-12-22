@@ -1,0 +1,236 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  query,
+  where,
+  limit,
+  orderBy
+} from 'firebase/firestore';
+import { db, auth } from './firebase';
+
+function canUseFirestore(): boolean {
+  return Boolean(db);
+}
+
+function currentUid(): string | null {
+  return auth?.currentUser?.uid || null;
+}
+
+function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+export async function fetchPublicCollection<T extends { id: string }>(
+  collectionName: 'village_questions' | 'marketplace_items' | 'real_estate_listings' | 'job_posts',
+  maxItems = 60
+): Promise<T[] | null> {
+  if (!canUseFirestore()) return null;
+  try {
+    const q = query(collection(db, collectionName), orderBy('createdAt', 'desc'), limit(maxItems));
+    const snap = await getDocs(q);
+    return snap.docs.map(d => ({ ...(d.data() as T), id: d.id }));
+  } catch {
+    return null;
+  }
+}
+
+export async function syncPublicDoc(
+  collectionName: 'village_questions' | 'marketplace_items' | 'real_estate_listings' | 'job_posts',
+  docId: string,
+  data: Record<string, unknown>,
+  ownerField: 'authorId' | 'sellerId' | 'ownerId' | 'posterId'
+): Promise<boolean> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return false;
+  try {
+    await setDoc(
+      doc(db, collectionName, docId),
+      stripUndefined({
+        ...data,
+        [ownerField]: uid
+      }),
+      { merge: true }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function updatePublicDoc(
+  collectionName: 'village_questions' | 'marketplace_items' | 'real_estate_listings' | 'job_posts',
+  docId: string,
+  patch: Record<string, unknown>
+): Promise<boolean> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return false;
+  try {
+    await updateDoc(doc(db, collectionName, docId), stripUndefined(patch));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncUserOrderOrBooking(
+  collectionName: 'platform_orders' | 'doctor_bookings',
+  docId: string,
+  data: Record<string, unknown>,
+  ownerField: 'customerId' | 'patientId'
+): Promise<boolean> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return false;
+  try {
+    await setDoc(
+      doc(db, collectionName, docId),
+      stripUndefined({
+        ...data,
+        [ownerField]: uid
+      }),
+      { merge: true }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface PrivateHubState {
+  walletEntries?: unknown[];
+  monthlyBudget?: number;
+  cashbackBalances?: unknown[];
+  preferences?: Record<string, unknown>;
+  updatedAt?: string;
+}
+
+export async function loadPrivateHubState(): Promise<PrivateHubState | null> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'private_hub', 'state'));
+    return snap.exists() ? (snap.data() as PrivateHubState) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function savePrivateHubState(state: PrivateHubState): Promise<boolean> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return false;
+  try {
+    await setDoc(
+      doc(db, 'users', uid, 'private_hub', 'state'),
+      stripUndefined({
+        ...state,
+        updatedAt: new Date().toISOString()
+      }),
+      { merge: true }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface CloudChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  createdAt: string;
+  isRead: boolean;
+}
+
+export interface CloudChatThread {
+  id: string;
+  participants: string[];
+  partnerName: string;
+  partnerType: 'admin' | 'provider';
+  updatedAt: string;
+  lastMessage?: string;
+  messages: CloudChatMessage[];
+}
+
+export async function fetchUserChatThreads(): Promise<CloudChatThread[] | null> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return null;
+  try {
+    const q = query(
+      collection(db, 'private_chats'),
+      where('participants', 'array-contains', uid),
+      limit(30)
+    );
+    const snap = await getDocs(q);
+    const threads: CloudChatThread[] = [];
+    for (const d of snap.docs) {
+      const data = d.data() as Omit<CloudChatThread, 'id' | 'messages'>;
+      const msgSnap = await getDocs(
+        query(collection(db, 'private_chats', d.id, 'messages'), orderBy('createdAt', 'asc'), limit(100))
+      );
+      threads.push({
+        id: d.id,
+        participants: Array.isArray(data.participants) ? data.participants : [uid],
+        partnerName: data.partnerName || 'محادثة خاصة',
+        partnerType: data.partnerType === 'admin' ? 'admin' : 'provider',
+        updatedAt: data.updatedAt || new Date().toISOString(),
+        lastMessage: data.lastMessage,
+        messages: msgSnap.docs.map(m => ({ ...(m.data() as CloudChatMessage), id: m.id }))
+      });
+    }
+    return threads;
+  } catch {
+    return null;
+  }
+}
+
+export async function sendCloudChatMessage(params: {
+  threadId: string;
+  partnerId?: string;
+  partnerName: string;
+  partnerType: 'admin' | 'provider';
+  messageId: string;
+  text: string;
+  senderName: string;
+}): Promise<boolean> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return false;
+  const now = new Date().toISOString();
+  const safeThreadId = `${uid}_${params.threadId}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+  const participants = params.partnerId && params.partnerId !== uid ? [uid, params.partnerId] : [uid];
+  try {
+    const threadRef = doc(db, 'private_chats', safeThreadId);
+    const existingSnap = await getDoc(threadRef);
+    if (existingSnap.exists()) {
+      await updateDoc(threadRef, {
+        lastMessage: params.text.slice(0, 200),
+        updatedAt: now
+      });
+    } else {
+      await setDoc(threadRef, {
+        participants,
+        partnerName: params.partnerName.slice(0, 120),
+        partnerType: params.partnerType,
+        lastMessage: params.text.slice(0, 200),
+        updatedAt: now
+      });
+    }
+    await setDoc(doc(db, 'private_chats', safeThreadId, 'messages', params.messageId), {
+      senderId: uid,
+      senderName: params.senderName.slice(0, 100),
+      text: params.text.slice(0, 2000),
+      createdAt: now,
+      isRead: false
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

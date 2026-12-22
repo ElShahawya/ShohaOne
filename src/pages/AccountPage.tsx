@@ -27,6 +27,12 @@ import { useDirectory } from '../context/DirectoryContext';
 import { useCommunityHub } from '../context/CommunityHubContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { getFavoriteIds } from '../utils/favorites';
+import {
+  getPushPermissionState,
+  enableDeviceWebPush,
+  sendTestDeviceNotification,
+  type PushSupportState
+} from '../utils/pushNotifications';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { goBack, navigateTo } from '../utils/navigation';
 
@@ -53,6 +59,27 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
 
   const [tab, setTab] = useState<'profile' | 'activity' | 'notifications' | 'settings'>(initialTab);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pushPermission, setPushPermission] = useState<PushSupportState>(() => getPushPermissionState());
+  const [isEnablingPush, setIsEnablingPush] = useState(false);
+
+  const handleEnablePush = async () => {
+    setIsEnablingPush(true);
+    try {
+      const res = await enableDeviceWebPush();
+      setPushPermission(res.permission);
+      onShowToast?.(res.message, res.ok ? 'success' : 'info');
+    } finally {
+      setIsEnablingPush(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    const ok = await sendTestDeviceNotification();
+    onShowToast?.(
+      ok ? 'تم إرسال إشعار تجريبي إلى جهازك بنجاح!' : 'يرجى تفعيل إذن الإشعارات أولاً.',
+      ok ? 'success' : 'info'
+    );
+  };
 
   const favoriteListings = useMemo(() => {
     const ids = new Set(getFavoriteIds());
@@ -402,6 +429,46 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
                   <input type="time" value={preferences.quietHoursEnd} onChange={e => updatePreferences({ quietHoursEnd: e.target.value })} className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
                 </div>
               )}
+            </div>
+
+            {/* Real Device Web Push (FCM + Service Worker) */}
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Bell className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>إشعارات الجهاز الفورية (Web Push / FCM)</span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  {pushPermission === 'granted'
+                    ? 'مفعّلة على هذا الجهاز — ستصلك التنبيهات حتى عند إغلاق المتصفح.'
+                    : pushPermission === 'denied'
+                      ? 'تم حظر الإشعارات من المتصفح — يمكنك السماح بها من إعدادات الموقع.'
+                      : pushPermission === 'unsupported'
+                        ? 'المتصفح الحالي لا يدعم إشعارات الدفع الفورية.'
+                        : 'فعّل إشعارات الجهاز لاستلام تحديثات الطلبات والحجوزات والأخبار العاجلة.'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {pushPermission !== 'granted' && pushPermission !== 'unsupported' && (
+                  <button
+                    type="button"
+                    disabled={isEnablingPush}
+                    onClick={handleEnablePush}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer disabled:opacity-60"
+                  >
+                    {isEnablingPush ? 'جاري التفعيل...' : 'تفعيل إشعارات الجهاز'}
+                  </button>
+                )}
+                {pushPermission === 'granted' && (
+                  <button
+                    type="button"
+                    onClick={handleTestPush}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-black cursor-pointer"
+                  >
+                    تجربة إشعار الآن
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 

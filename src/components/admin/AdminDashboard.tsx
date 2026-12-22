@@ -60,6 +60,11 @@ import {
 import { useDirectory } from '../../context/DirectoryContext';
 import { apiUrl } from '../../lib/net';
 import { getErrorHistory, clearErrorHistory, ErrorEntry } from '../../lib/notify';
+import {
+  downloadPlatformBackupZip,
+  inspectBackupFile,
+  type BackupInspectionResult
+} from '../../utils/shahaBackup';
 import { ListingCard } from '../listings/ListingCard';
 import { NewsAdmin } from './NewsAdmin';
 import { SiteTextsAdmin } from './SiteTextsAdmin';
@@ -753,8 +758,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  // Export to CSV / JSON
-  const handleExportData = (type: 'csv' | 'json') => {
+  const [adminBackupInspection, setAdminBackupInspection] = useState<BackupInspectionResult | null>(null);
+
+  // Export to structured .shaha.zip / CSV / JSON
+  const handleExportData = async (type: 'zip' | 'csv' | 'json') => {
+    if (type === 'zip') {
+      try {
+        const manifest = await downloadPlatformBackupZip({
+          categories,
+          listings,
+          emergencyNumbers,
+          bloodDonors,
+          charities,
+          villageNews,
+          advertisements,
+          suggestions
+        });
+        onSuccessToast(
+          `تم تصدير حزمة .shaha.zip الإدارية المنظّمة (${Object.keys(manifest.files).length} ملفات موثقة بـ SHA-256)`
+        );
+      } catch {
+        onSuccessToast('تعذّر إنشاء الحزمة المضغوطة .shaha.zip');
+      }
+      return;
+    }
     if (type === 'json') {
       const backupData = {
         exportedAt: new Date().toISOString(),
@@ -4783,25 +4810,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* Backup & Export Box */}
             <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
               <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Download className="w-4 h-4 text-blue-600" />
-                <span>تصدير البيانات والنسخ الاحتياطي للدليل</span>
+                <Download className="w-4 h-4 text-emerald-600" />
+                <span>النسخ الاحتياطي المنظّم (.shaha.zip) واختبار الاستعادة</span>
               </h4>
               <p className="text-xs text-slate-500">
-                يمكنك تحميل كامل قاعدة بيانات الدليل للاحتفاظ بها أو فتحها في برامج Excel.
+                تصدير قاعدة بيانات شها ون في حزمة مضغوطة مقسّمة لمجلدات JSON + Excel CSV وموثقة ببصمات SHA-256، مع فحص سلامة أي نسخة قبل استعادتها.
               </p>
-              <div className="flex gap-3 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
+                <button
+                  onClick={() => handleExportData('zip')}
+                  className="py-2.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black transition-all text-center cursor-pointer"
+                >
+                  تصدير حزمة .shaha.zip
+                </button>
                 <button
                   onClick={() => handleExportData('csv')}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-xs font-bold transition-all text-center cursor-pointer"
+                  className="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-xs font-bold transition-all text-center cursor-pointer"
                 >
                   تصدير CSV (Excel)
                 </button>
                 <button
                   onClick={() => handleExportData('json')}
-                  className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all text-center cursor-pointer"
+                  className="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all text-center cursor-pointer"
                 >
-                  تصدير نسخة JSON كاملة
+                  تصدير JSON مفرد
                 </button>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <Upload className="w-4 h-4 text-emerald-600" />
+                  <span>فحص واختبار سلامة ملف .shaha.zip (SHA-256)</span>
+                  <input
+                    type="file"
+                    accept=".zip,.shaha.zip,.json"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const report = await inspectBackupFile(file);
+                      setAdminBackupInspection(report);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+
+                {adminBackupInspection && (
+                  <div className="rounded-2xl p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5 text-xs">
+                    <div className={`font-black ${adminBackupInspection.valid ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'}`}>
+                      {adminBackupInspection.valid
+                        ? `✓ النسخة سليمة 100% (${adminBackupInspection.fileChecks.length} ملفات متطابقة SHA-256)`
+                        : adminBackupInspection.error || 'فشل التحقق من النسخة'}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500" dir="ltr">
+                      {adminBackupInspection.fileChecks.map(f => (
+                        <div key={f.path} className="flex justify-between">
+                          <span>{f.path} ({f.records})</span>
+                          <span className={f.status === 'ok' ? 'text-emerald-600' : 'text-rose-600'}>{f.status === 'ok' ? f.sha256Short : f.status}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
