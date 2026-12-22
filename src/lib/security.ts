@@ -231,4 +231,33 @@ export function optimizeImageFile(file: File, maxDimension = 800): Promise<strin
   });
 }
 
+/**
+ * Strictly validates external URLs to allow only http:// and https:// protocols,
+ * blocking javascript:, data:, and vbscript: XSS vectors.
+ */
+export function safeExternalUrl(rawUrl?: string | null): string {
+  if (!rawUrl || typeof rawUrl !== 'string') return '#';
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '#';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+    return '#';
+  } catch {
+    return '#';
+  }
+}
+
+/**
+ * Safely opens a validated external http(s) URL in a new tab with noopener,noreferrer.
+ */
+export function openSafeExternalUrl(rawUrl?: string | null): boolean {
+  const safe = safeExternalUrl(rawUrl);
+  if (safe === '#') return false;
+  window.open(safe, '_blank', 'noopener,noreferrer');
+  return true;
+}
+
 // Copyright (c) 2026 MeDoAnDrOiD. All Rights Reserved.

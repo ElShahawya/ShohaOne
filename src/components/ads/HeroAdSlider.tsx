@@ -57,7 +57,7 @@ export const HeroAdSlider: React.FC = () => {
       const cleanPhone = (activeAd.whatsapp || activeAd.phone || '').replace(/\D/g, '');
       const fullPhone = cleanPhone.startsWith('0') ? '2' + cleanPhone : cleanPhone;
       const text = encodeURIComponent(`السلام عليكم، تواصلت معك من خلال إعلانك في «شها ون»: ${activeAd.title}`);
-      window.open(`https://wa.me/${fullPhone}?text=${text}`, '_blank');
+      window.open(`https://wa.me/${fullPhone}?text=${text}`, '_blank', 'noopener,noreferrer');
     }
   };
 

@@ -64,7 +64,7 @@ export const ListingCard: React.FC<ListingCardProps> = memo(({
     } else if (!cleanNumber.startsWith('20')) {
       cleanNumber = '20' + cleanNumber;
     }
-    window.open(`https://wa.me/${cleanNumber}`, '_blank');
+    window.open(`https://wa.me/${cleanNumber}`, '_blank', 'noopener,noreferrer');
   };
 
   const handleCopy = (e: React.MouseEvent) => {

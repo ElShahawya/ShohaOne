@@ -92,8 +92,8 @@ export const Footer: React.FC<FooterProps> = ({
           </button>
         </div>
 
-        {/* Preserved Developer & Project Founder Cards (Exact Same Data & Photos) */}
-        <PlatformCreditsFooter compact />
+        {/* Ultra-Compact Mini Developer & Founder Strip (Homepage ONLY; full version lives in AboutPage) */}
+        <PlatformCreditsFooter variant="mini" onOpenAbout={() => onNavigateTab('about')} />
 
         {/* Minimal Native Copyright Line */}
         <div className="pt-3 border-t border-slate-800/70 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-500 gap-2 text-center sm:text-right">

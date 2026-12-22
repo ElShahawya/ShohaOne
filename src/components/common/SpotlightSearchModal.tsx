@@ -478,7 +478,7 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
               {filteredPages.map(p => (
                 <a
                   key={p.id}
-                  href={p.url}
+                  href={/^https?:\/\//i.test(p.url) ? p.url : '#'}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 flex items-center justify-between gap-2"

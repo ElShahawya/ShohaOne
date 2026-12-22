@@ -701,8 +701,8 @@ function DirectoryMain() {
       {/* Global Toast Notifications */}
       <ToastContainer toasts={toasts} onRemove={removeToast} />
 
-      {/* Global Footer: hidden on mobile inside full-screen sub-pages */}
-      <div className={isFullScreenSubPage ? 'hidden md:block' : 'block'}>
+      {/* Global Native Footer: rendered strictly on Homepage only (never on navbar tabs or sub-pages) */}
+      {currentRoute.page === 'home' && (
         <Footer
           onNavigateTab={handleGlobalNavigateTab}
           onOpenReport={() => setIsReportOpen(true)}
@@ -716,7 +716,7 @@ function DirectoryMain() {
             setIsContactAdminOpen(true);
           }}
         />
-      </div>
+      )}
 
       <Suspense fallback={null}>
         {/* Internal Admin & Owner Messaging Modal */}
