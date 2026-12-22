@@ -122,7 +122,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
   };
 
   return (
-    <div className="space-y-5 pb-6">
+    <div className="space-y-5 pb-28 md:pb-8">
       <NativeTopBar
         title="الملف الشخصي وحسابي"
         subtitle="إدارة حسابك، مفضلاتك، طلباتك، وإعداداتك"

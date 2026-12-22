@@ -753,8 +753,8 @@ function DirectoryMain() {
       {/* Smooth Scroll-to-Top Floating Action */}
       <ScrollToTopButton />
 
-      {/* Grounded Floating Smart Assistant (Text + Voice) — hidden inside private ERP workspace */}
-      {currentRoute.page !== 'workspace' && (
+      {/* Grounded Floating Smart Assistant (Text + Voice) — hidden on workspace & categories to prevent obscuring cards */}
+      {currentRoute.page !== 'workspace' && currentRoute.page !== 'categories' && (
         <Suspense fallback={null}>
           <ShahaAssistantWidget
             externalOpen={assistantOpenTrigger}
