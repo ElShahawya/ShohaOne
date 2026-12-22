@@ -35,6 +35,7 @@ firebase-applet-config.json
 .audit_logs.json
 .users.json
 .listings_store.json
+.workspaces_store.json
 *.pem
 *.key
 *.cert

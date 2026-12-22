@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useDirectory } from '../context/DirectoryContext';
 import { useCommunityHub } from '../context/CommunityHubContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { getFavoriteIds } from '../utils/favorites';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { goBack, navigateTo } from '../utils/navigation';
@@ -48,6 +49,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
     walletEntries,
     clearAllUserLocalData
   } = useCommunityHub();
+  const { onboarding, openOnboarding, activityConfig } = useWorkspace();
 
   const [tab, setTab] = useState<'profile' | 'activity' | 'notifications' | 'settings'>(initialTab);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -139,7 +141,15 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <button
+                type="button"
+                onClick={() => navigateTo({ page: 'workspace' })}
+                className="px-4 py-2.5 rounded-2xl bg-gradient-to-l from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 shadow-lg shadow-amber-950/25 active:scale-95 transition-all cursor-pointer"
+              >
+                <Briefcase className="w-4 h-4" />
+                <span>مساحة العمل</span>
+              </button>
               {currentUser ? (
                 <button
                   type="button"
@@ -221,6 +231,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {[
+              { title: 'مساحة العمل الخاصة', sub: `${activityConfig.workspaceTitleAr} — معزولة وتعمل بدون إنترنت`, icon: Briefcase, color: 'text-amber-700 bg-amber-50 dark:bg-amber-950/70 dark:text-amber-300', onClick: () => navigateTo({ page: 'workspace' }) },
               { title: 'السلة والطلبات والكاش باك', sub: `${orders.length} طلب · ${totalCashbackAvailable} ج.م كاش باك`, icon: ShoppingBag, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/70', onClick: () => navigateTo({ page: 'orders' }) },
               { title: 'المحفظة الشخصية للميزانية', sub: `${walletEntries.length} بند مسجل (خاصة بك فقط)`, icon: Wallet, color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/70', onClick: () => navigateTo({ page: 'wallet' }) },
               { title: 'المحادثات والرسائل الخاصة', sub: 'تواصل مباشر مع مقدمي الخدمة والإدارة', icon: MessageCircle, color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/70', onClick: () => navigateTo({ page: 'chat' }) },
@@ -422,6 +433,22 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
       {/* TAB 4: SETTINGS & PRIVACY */}
       {tab === 'settings' && (
         <div className="card-luxe p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <div className="text-sm font-black">نوع الاستخدام والاهتمامات ({onboarding.interests.length} اهتمام)</div>
+              <div className="text-xs text-slate-500">
+                النشاط الحالي: {activityConfig.labelAr} — يمكنك تعديل اهتماماتك أو إعادة جولة البداية في أي وقت
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={openOnboarding}
+              className="px-4 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-black cursor-pointer"
+            >
+              تعديل الاهتمامات والبداية
+            </button>
+          </div>
+
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
             <div>
               <div className="text-sm font-black">المظهر (الوضع الفاتح / الغامق)</div>

@@ -3,6 +3,7 @@ import React, { lazy, Suspense, useState, useEffect } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { DirectoryProvider, useDirectory } from './context/DirectoryContext';
 import { CommunityHubProvider } from './context/CommunityHubContext';
+import { WorkspaceProvider } from './context/WorkspaceContext';
 import { enableGlobalHorizontalWheelScroll } from './utils/horizontalScroll';
 import { initSecurityShield } from './utils/securityShield';
 import { Header } from './components/layout/Header';
@@ -27,6 +28,7 @@ const OrdersPage = lazy(() => import('./pages/OrdersPage').then(m => ({ default:
 const WalletPage = lazy(() => import('./pages/WalletPage').then(m => ({ default: m.WalletPage })));
 const AccountPage = lazy(() => import('./pages/AccountPage').then(m => ({ default: m.AccountPage })));
 const ProviderDashboardPage = lazy(() => import('./pages/ProviderDashboardPage').then(m => ({ default: m.ProviderDashboardPage })));
+const WorkspacePage = lazy(() => import('./pages/WorkspacePage').then(m => ({ default: m.WorkspacePage })));
 const ChatPage = lazy(() => import('./pages/ChatPage').then(m => ({ default: m.ChatPage })));
 
 // Admin & modals are loaded on demand.
@@ -39,6 +41,7 @@ const FloatingAdWidget = lazy(() => import('./components/ads/FloatingAdWidget').
 const ContactAdminModal = lazy(() => import('./components/contact/ContactAdminModal').then(m => ({ default: m.ContactAdminModal })));
 const SpotlightSearchModal = lazy(() => import('./components/common/SpotlightSearchModal').then(m => ({ default: m.SpotlightSearchModal })));
 const ShahaAssistantWidget = lazy(() => import('./components/assistant/ShahaAssistantWidget').then(m => ({ default: m.ShahaAssistantWidget })));
+const OnboardingModal = lazy(() => import('./components/onboarding/OnboardingModal').then(m => ({ default: m.OnboardingModal })));
 
 import { ToastContainer, ToastMessage } from './components/common/Toast';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -630,6 +633,13 @@ function DirectoryMain() {
             />
           </ErrorBoundary>
         )}
+
+        {/* Page 19: INDEPENDENT ISOLATED PRIVATE WORKSPACE */}
+        {currentRoute.page === 'workspace' && (
+          <ErrorBoundary moduleName="مساحة العمل الخاصة">
+            <WorkspacePage onShowToast={addToast} />
+          </ErrorBoundary>
+        )}
           </motion.div>
         </AnimatePresence>
         </Suspense>
@@ -638,6 +648,10 @@ function DirectoryMain() {
 
       {/* Global Modals (mounted only when needed, loaded on demand) */}
       <Suspense fallback={null}>
+        {!showInitialSplash && (
+          <OnboardingModal onShowToast={addToast} />
+        )}
+
         {isAddServiceOpen && (
           <AddServiceModal
             isOpen={isAddServiceOpen}
@@ -762,7 +776,9 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <DirectoryProvider>
         <CommunityHubProvider>
-          <DirectoryMain />
+          <WorkspaceProvider>
+            <DirectoryMain />
+          </WorkspaceProvider>
         </CommunityHubProvider>
       </DirectoryProvider>
     </MotionConfig>

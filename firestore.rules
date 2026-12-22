@@ -361,5 +361,14 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(logId);
       allow update, delete: if false;
     }
+
+    // Strictly private, owner-isolated workspaces (zero public or cross-provider access)
+    match /workspaces/{ownerId} {
+      allow read, write: if isSignedIn() && request.auth.uid == ownerId && isValidId(ownerId);
+
+      match /{subcollection}/{docId} {
+        allow read, write: if isSignedIn() && request.auth.uid == ownerId && isValidId(ownerId) && isValidId(docId);
+      }
+    }
   }
 }

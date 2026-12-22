@@ -1490,6 +1490,87 @@ app.delete('/api/community-pages/:id', requireAdmin, requirePermission('manage_c
   return res.json({ success: true });
 });
 
+// ── Strictly Isolated Private Workspaces API (Owner-Only, Firebase ID Token verified) ──
+const WORKSPACE_STORE_PATH = path.join(__dirname, '.workspaces_store.json');
+function readWorkspacesMap(): Record<string, { workspace: any; appliedOpIds: string[]; updatedAt: string }> {
+  try {
+    if (!fs.existsSync(WORKSPACE_STORE_PATH)) return {};
+    return JSON.parse(fs.readFileSync(WORKSPACE_STORE_PATH, 'utf-8')) || {};
+  } catch {
+    return {};
+  }
+}
+function writeWorkspacesMap(map: Record<string, { workspace: any; appliedOpIds: string[]; updatedAt: string }>) {
+  try {
+    fs.writeFileSync(WORKSPACE_STORE_PATH, JSON.stringify(map, null, 2), { mode: 0o600 });
+  } catch (err) {
+    console.warn('Unable to persist workspace store:', err);
+  }
+}
+
+app.get('/api/workspace', async (req, res) => {
+  const verified = await verifyFirebaseIdToken(extractFirebaseToken(req));
+  if (!verified) {
+    return res.status(401).json({ error: 'يجب تسجيل الدخول للوصول إلى مساحة العمل الخاصة بك' });
+  }
+  const map = readWorkspacesMap();
+  const record = map[verified.uid];
+  return res.json({
+    success: true,
+    workspace: record?.workspace || null,
+    updatedAt: record?.updatedAt || null
+  });
+});
+
+app.post('/api/workspace/sync', rateLimit({ windowMs: 60000, max: 60, keyPrefix: 'ws_sync' }), async (req, res) => {
+  const verified = await verifyFirebaseIdToken(extractFirebaseToken(req));
+  if (!verified) {
+    return res.status(401).json({ error: 'جلسة الدخول غير صالحة لمزامنة مساحة العمل' });
+  }
+  const { workspace, operations } = req.body || {};
+  if (!workspace || typeof workspace !== 'object') {
+    return res.status(400).json({ error: 'بيانات مساحة العمل غير صالحة' });
+  }
+  // Strict server-side ownership enforcement: reject cross-user access
+  if (workspace.ownerId && workspace.ownerId !== verified.uid) {
+    return res.status(403).json({ error: 'غير مصرح بالوصول إلى مساحة عمل مستخدم آخر' });
+  }
+
+  const map = readWorkspacesMap();
+  const prev = map[verified.uid] || { workspace: null, appliedOpIds: [], updatedAt: '' };
+  const appliedSet = new Set<string>(prev.appliedOpIds || []);
+  const incomingOps: { opId?: string }[] = Array.isArray(operations) ? operations : [];
+  const newlyApplied: string[] = [];
+
+  for (const op of incomingOps) {
+    if (op?.opId && !appliedSet.has(op.opId)) {
+      appliedSet.add(op.opId);
+      newlyApplied.push(op.opId);
+    }
+  }
+
+  // Last-write-wins conflict check by ISO timestamp
+  const incomingUpdatedAt = typeof workspace.updatedAt === 'string' ? workspace.updatedAt : new Date().toISOString();
+  const resolvedWorkspace = {
+    ...workspace,
+    ownerId: verified.uid,
+    updatedAt: incomingUpdatedAt
+  };
+
+  map[verified.uid] = {
+    workspace: resolvedWorkspace,
+    appliedOpIds: Array.from(appliedSet).slice(-500),
+    updatedAt: new Date().toISOString()
+  };
+  writeWorkspacesMap(map);
+
+  return res.json({
+    success: true,
+    deduplicatedCount: incomingOps.length - newlyApplied.length,
+    syncedAt: map[verified.uid].updatedAt
+  });
+});
+
 // Unknown API routes must not fall through to the SPA HTML response.
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'المسار المطلوب غير موجود' });

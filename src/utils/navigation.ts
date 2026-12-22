@@ -16,6 +16,7 @@ export type AppRoute =
   | { page: 'wallet' }
   | { page: 'account'; tab?: 'profile' | 'notifications' | 'settings' }
   | { page: 'provider' }
+  | { page: 'workspace' }
   | { page: 'chat'; partnerId?: string; partnerName?: string }
   | { page: 'admin' };
 
@@ -72,6 +73,7 @@ export function parseCurrentRoute(): AppRoute {
     return { page: 'account', tab };
   }
   if (page === 'provider') return { page: 'provider' };
+  if (page === 'workspace') return { page: 'workspace' };
   if (page === 'chat') {
     const partnerId = params.get('partner') || undefined;
     const partnerName = params.get('name') || undefined;
@@ -137,6 +139,8 @@ export function buildRouteUrl(route: AppRoute): string {
     }
     case 'provider':
       return `${window.location.pathname}?page=provider`;
+    case 'workspace':
+      return `${window.location.pathname}?page=workspace`;
     case 'chat': {
       const p = new URLSearchParams();
       p.set('page', 'chat');
