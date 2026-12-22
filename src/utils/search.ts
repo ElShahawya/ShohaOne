@@ -217,31 +217,52 @@ const TRANSLITERATION_BRIDGE: Record<string, string[]> = {
   cairo: ['القاهره'],
   ahmed: ['احمد'],
   ahmad: ['احمد'],
+  a7med: ['احمد'],
   mohamed: ['محمد'],
   mohammed: ['محمد'],
   muhammad: ['محمد'],
+  muhammed: ['محمد'],
+  mohamad: ['محمد'],
+  mohammad: ['محمد'],
+  m7md: ['محمد'],
   mahmoud: ['محمود'],
+  mahmod: ['محمود'],
+  ma7moud: ['محمود'],
   mostafa: ['مصطفي'],
   mustafa: ['مصطفي'],
   ibrahim: ['ابراهيم'],
+  ebrahim: ['ابراهيم'],
+  ibrahem: ['ابراهيم'],
   hassan: ['حسن'],
+  hasan: ['حسن'],
   hussein: ['حسين'],
+  hussien: ['حسين'],
+  hossam: ['حسام'],
+  hosam: ['حسام'],
   ali: ['علي'],
+  aly: ['علي'],
   omar: ['عمر'],
   amr: ['عمرو'],
+  amro: ['عمرو'],
   youssef: ['يوسف'],
   yousef: ['يوسف'],
+  yousif: ['يوسف'],
   khaled: ['خالد'],
+  khalid: ['خالد'],
   tarek: ['طارق'],
+  tariq: ['طارق'],
   tamer: ['تامر'],
   karim: ['كريم'],
   kareem: ['كريم'],
   sayed: ['سيد'],
-  elsayed: ['السيد'],
+  elsayed: ['السيد', 'سيد'],
   saad: ['سعد'],
   saeed: ['سعيد'],
+  saied: ['سعيد'],
   adel: ['عادل'],
   ayman: ['ايمن'],
+  aiman: ['ايمن'],
+  eyman: ['ايمن'],
   ashraf: ['اشرف'],
   islam: ['اسلام'],
   eslam: ['اسلام'],
@@ -251,18 +272,92 @@ const TRANSLITERATION_BRIDGE: Record<string, string[]> = {
   hesham: ['هشام'],
   hisham: ['هشام'],
   sherif: ['شريف'],
+  shereef: ['شريف'],
   ramadan: ['رمضان'],
   shaaban: ['شعبان'],
   gaber: ['جابر'],
   gamal: ['جمال'],
+  osama: ['اسامه'],
+  ossama: ['اسامه'],
+  hany: ['هاني'],
+  hani: ['هاني'],
+  ramy: ['رامي'],
+  rami: ['رامي'],
+  samy: ['سامي'],
+  sami: ['سامي'],
+  shady: ['شادي'],
+  fady: ['فادي'],
+  emad: ['عماد'],
+  imad: ['عماد'],
+  essam: ['عصام'],
+  esam: ['عصام'],
+  sameh: ['سامح'],
+  salah: ['صلاح'],
+  nasser: ['ناصر'],
+  naser: ['ناصر'],
+  wael: ['وائل'],
+  yasser: ['ياسر'],
+  yaser: ['ياسر'],
+  magdy: ['مجدي'],
+  maged: ['ماجد'],
+  maher: ['ماهر'],
+  medhat: ['مدحت'],
+  reda: ['رضا'],
+  hamdy: ['حمدي'],
+  hamdi: ['حمدي'],
+  elbadawy: ['البدوي', 'بدوي'],
+  badawy: ['البدوي', 'بدوي'],
+  elmasry: ['المصري', 'مصري'],
+  masry: ['المصري', 'مصري'],
+  elsheikh: ['الشيخ', 'شيخ'],
+  sheikh: ['الشيخ', 'شيخ'],
+  abdelrahman: ['عبدالرحمن', 'عبد الرحمن'],
+  abdulrahman: ['عبدالرحمن', 'عبد الرحمن'],
+  abdallah: ['عبدالله', 'عبد الله'],
+  abdullah: ['عبدالله', 'عبد الله'],
+  abdo: ['عبده'],
+  ziad: ['زياد'],
+  zyad: ['زياد'],
+  eyad: ['اياد'],
+  iyad: ['اياد'],
+  mazen: ['مازن'],
+  marwan: ['مروان'],
+  seif: ['سيف'],
+  saif: ['سيف'],
+  adam: ['ادم'],
+  bilal: ['بلال'],
+  belal: ['بلال'],
+  hamza: ['حمزه'],
   fatma: ['فاطمه'],
   fatima: ['فاطمه'],
   mona: ['مني'],
   sara: ['ساره'],
+  sarah: ['ساره'],
   marwa: ['مروه'],
   aya: ['ايه'],
   nour: ['نور'],
   noor: ['نور'],
+  heba: ['هبه'],
+  hiba: ['هبه'],
+  dina: ['دينا'],
+  nada: ['ندي'],
+  salma: ['سلمي'],
+  mariam: ['مريم'],
+  maryam: ['مريم'],
+  yasmin: ['ياسمين'],
+  yasmine: ['ياسمين'],
+  eman: ['ايمان'],
+  iman: ['ايمان'],
+  amira: ['اميره'],
+  esraa: ['اسراء'],
+  israa: ['اسراء'],
+  menna: ['منه'],
+  doaa: ['دعاء'],
+  alaa: ['الاء', 'علاء'],
+  hoda: ['هدي'],
+  huda: ['هدي'],
+  zeinab: ['زينب'],
+  zainab: ['زينب'],
 
   // Platform Domains & Services (English & Franco-Arab)
   doctor: ['طبيب', 'دكتور', 'عياده', 'اطباء'],
@@ -386,6 +481,23 @@ for (const group of ARABIC_SYNONYM_GROUPS) {
   }
 }
 
+// Auto-built reverse dictionary: Arabic normalized term -> all English/Franco spellings
+const ARABIC_TO_LATIN_BRIDGE = new Map<string, string[]>();
+for (const [latinKey, arList] of Object.entries(TRANSLITERATION_BRIDGE)) {
+  const normLatin = latinKey.toLowerCase().trim();
+  for (const arRaw of arList) {
+    const normAr = normalizeArabicText(arRaw);
+    if (!normAr) continue;
+    const prev = ARABIC_TO_LATIN_BRIDGE.get(normAr) || [];
+    if (!prev.includes(normLatin)) ARABIC_TO_LATIN_BRIDGE.set(normAr, [...prev, normLatin]);
+    const stripped = stripDefiniteArticle(normAr);
+    if (stripped !== normAr) {
+      const prevS = ARABIC_TO_LATIN_BRIDGE.get(stripped) || [];
+      if (!prevS.includes(normLatin)) ARABIC_TO_LATIN_BRIDGE.set(stripped, [...prevS, normLatin]);
+    }
+  }
+}
+
 export function getTransliteratedArabicTerms(query: string): string[] {
   const norm = normalizeArabicText(query);
   if (!norm) return [];
@@ -406,6 +518,22 @@ export function getTransliteratedArabicTerms(query: string): string[] {
   return Array.from(results);
 }
 
+export function getTransliteratedLatinTerms(query: string): string[] {
+  const norm = normalizeArabicText(query);
+  if (!norm) return [];
+  const results = new Set<string>();
+  const words = norm.split(' ').filter(Boolean);
+
+  for (const w of words) {
+    const clean = stripDefiniteArticle(w);
+    const list = ARABIC_TO_LATIN_BRIDGE.get(w) || ARABIC_TO_LATIN_BRIDGE.get(clean);
+    if (list) {
+      list.forEach(l => results.add(l));
+    }
+  }
+  return Array.from(results);
+}
+
 export function expandArabicQueryTerms(query: string): string[] {
   const norm = normalizeArabicText(query);
   if (!norm) return [];
@@ -418,6 +546,11 @@ export function expandArabicQueryTerms(query: string): string[] {
     terms.add(bridged);
     const syn = SYNONYM_LOOKUP.get(bridged);
     if (syn) syn.forEach(s => terms.add(s));
+  }
+
+  // Add Arabic -> English transliterated bridge terms
+  for (const latin of getTransliteratedLatinTerms(norm)) {
+    terms.add(latin);
   }
 
   const words = norm.split(' ').filter(Boolean);
@@ -443,7 +576,6 @@ export function damerauLevenshteinWithin(a: string, b: string, maxDist: number):
   if (Math.abs(la - lb) > maxDist) return false;
   if (la < 3 || lb < 3) return false;
 
-  // Classic small-word DP matrix (fast because words are <= 24 chars)
   const dp: number[][] = Array.from({ length: la + 1 }, () => new Array<number>(lb + 1).fill(0));
   for (let i = 0; i <= la; i++) dp[i][0] = i;
   for (let j = 0; j <= lb; j++) dp[0][j] = j;
@@ -493,7 +625,8 @@ export interface DetailedMatchScore {
 
 /**
  * Computes a calibrated relevance score + match reason across target fields.
- * Handles: Arabic normalization, English/Franco transliteration, wrong keyboard layout,
+ * Handles true 2-way Arabic <-> English/Franco transliteration, phonetic skeletons
+ * (Mohamed/Mohammed <-> محمد, Ayman <-> ايمن), wrong keyboard layout,
  * family-name & partial-token matching, synonyms, and Damerau-Levenshtein fuzzy typos.
  */
 export function scoreSearchMatchDetailed(targets: (string | undefined)[], query: string): DetailedMatchScore {
@@ -515,7 +648,7 @@ export function scoreSearchMatchDetailed(targets: (string | undefined)[], query:
     return { score: 90, reason: 'prefix' };
   }
 
-  // 2. Token-start match in primary title (great for family names like "الشهاوي" in "دكتور أحمد الشهاوي")
+  // 2. Token-start match in primary title (great for family names like "الشهاوي" or "Ayman")
   const primaryTokens = primaryNorm.split(' ').filter(Boolean);
   const primaryStrippedTokens = primaryTokens.map(stripDefiniteArticle);
   if (
@@ -537,72 +670,98 @@ export function scoreSearchMatchDetailed(targets: (string | undefined)[], query:
   const targetStrippedWords = targetWords.map(stripDefiniteArticle);
   const queryTokens = normQuery.split(' ').filter(Boolean);
 
-  // 4. Multi-word tokenized match (any word order: first+family name, specialty+name, etc.)
+  // Precompute phonetic skeletons once for cross-script & spelling-variant matching
+  const primarySkelTokens = toPhoneticSkeleton(primaryNorm).split(' ').filter(Boolean);
+  const targetSkelTokens = toPhoneticSkeleton(normTarget).split(' ').filter(Boolean);
+
+  // 4. Multi-word tokenized match (supports mixed Arabic + English queries like "دكتور Ahmed" or "Dr محمد")
   if (queryTokens.length > 1) {
     let matchedCount = 0;
     for (const tok of queryTokens) {
       const cleanTok = stripDefiniteArticle(tok);
       const synList = SYNONYM_LOOKUP.get(tok) || SYNONYM_LOOKUP.get(cleanTok) || [cleanTok];
-      const bridgeList = getTransliteratedArabicTerms(tok);
+      const arBridge = getTransliteratedArabicTerms(tok);
+      const enBridge = getTransliteratedLatinTerms(tok);
+      const tokSkel = toPhoneticSkeleton(tok);
       const maxEdits = cleanTok.length >= 7 ? 2 : 1;
       const tokMatched =
         normTarget.includes(cleanTok) ||
         synList.some(s => normTarget.includes(s)) ||
-        bridgeList.some(b => normTarget.includes(b)) ||
+        arBridge.some(b => normTarget.includes(b)) ||
+        enBridge.some(b => normTarget.includes(b)) ||
+        (tokSkel.length >= 3 &&
+          targetSkelTokens.some(
+            ts => ts === tokSkel || ts.startsWith(tokSkel) || (tokSkel.length >= 4 && damerauLevenshteinWithin(tokSkel, ts, 1))
+          )) ||
         (cleanTok.length >= 4 && targetStrippedWords.some(tw => damerauLevenshteinWithin(cleanTok, tw, maxEdits)));
       if (tokMatched) matchedCount++;
     }
-    if (matchedCount === queryTokens.length) return { score: 72, reason: 'partial' };
+    if (matchedCount === queryTokens.length) return { score: 76, reason: 'transliteration' };
     if (matchedCount > 0 && matchedCount >= queryTokens.length - 1 && queryTokens.length >= 3) {
-      return { score: 42, reason: 'partial' };
+      return { score: 44, reason: 'partial' };
     }
   }
 
-  // 5. Bilingual Transliteration & Franco-Arab Phonetic Match (English -> Arabic & Arabic -> English)
-  if (hasLatinChars(normQuery)) {
-    // 5a. Direct dictionary bridge (ahmed -> احمد, pharmacy -> صيدليه, elshahawy -> الشهاوي)
-    const bridgedTerms = getTransliteratedArabicTerms(normQuery);
+  // 5. True 2-Way Bidirectional Transliteration & Phonetic Match:
+  //    - English/Franco query -> Arabic target (Mohamed/Mohammed -> محمد, Ayman -> ايمن)
+  //    - Arabic query -> English target (محمد -> Mohamed/Mohammed, ايمن -> Ayman)
+  //    - English variant -> English target (Mohamed -> Mohammed / Muhammad)
+  const queryHasLatin = hasLatinChars(normQuery);
+  const queryHasArabic = hasArabicChars(normQuery);
+  const targetHasLatin = hasLatinChars(normTarget);
+  const targetHasArabic = hasArabicChars(normTarget);
+
+  if ((queryHasLatin && (targetHasArabic || targetHasLatin)) || (queryHasArabic && targetHasLatin)) {
+    // 5a. Direct bidirectional dictionary bridge
+    const bridgedTerms = queryHasLatin
+      ? getTransliteratedArabicTerms(normQuery)
+      : getTransliteratedLatinTerms(normQuery);
     for (const bt of bridgedTerms) {
-      if (bt.length >= 2 && primaryNorm.includes(bt)) return { score: 76, reason: 'transliteration' };
-      if (bt.length >= 2 && normTarget.includes(bt)) return { score: 64, reason: 'transliteration' };
+      if (bt.length >= 2 && primaryNorm.includes(bt)) return { score: 80, reason: 'transliteration' };
+      if (bt.length >= 2 && normTarget.includes(bt)) return { score: 68, reason: 'transliteration' };
     }
 
-    // 5b. Algorithmic phonetic skeleton matching (handles ANY unseen Arabic name/family name!)
-    const targetLatin = arabicToLatinPhonetic(normTarget);
-    const primaryLatin = arabicToLatinPhonetic(primaryNorm);
-    const queryLatin = normalizeLatinPhonetic(normQuery);
+    // 5b. Algorithmic Latin phonetic match (both Arabic & Latin normalized to canonical Latin)
+    const queryLatin = queryHasArabic ? arabicToLatinPhonetic(normQuery) : normalizeLatinPhonetic(normQuery);
+    const primaryLatin = hasArabicChars(primaryNorm) ? arabicToLatinPhonetic(primaryNorm) : normalizeLatinPhonetic(primaryNorm);
+    const targetLatin = targetHasArabic ? arabicToLatinPhonetic(normTarget) : normalizeLatinPhonetic(normTarget);
+
     if (queryLatin.length >= 2) {
-      if (primaryLatin.includes(queryLatin)) return { score: 74, reason: 'transliteration' };
-      if (targetLatin.includes(queryLatin)) return { score: 60, reason: 'transliteration' };
+      if (primaryLatin.includes(queryLatin)) return { score: 76, reason: 'transliteration' };
+      if (targetLatin.includes(queryLatin)) return { score: 62, reason: 'transliteration' };
     }
 
+    // 5c. Consonant-skeleton phonetic match (works for ANY unseen Arabic <-> English name!)
+    //     e.g. "ايمن" -> "amn" == "Ayman" -> "amn" | "محمد" -> "mhmd" == "Mohammed" -> "mhmd"
     const querySkeleton = toPhoneticSkeleton(normQuery);
-    const primarySkeleton = toPhoneticSkeleton(primaryNorm);
-    const targetSkeleton = toPhoneticSkeleton(normTarget);
     if (querySkeleton.length >= 3) {
       const qSkelTokens = querySkeleton.split(' ').filter(Boolean);
-      const tSkelTokens = targetSkeleton.split(' ').filter(Boolean);
-      const pSkelTokens = primarySkeleton.split(' ').filter(Boolean);
       const primaryHit = qSkelTokens.every(qt =>
-        pSkelTokens.some(pt => pt.startsWith(qt) || pt.includes(qt) || (qt.length >= 4 && damerauLevenshteinWithin(qt, pt, 1)))
+        primarySkelTokens.some(
+          pt => pt === qt || pt.startsWith(qt) || pt.includes(qt) || (qt.length >= 4 && damerauLevenshteinWithin(qt, pt, 1))
+        )
       );
-      if (primaryHit) return { score: 68, reason: 'transliteration' };
+      if (primaryHit) return { score: 72, reason: 'transliteration' };
 
       const targetHit = qSkelTokens.every(qt =>
-        tSkelTokens.some(tt => tt.startsWith(qt) || tt.includes(qt) || (qt.length >= 4 && damerauLevenshteinWithin(qt, tt, 1)))
+        targetSkelTokens.some(
+          tt => tt === qt || tt.startsWith(qt) || tt.includes(qt) || (qt.length >= 4 && damerauLevenshteinWithin(qt, tt, 1))
+        )
       );
-      if (targetHit) return { score: 54, reason: 'transliteration' };
+      if (targetHit) return { score: 58, reason: 'transliteration' };
     }
 
-    // 5c. Wrong keyboard layout recovery (e.g., hpl] -> احمد)
-    const recoveredAr = convertWrongKeyboardToArabic(query);
-    if (recoveredAr && recoveredAr.length >= 3) {
-      if (primaryNorm.includes(recoveredAr)) return { score: 70, reason: 'keyboard' };
-      if (normTarget.includes(recoveredAr)) return { score: 56, reason: 'keyboard' };
+    // 5d. Wrong keyboard layout recovery (e.g., hpl] -> احمد)
+    if (queryHasLatin) {
+      const recoveredAr = convertWrongKeyboardToArabic(query);
+      if (recoveredAr && recoveredAr.length >= 3) {
+        if (primaryNorm.includes(recoveredAr)) return { score: 70, reason: 'keyboard' };
+        if (normTarget.includes(recoveredAr)) return { score: 56, reason: 'keyboard' };
+      }
     }
   }
 
-  // 6. Arabic Synonym Expansion
+  // 6. Arabic & Bilingual Synonym Expansion
   const expanded = expandArabicQueryTerms(normQuery);
   for (const term of expanded) {
     if (term.length >= 2 && normTarget.includes(term)) {

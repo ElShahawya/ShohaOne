@@ -73,8 +73,11 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
   const {
     response,
     isSearching,
+    categories,
     scope,
     setScope,
+    categoryId,
+    setCategoryId,
     verifiedOnly,
     setVerifiedOnly,
     openNowOnly,
@@ -314,14 +317,18 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
             <UniversalSearchResultsPanel
               response={response}
               isSearching={isSearching}
+              categories={categories}
               scope={scope}
               onScopeChange={setScope}
+              categoryId={categoryId}
+              onCategoryChange={setCategoryId}
               verifiedOnly={verifiedOnly}
               onToggleVerified={() => setVerifiedOnly(v => !v)}
               openNowOnly={openNowOnly}
               onToggleOpenNow={() => setOpenNowOnly(v => !v)}
               sortBy={sortBy}
               onSortChange={setSortBy}
+              onResetFilters={resetFilters}
               activeIndex={activeIndex}
               onSelectResult={handleResultSelect}
               onSelectSuggestionQuery={q => applyQuery(q)}

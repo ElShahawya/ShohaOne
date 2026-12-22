@@ -38,8 +38,11 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
   const {
     response,
     isSearching,
+    categories,
     scope,
     setScope,
+    categoryId,
+    setCategoryId,
     verifiedOnly,
     setVerifiedOnly,
     openNowOnly,
@@ -191,14 +194,18 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
             <UniversalSearchResultsPanel
               response={response}
               isSearching={isSearching}
+              categories={categories}
               scope={scope}
               onScopeChange={setScope}
+              categoryId={categoryId}
+              onCategoryChange={setCategoryId}
               verifiedOnly={verifiedOnly}
               onToggleVerified={() => setVerifiedOnly(v => !v)}
               openNowOnly={openNowOnly}
               onToggleOpenNow={() => setOpenNowOnly(v => !v)}
               sortBy={sortBy}
               onSortChange={setSortBy}
+              onResetFilters={resetFilters}
               activeIndex={activeIndex}
               onSelectResult={handleSelectResult}
               onSelectSuggestionQuery={q => setQuery(q)}

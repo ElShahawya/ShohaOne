@@ -30,19 +30,23 @@ import {
 import { MatchReason } from '../../utils/search';
 import { sanitizeExternalUrl } from '../../utils/clientCrypto';
 import { navigateTo } from '../../utils/navigation';
-import { Listing } from '../../types';
+import { Category, Listing } from '../../types';
 
 interface UniversalSearchResultsPanelProps {
   response: UniversalSearchResponse;
   isSearching: boolean;
+  categories?: Category[];
   scope: SearchScopeFilter;
   onScopeChange: (scope: SearchScopeFilter) => void;
+  categoryId?: string;
+  onCategoryChange?: (catId: string) => void;
   verifiedOnly: boolean;
   onToggleVerified: () => void;
   openNowOnly: boolean;
   onToggleOpenNow: () => void;
   sortBy: SearchSortMode;
   onSortChange: (sort: SearchSortMode) => void;
+  onResetFilters?: () => void;
   activeIndex?: number;
   onSelectResult: (result: UniversalSearchResult) => void;
   onSelectSuggestionQuery: (q: string) => void;
@@ -133,20 +137,25 @@ function getDomainIconMeta(domain: UniversalSearchResult['domain']) {
 export const UniversalSearchResultsPanel: React.FC<UniversalSearchResultsPanelProps> = ({
   response,
   isSearching,
+  categories = [],
   scope,
   onScopeChange,
+  categoryId = '',
+  onCategoryChange,
   verifiedOnly,
   onToggleVerified,
   openNowOnly,
   onToggleOpenNow,
   sortBy,
   onSortChange,
+  onResetFilters,
   activeIndex = -1,
   onSelectResult,
   onSelectSuggestionQuery,
   onClearSearch,
   maxHeightClass = 'max-h-[430px]'
 }) => {
+  const hasActiveFilters = Boolean(scope !== 'all' || categoryId || verifiedOnly || openNowOnly || sortBy !== 'relevance');
   const scopeTabs: Array<{ id: SearchScopeFilter; label: string; count: number }> = [
     { id: 'all', label: 'الكل', count: response.countsByScope.all },
     { id: 'services', label: 'الخدمات والأقسام', count: response.countsByScope.services },
@@ -185,17 +194,29 @@ export const UniversalSearchResultsPanel: React.FC<UniversalSearchResultsPanelPr
           )}
         </div>
 
-        {onClearSearch && (
-          <button
-            type="button"
-            onMouseDown={e => e.preventDefault()}
-            onClick={onClearSearch}
-            className="text-[11px] font-bold text-slate-500 hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-            <span>مسح</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {hasActiveFilters && onResetFilters && (
+            <button
+              type="button"
+              onMouseDown={e => e.preventDefault()}
+              onClick={onResetFilters}
+              className="text-[10.5px] font-black text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
+            >
+              إعادة ضبط الفلاتر
+            </button>
+          )}
+          {onClearSearch && (
+            <button
+              type="button"
+              onMouseDown={e => e.preventDefault()}
+              onClick={onClearSearch}
+              className="text-[11px] font-bold text-slate-500 hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>مسح</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Domain Scope Filter Pills */}
@@ -226,6 +247,42 @@ export const UniversalSearchResultsPanel: React.FC<UniversalSearchResultsPanelPr
           );
         })}
       </div>
+
+      {/* Category Filter Rail (when filtering services or all) */}
+      {onCategoryChange && categories.length > 0 && (scope === 'all' || scope === 'services') && (
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+          <button
+            type="button"
+            onMouseDown={e => e.preventDefault()}
+            onClick={() => onCategoryChange('')}
+            className={`px-2.5 py-1 rounded-xl text-[10.5px] font-black whitespace-nowrap cursor-pointer transition-colors ${
+              !categoryId
+                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
+                : 'bg-slate-100/85 dark:bg-slate-800/75 text-slate-600 dark:text-slate-300 hover:bg-emerald-50'
+            }`}
+          >
+            كل الأقسام
+          </button>
+          {categories.slice(0, 12).map(cat => {
+            const active = categoryId === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onMouseDown={e => e.preventDefault()}
+                onClick={() => onCategoryChange(active ? '' : cat.id)}
+                className={`px-2.5 py-1 rounded-xl text-[10.5px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-slate-100/85 dark:bg-slate-800/75 text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60'
+                }`}
+              >
+                {cat.nameAr}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Advanced Refinement Bar (Verified / Open Now / Sort) */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">

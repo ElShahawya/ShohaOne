@@ -59,6 +59,7 @@ export function useUniversalSearch(
   const { memorials } = useSadaqah();
 
   const [scope, setScope] = useState<SearchScopeFilter>(initialScope);
+  const [categoryId, setCategoryId] = useState<string>('');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [openNowOnly, setOpenNowOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SearchSortMode>('relevance');
@@ -122,6 +123,7 @@ export function useUniversalSearch(
 
       const filterOptions: SearchFilterOptions = {
         scope,
+        categoryId: categoryId || undefined,
         verifiedOnly,
         openNowOnly,
         sortBy,
@@ -145,10 +147,11 @@ export function useUniversalSearch(
     return () => {
       window.clearTimeout(timer);
     };
-  }, [rawQuery, scope, verifiedOnly, openNowOnly, sortBy, limit, debounceMs, compiledIndex]);
+  }, [rawQuery, scope, categoryId, verifiedOnly, openNowOnly, sortBy, limit, debounceMs, compiledIndex]);
 
   const resetFilters = () => {
     setScope('all');
+    setCategoryId('');
     setVerifiedOnly(false);
     setOpenNowOnly(false);
     setSortBy('relevance');
@@ -157,8 +160,11 @@ export function useUniversalSearch(
   return {
     response,
     isSearching,
+    categories: categories.filter(c => c.isActive !== false),
     scope,
     setScope,
+    categoryId,
+    setCategoryId,
     verifiedOnly,
     setVerifiedOnly,
     openNowOnly,

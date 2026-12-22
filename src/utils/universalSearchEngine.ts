@@ -33,8 +33,10 @@ import {
   matchesPhone,
   scoreSearchMatchDetailed,
   getTransliteratedArabicTerms,
+  getTransliteratedLatinTerms,
   convertWrongKeyboardToArabic,
   hasLatinChars,
+  hasArabicChars,
   type MatchReason
 } from './search';
 
@@ -65,6 +67,7 @@ export type SearchSortMode = 'relevance' | 'rating' | 'verified';
 
 export interface SearchFilterOptions {
   scope: SearchScopeFilter;
+  categoryId?: string;
   verifiedOnly?: boolean;
   openNowOnly?: boolean;
   sortBy?: SearchSortMode;
@@ -196,6 +199,7 @@ export function buildUniversalSearchIndex(corpus: UniversalSearchCorpus): Compil
       isOpenNow: openNow,
       rating: Number(item.rating || 0),
       boost: (item.isVerified ? 5 : 0) + (openNow ? 2 : 0),
+      categoryId: item.categoryId,
       listing: item
     });
   }
@@ -424,7 +428,7 @@ export function clearUniversalSearchCache(): void {
 }
 
 function buildCacheKey(version: string, normQuery: string, options: SearchFilterOptions): string {
-  return `${version}|${normQuery}|${options.scope}|${options.verifiedOnly ? 1 : 0}|${options.openNowOnly ? 1 : 0}|${options.sortBy || 'relevance'}|${options.limit || 40}`;
+  return `${version}|${normQuery}|${options.scope}|${options.categoryId || ''}|${options.verifiedOnly ? 1 : 0}|${options.openNowOnly ? 1 : 0}|${options.sortBy || 'relevance'}|${options.limit || 40}`;
 }
 
 function setLruCache(key: string, val: UniversalSearchResponse): void {
@@ -484,6 +488,7 @@ export function runUniversalSearchSync(
     // Apply listing-specific refinement filters cleanly
     if (options.verifiedOnly && !entry.isVerified) continue;
     if (options.openNowOnly && !entry.isOpenNow) continue;
+    if (options.categoryId && entry.categoryId !== options.categoryId) continue;
 
     const textRes = scoreSearchMatchDetailed(entry.targets, trimmed);
     const phoneHit = matchesPhone(entry.phone, trimmed) || matchesPhone(entry.whatsapp, trimmed);
@@ -538,7 +543,7 @@ export function runUniversalSearchSync(
     return b.score - a.score;
   });
 
-  // Detect transliteration or keyboard recovery hint for clear UX feedback
+  // Detect 2-way transliteration or keyboard recovery hint for clear UX feedback
   let transliterationHint: string | undefined;
   if (hasLatinChars(trimmed)) {
     const bridged = getTransliteratedArabicTerms(trimmed);
@@ -547,6 +552,11 @@ export function runUniversalSearchSync(
       transliterationHint = bridged[0];
     } else if (recovered) {
       transliterationHint = recovered;
+    }
+  } else if (hasArabicChars(trimmed) && allMatches.some(m => m.matchReason === 'transliteration')) {
+    const latinBridged = getTransliteratedLatinTerms(trimmed);
+    if (latinBridged.length > 0) {
+      transliterationHint = latinBridged[0];
     }
   }
 
