@@ -51,18 +51,19 @@ export const NativeTopBar: React.FC<NativeTopBarProps> = ({
 
   return (
     <div
-      className={`sticky top-16 sm:top-20 z-30 mb-5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800/80 rounded-2xl sm:rounded-3xl p-2 sm:p-3 shadow-sm transition-all ${className}`}
+      className={`sticky top-0 md:top-20 z-40 -mx-3 sm:mx-0 mb-4 sm:mb-5 bg-white/92 dark:bg-slate-950/92 backdrop-blur-2xl border-b md:border border-slate-200/80 dark:border-slate-800/80 rounded-none sm:rounded-3xl px-3 py-2.5 sm:p-3 shadow-xs md:shadow-sm transition-all ${className}`}
+      style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 10px)' }}
     >
       <div className="flex items-center justify-between gap-2">
         
         {/* Right side in RTL: Touch-friendly Back Button + Title + Icon */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
           
           {/* Native Top Back Button (زر الرجوع الذكي للأعلى بمقاس لمسي 44px+) */}
           <button
             type="button"
             onClick={handleBack}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl sm:rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-800 dark:text-slate-100 font-black text-xs sm:text-sm transition-all cursor-pointer touch-manipulation select-none shrink-0 border border-slate-200/70 dark:border-slate-700/70 shadow-xs"
+            className="min-h-[42px] min-w-[42px] flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl bg-slate-100/90 dark:bg-slate-800/90 hover:bg-emerald-50 dark:hover:bg-emerald-950/70 active:scale-95 text-slate-900 dark:text-slate-100 font-black text-xs sm:text-sm transition-all cursor-pointer touch-manipulation select-none shrink-0 border border-slate-200/70 dark:border-slate-700/70"
             title="الرجوع للصفحة السابقة"
             aria-label="الرجوع للصفحة السابقة"
           >

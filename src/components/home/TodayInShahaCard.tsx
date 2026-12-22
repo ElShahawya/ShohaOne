@@ -14,7 +14,10 @@ import {
   Store,
   Briefcase,
   Building,
-  Wallet
+  Wallet,
+  MessageCircle,
+  Stethoscope,
+  Sparkles
 } from 'lucide-react';
 import { useDirectory } from '../../context/DirectoryContext';
 import { useCommunityHub } from '../../context/CommunityHubContext';
@@ -55,7 +58,6 @@ export const TodayInShahaCard: React.FC<TodayInShahaCardProps> = ({
     return () => window.clearInterval(id);
   }, []);
 
-  // Fetch real weather for Shaha (31.0409, 31.4258) only when online; never fabricate weather if unavailable
   useEffect(() => {
     if (!isOnline) return;
     let cancelled = false;
@@ -73,10 +75,7 @@ export const TodayInShahaCard: React.FC<TodayInShahaCardProps> = ({
           labelAr: mapWmoToArabic(Number(data.current.weather_code || 0))
         });
       })
-      .catch(() => {
-        // Silently omit weather when offline or blocked — never mock values
-      })
-      .finally(() => window.clearTimeout(timer));
+      .catch(() => {});
 
     return () => {
       cancelled = true;
@@ -93,16 +92,32 @@ export const TodayInShahaCard: React.FC<TodayInShahaCardProps> = ({
 
   const firstName = currentUser?.displayName?.split(' ')[0];
 
+  const appDockItems = [
+    { label: 'السوق', icon: Store, color: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/50', onClick: () => navigateTo({ page: 'marketplace' }) },
+    { label: 'العقارات', icon: Building, color: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-800/50', onClick: () => navigateTo({ page: 'realestate' }) },
+    { label: 'الوظائف', icon: Briefcase, color: 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200/70 dark:border-sky-800/50', onClick: () => navigateTo({ page: 'jobs' }) },
+    { label: 'الطلبات', icon: ShoppingBag, badge: cartCount > 0 ? cartCount : undefined, color: 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border-teal-200/70 dark:border-teal-800/50', onClick: () => navigateTo({ page: 'orders' }) },
+    { label: 'الميزانية', icon: Wallet, color: 'bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border-violet-200/70 dark:border-violet-800/50', onClick: () => navigateTo({ page: 'wallet' }) },
+    { label: 'المحادثات', icon: MessageCircle, color: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200/70 dark:border-indigo-800/50', onClick: () => navigateTo({ page: 'chat' }) },
+    { label: 'مقدم خدمة', icon: Stethoscope, color: 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border-cyan-200/70 dark:border-cyan-800/50', onClick: () => navigateTo({ page: 'provider' }) },
+    { label: 'بنك الدم', icon: Droplet, badge: urgentBloodCount > 0 ? urgentBloodCount : undefined, color: 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200/70 dark:border-rose-800/50', onClick: () => navigateTo({ page: 'blood' }) }
+  ];
+
   return (
-    <section className="space-y-3 animate-reveal-up" aria-label="النهارده في شها ومواقيت الصلاة">
-      {/* Compact Greeting + High-Value Shortcuts Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl px-3.5 py-2.5 shadow-2xs">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 border border-emerald-200/60 dark:border-emerald-800/50">
-            {now.getHours() >= 6 && now.getHours() < 18 ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </span>
+    <section className="space-y-4 animate-reveal-up" aria-label="النهارده في شها ومواقيت الصلاة">
+      {/* 1. Native App Greeting & Quick Control Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white/95 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-3xl px-4 py-3 shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => navigateTo({ page: 'account' })}
+            className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-700 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-emerald-900/20 font-black text-sm cursor-pointer active:scale-95 transition-transform"
+            title="حسابي وبروفايلي"
+          >
+            {firstName ? firstName.charAt(0) : (now.getHours() >= 6 && now.getHours() < 18 ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />)}
+          </button>
           <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+            <p className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
               {greeting}{firstName ? `، ${firstName}` : ' يا أهل شها'}
             </p>
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
@@ -115,10 +130,10 @@ export const TodayInShahaCard: React.FC<TodayInShahaCardProps> = ({
           <button
             type="button"
             onClick={() => navigateTo({ page: 'account', tab: 'notifications' })}
-            className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+            className="relative inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all active:scale-95 cursor-pointer"
             title="الإشعارات"
           >
-            <Bell className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+            <Bell className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
             <span className="hidden sm:inline">الإشعارات</span>
             {unreadNotifs > 0 && (
               <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black inline-flex items-center justify-center">
@@ -130,149 +145,130 @@ export const TodayInShahaCard: React.FC<TodayInShahaCardProps> = ({
           <button
             type="button"
             onClick={onOpenAssistant}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200/70 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 text-xs font-bold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-emerald-50 dark:bg-emerald-950/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 text-xs font-black transition-all active:scale-95 cursor-pointer"
             title="المساعد الذكي لشها ون"
           >
-            <Bot className="w-3.5 h-3.5" />
+            <Bot className="w-4 h-4" />
             <span>المساعد</span>
           </button>
 
           <button
             type="button"
-            onClick={() => navigateTo({ page: 'orders' })}
-            className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/50 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer"
-            title="السلة والطلبات"
-          >
-            <ShoppingBag className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-            <span className="hidden sm:inline">الطلبات</span>
-            {cartCount > 0 && (
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black inline-flex items-center justify-center">
-                {cartCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
             onClick={onOpenCustomize}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold transition-all active:scale-95 cursor-pointer"
             title="تخصيص الصفحة الرئيسية"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <SlidersHorizontal className="w-4 h-4" />
             <span className="hidden md:inline">تخصيص</span>
           </button>
         </div>
       </div>
 
-      {/* Today in Shaha Card + Prayer Times */}
-      <div className="card-luxe p-4 sm:p-5 bg-gradient-to-br from-emerald-950 via-[#0d2e29] to-slate-950 text-white border-emerald-700/30 shadow-lg">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          {/* Right: Today in Shaha summary & Prayer countdown */}
-          <div className="space-y-2.5 min-w-0">
+      {/* 2. Native Super-App Icon Dock (8 Quick Modules) */}
+      <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 sm:gap-2.5">
+        {appDockItems.map(item => (
+          <button
+            key={item.label}
+            type="button"
+            onClick={item.onClick}
+            className="relative group flex flex-col items-center justify-center gap-1.5 p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400/70 hover:-translate-y-0.5 active:scale-95 transition-all shadow-2xs cursor-pointer"
+          >
+            <span className={`w-10 h-10 rounded-2xl border flex items-center justify-center transition-transform group-hover:scale-105 ${item.color}`}>
+              <item.icon className="w-5 h-5" />
+            </span>
+            <span className="text-[11px] font-black text-slate-800 dark:text-slate-100 truncate w-full text-center">
+              {item.label}
+            </span>
+            {item.badge !== undefined && (
+              <span className="absolute top-1.5 left-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center shadow-xs">
+                {item.badge}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* 3. Luxury Emerald & Gold Bento Card — Today in Shaha + Prayer Times */}
+      <div className="relative overflow-hidden rounded-3xl p-4 sm:p-6 bg-gradient-to-br from-[#062823] via-[#0c3c35] to-[#11191d] text-white border border-emerald-500/25 shadow-xl shadow-emerald-950/20">
+        <div
+          className="absolute inset-0 pointer-events-none opacity-80"
+          style={{
+            background:
+              'radial-gradient(circle at 85% 15%, rgba(245, 158, 11, 0.16) 0%, transparent 42%), radial-gradient(circle at 12% 85%, rgba(16, 185, 129, 0.2) 0%, transparent 45%)'
+          }}
+        />
+        <div className="relative z-10 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-[11px] font-black">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/30 text-emerald-200 text-xs font-black">
                 <Calendar className="w-3.5 h-3.5" />
                 <span>النهارده في شها</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-200 text-[11px] font-black">
-                <Clock className="w-3.5 h-3.5" />
-                <span>الصلاة القادمة: {schedule.nextPrayer.nameAr} ({schedule.nextPrayer.time12}) · {schedule.countdownLabel}</span>
-              </span>
               {weather && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-sky-200 text-[11px] font-bold">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-sky-200 text-xs font-bold">
                   <CloudSun className="w-3.5 h-3.5" />
                   <span>{weather.tempC}°م · {weather.labelAr}</span>
                 </span>
               )}
             </div>
 
-            {/* 6 Prayer Times Strip */}
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">
-              {schedule.prayers.map(p => {
-                const isNext = p.key === schedule.nextPrayer.key;
-                return (
-                  <div
-                    key={p.key}
-                    className={`rounded-xl px-2.5 py-2 text-center border transition-all ${
-                      isNext
-                        ? 'bg-amber-400/20 border-amber-300/60 shadow-sm'
-                        : 'bg-white/[0.06] border-white/10'
-                    }`}
-                  >
-                    <div className={`text-[11px] font-bold ${isNext ? 'text-amber-200' : 'text-emerald-200/80'}`}>
-                      {p.nameAr}
-                    </div>
-                    <div className="text-xs sm:text-sm font-black tabular-nums mt-0.5 text-white">
-                      {p.time12}
-                    </div>
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-black">
+              <Clock className="w-3.5 h-3.5 text-amber-300" />
+              <span>الصلاة القادمة: {schedule.nextPrayer.nameAr} ({schedule.nextPrayer.time12}) · {schedule.countdownLabel}</span>
+            </span>
+          </div>
+
+          {/* 6 Prayer Times Tiles */}
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 sm:gap-2.5">
+            {schedule.prayers.map(p => {
+              const isNext = p.key === schedule.nextPrayer.key;
+              return (
+                <div
+                  key={p.key}
+                  className={`rounded-2xl px-2.5 py-2.5 text-center border transition-all ${
+                    isNext
+                      ? 'bg-gradient-to-b from-amber-400/25 to-amber-500/10 border-amber-300/70 shadow-md shadow-amber-950/20'
+                      : 'bg-white/[0.06] border-white/10 hover:bg-white/[0.09]'
+                  }`}
+                >
+                  <div className={`text-[11px] font-bold flex items-center justify-center gap-1 ${isNext ? 'text-amber-200' : 'text-emerald-200/80'}`}>
+                    {isNext && <Sparkles className="w-3 h-3 text-amber-300" />}
+                    <span>{p.nameAr}</span>
                   </div>
-                );
-              })}
+                  <div className="text-xs sm:text-sm font-black tabular-nums mt-1 text-white">
+                    {p.time12}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Live Pulse Footer Strip */}
+          {(urgentBloodCount > 0 || villageNews.length > 0) && (
+            <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-3 text-xs font-bold">
+              {urgentBloodCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo({ page: 'blood' })}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-200 hover:bg-rose-500/30 cursor-pointer"
+                >
+                  <Droplet className="w-3.5 h-3.5 fill-rose-400" />
+                  <span>{urgentBloodCount} نداء دم عاجل الآن</span>
+                </button>
+              )}
+              {villageNews.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo({ page: 'news' })}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-emerald-100 hover:bg-white/15 cursor-pointer"
+                >
+                  <Newspaper className="w-3.5 h-3.5" />
+                  <span>{villageNews.length} خبر وتنويه محلي</span>
+                </button>
+              )}
             </div>
-          </div>
-
-          {/* Left: Quick Community Hub Portals */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2 shrink-0 lg:w-64">
-            <button
-              type="button"
-              onClick={() => navigateTo({ page: 'marketplace' })}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-right transition-colors cursor-pointer"
-            >
-              <Store className="w-4 h-4 text-amber-300 shrink-0" />
-              <span className="text-xs font-bold truncate">السوق والبيع</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo({ page: 'realestate' })}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-right transition-colors cursor-pointer"
-            >
-              <Building className="w-4 h-4 text-emerald-300 shrink-0" />
-              <span className="text-xs font-bold truncate">العقارات</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo({ page: 'jobs' })}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-right transition-colors cursor-pointer"
-            >
-              <Briefcase className="w-4 h-4 text-sky-300 shrink-0" />
-              <span className="text-xs font-bold truncate">الوظائف</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo({ page: 'wallet' })}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-right transition-colors cursor-pointer"
-            >
-              <Wallet className="w-4 h-4 text-emerald-200 shrink-0" />
-              <span className="text-xs font-bold truncate">الميزانية</span>
-            </button>
-          </div>
+          )}
         </div>
-
-        {/* Live Pulse Footer Strip */}
-        {(urgentBloodCount > 0 || villageNews.length > 0) && (
-          <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center gap-3 text-[11px] font-bold">
-            {urgentBloodCount > 0 && (
-              <button
-                type="button"
-                onClick={() => navigateTo({ page: 'blood' })}
-                className="inline-flex items-center gap-1.5 text-rose-300 hover:text-rose-200 cursor-pointer"
-              >
-                <Droplet className="w-3.5 h-3.5 fill-rose-400" />
-                <span>{urgentBloodCount} نداء دم عاجل الآن</span>
-              </button>
-            )}
-            {villageNews.length > 0 && (
-              <button
-                type="button"
-                onClick={() => navigateTo({ page: 'news' })}
-                className="inline-flex items-center gap-1.5 text-emerald-200 hover:text-white cursor-pointer"
-              >
-                <Newspaper className="w-3.5 h-3.5" />
-                <span>{villageNews.length} خبر وتنويه محلي</span>
-              </button>
-            )}
-          </div>
-        )}
       </div>
     </section>
   );

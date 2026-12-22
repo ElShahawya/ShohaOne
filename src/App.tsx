@@ -27,6 +27,7 @@ const OrdersPage = lazy(() => import('./pages/OrdersPage').then(m => ({ default:
 const WalletPage = lazy(() => import('./pages/WalletPage').then(m => ({ default: m.WalletPage })));
 const AccountPage = lazy(() => import('./pages/AccountPage').then(m => ({ default: m.AccountPage })));
 const ProviderDashboardPage = lazy(() => import('./pages/ProviderDashboardPage').then(m => ({ default: m.ProviderDashboardPage })));
+const ChatPage = lazy(() => import('./pages/ChatPage').then(m => ({ default: m.ChatPage })));
 
 // Admin & modals are loaded on demand.
 const AdminLoginModal = lazy(() => import('./components/admin/AdminLoginModal').then(m => ({ default: m.AdminLoginModal })));
@@ -341,12 +342,21 @@ function DirectoryMain() {
     else if (tab === 'wallet') navigateTo({ page: 'wallet' });
     else if (tab === 'account') navigateTo({ page: 'account' });
     else if (tab === 'provider') navigateTo({ page: 'provider' });
+    else if (tab === 'chat') navigateTo({ page: 'chat' });
     else if (tab === 'about') navigateTo({ page: 'about' });
     else if (tab === 'admin') navigateTo({ page: 'admin' });
   };
 
+  // Root tabs keep the native bottom tab bar; all sub-screens open FULL-SCREEN on mobile
+  const isRootTab =
+    currentRoute.page === 'home' ||
+    currentRoute.page === 'categories' ||
+    currentRoute.page === 'emergency' ||
+    currentRoute.page === 'account';
+  const isFullScreenSubPage = !isRootTab;
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
+    <div className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
       {/* Silicon Valley Grade Initial Splash Screen (First Launch Only) */}
       {showInitialSplash && (
         <SplashScreen onComplete={() => setShowInitialSplash(false)} />
@@ -365,7 +375,7 @@ function DirectoryMain() {
         </div>
       )}
 
-      {showInstallBanner && (
+      {showInstallBanner && !isFullScreenSubPage && (
         <div className="bg-gradient-to-r from-emerald-800 via-teal-700 to-slate-900 backdrop-blur-md text-white px-4 py-2.5 shadow-md border-b border-white/10 flex items-center justify-between gap-3 text-xs sm:text-sm font-bold z-50">
           <div className="flex items-center gap-2.5">
             <span className="p-1.5 rounded-xl bg-white/15 shrink-0">
@@ -397,17 +407,19 @@ function DirectoryMain() {
         </div>
       )}
 
-      {/* Global Header (No promotional ads at top of page per platform policy) */}
-      <Header
-        onOpenAddService={() => {
-          setDefaultAddCatId(undefined);
-          setIsAddServiceOpen(true);
-        }}
-        onOpenAdminLogin={() => setIsAdminLoginOpen(true)}
-        onOpenSpotlightSearch={() => setIsSpotlightOpen(true)}
-        onNavigateTab={handleGlobalNavigateTab}
-        activeTab={activeTabKey}
-      />
+      {/* Global Header: hidden on mobile when inside a Full-Screen Native Sub-Page */}
+      <div className={isFullScreenSubPage ? 'hidden md:block' : 'block'}>
+        <Header
+          onOpenAddService={() => {
+            setDefaultAddCatId(undefined);
+            setIsAddServiceOpen(true);
+          }}
+          onOpenAdminLogin={() => setIsAdminLoginOpen(true)}
+          onOpenSpotlightSearch={() => setIsSpotlightOpen(true)}
+          onNavigateTab={handleGlobalNavigateTab}
+          activeTab={activeTabKey}
+        />
+      </div>
 
       {/* Main Pages Container with Innovative Pull-To-Refresh */}
       <PullToRefresh
@@ -416,7 +428,14 @@ function DirectoryMain() {
           addToast('تم تحديث دليل وبيانات شها بنجاح!', 'info');
         }}
       >
-        <main id="main-content" className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-28 md:pb-12 min-h-[75vh]">
+        <main
+          id="main-content"
+          className={
+            isFullScreenSubPage
+              ? 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-0 md:pt-6 pb-10 min-h-[100dvh]'
+              : 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-28 md:pb-12 min-h-[75vh]'
+          }
+        >
           <Suspense
             fallback={
               currentRoute.page === 'listing' ? (
@@ -432,10 +451,10 @@ function DirectoryMain() {
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={`${currentRoute.page}-${'categoryId' in currentRoute ? currentRoute.categoryId : ''}-${'listingId' in currentRoute ? currentRoute.listingId : ''}`}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ opacity: 0, x: isFullScreenSubPage ? 14 : 0, y: isFullScreenSubPage ? 0 : 6 }}
+              animate={{ opacity: 1, x: 0, y: 0 }}
+              exit={{ opacity: 0, x: isFullScreenSubPage ? -10 : 0, y: isFullScreenSubPage ? 0 : -4 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             >
           {/* Page 1: HOME */}
         {currentRoute.page === 'home' && (
@@ -600,6 +619,17 @@ function DirectoryMain() {
             <ProviderDashboardPage onShowToast={addToast} />
           </ErrorBoundary>
         )}
+
+        {/* Page 18: PRIVATE CHAT & MESSAGING */}
+        {currentRoute.page === 'chat' && (
+          <ErrorBoundary moduleName="المحادثات الخاصة">
+            <ChatPage
+              initialPartnerId={currentRoute.partnerId}
+              initialPartnerName={currentRoute.partnerName}
+              onShowToast={addToast}
+            />
+          </ErrorBoundary>
+        )}
           </motion.div>
         </AnimatePresence>
         </Suspense>
@@ -651,20 +681,22 @@ function DirectoryMain() {
       {/* Global Toast Notifications */}
       <ToastContainer toasts={toasts} onRemove={removeToast} />
 
-      {/* Global Footer */}
-      <Footer
-        onNavigateTab={handleGlobalNavigateTab}
-        onOpenReport={() => setIsReportOpen(true)}
-        onOpenAddService={() => {
-          setDefaultAddCatId(undefined);
-          setIsAddServiceOpen(true);
-        }}
-        onOpenContactAdmin={() => {
-          setContactAdminTopic('inquiry');
-          setContactAdminSubject('');
-          setIsContactAdminOpen(true);
-        }}
-      />
+      {/* Global Footer: hidden on mobile inside full-screen sub-pages */}
+      <div className={isFullScreenSubPage ? 'hidden md:block' : 'block'}>
+        <Footer
+          onNavigateTab={handleGlobalNavigateTab}
+          onOpenReport={() => setIsReportOpen(true)}
+          onOpenAddService={() => {
+            setDefaultAddCatId(undefined);
+            setIsAddServiceOpen(true);
+          }}
+          onOpenContactAdmin={() => {
+            setContactAdminTopic('inquiry');
+            setContactAdminSubject('');
+            setIsContactAdminOpen(true);
+          }}
+        />
+      </div>
 
       <Suspense fallback={null}>
         {/* Internal Admin & Owner Messaging Modal */}
@@ -709,15 +741,17 @@ function DirectoryMain() {
         />
       </Suspense>
 
-      {/* Mobile Floating Bottom Navigation */}
-      <MobileBottomNav
-        activeTab={activeTabKey}
-        onNavigateTab={handleGlobalNavigateTab}
-        onOpenAddService={() => {
-          setDefaultAddCatId(undefined);
-          setIsAddServiceOpen(true);
-        }}
-      />
+      {/* Mobile Floating Bottom Navigation (root tabs only; sub-screens run full-screen) */}
+      {!isFullScreenSubPage && (
+        <MobileBottomNav
+          activeTab={activeTabKey}
+          onNavigateTab={handleGlobalNavigateTab}
+          onOpenAddService={() => {
+            setDefaultAddCatId(undefined);
+            setIsAddServiceOpen(true);
+          }}
+        />
+      )}
 
     </div>
   );
