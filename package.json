@@ -1,7 +1,7 @@
 {
   "name": "shaha-one",
   "private": true,
-  "version": "6.0.0",
+  "version": "1.0.0",
   "description": "SHAHA ONE | شها ون — المنصة الرقمية المتكاملة لخدمات أهالي قرية شها",
   "type": "module",
   "scripts": {

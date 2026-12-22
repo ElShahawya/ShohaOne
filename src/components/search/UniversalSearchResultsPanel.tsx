@@ -27,10 +27,30 @@ import {
   SearchScopeFilter,
   SearchSortMode
 } from '../../utils/universalSearchEngine';
-import { MatchReason } from '../../utils/search';
+import { MatchReason, getHighlightParts } from '../../utils/search';
 import { sanitizeExternalUrl } from '../../utils/clientCrypto';
 import { navigateTo } from '../../utils/navigation';
 import { Category, Listing } from '../../types';
+
+const HighlightedText: React.FC<{ text: string; query: string }> = ({ text, query }) => {
+  const parts = getHighlightParts(text, query);
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.matched ? (
+          <mark
+            key={i}
+            className="bg-amber-300/60 dark:bg-amber-400/30 text-inherit rounded px-0.5 font-black"
+          >
+            {p.text}
+          </mark>
+        ) : (
+          <React.Fragment key={i}>{p.text}</React.Fragment>
+        )
+      )}
+    </>
+  );
+};
 
 interface UniversalSearchResultsPanelProps {
   response: UniversalSearchResponse;
@@ -342,6 +362,24 @@ export const UniversalSearchResultsPanel: React.FC<UniversalSearchResultsPanelPr
         </div>
       </div>
 
+      {/* Live Corpus Autocomplete Completions */}
+      {response.autocompleteSuggestions.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-1">
+          <span className="text-[10px] font-bold text-slate-400 shrink-0">إكمال تلقائي:</span>
+          {response.autocompleteSuggestions.map(term => (
+            <button
+              key={term}
+              type="button"
+              onMouseDown={e => e.preventDefault()}
+              onClick={() => onSelectSuggestionQuery(term)}
+              className="px-2.5 py-0.5 rounded-full bg-emerald-50/90 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200 border border-emerald-200/70 dark:border-emerald-800/50 text-[10.5px] font-bold whitespace-nowrap cursor-pointer transition-colors"
+            >
+              {term}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Results List */}
       <div className={`${maxHeightClass} overflow-y-auto space-y-1.5 pl-0.5`}>
         {response.results.length > 0 ? (
@@ -368,7 +406,7 @@ export const UniversalSearchResultsPanel: React.FC<UniversalSearchResultsPanelPr
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
-                        {item.title}
+                        <HighlightedText text={item.title} query={response.query} />
                       </span>
                       {item.badge && (
                         <span className="text-[9.5px] font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
@@ -382,7 +420,7 @@ export const UniversalSearchResultsPanel: React.FC<UniversalSearchResultsPanelPr
                       )}
                     </div>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      {item.subtitle}
+                      <HighlightedText text={item.subtitle} query={response.query} />
                     </p>
                   </div>
                 </div>

@@ -24,6 +24,7 @@ import { navigateTo, goBack } from '../utils/navigation';
 import { HorizontalScrollStrip } from '../components/common/HorizontalScrollStrip';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { useGsapReveal } from '../hooks/useGsapReveal';
+import { scoreSearchMatch, matchesPhone } from '../utils/search';
 
 export const OffersAdsPage: React.FC = () => {
   const { getOrderedAds, recordAdClick, canManageAds, toggleAdvertisementPin } = useDirectory();
@@ -33,23 +34,26 @@ export const OffersAdsPage: React.FC = () => {
 
   const allAds = getOrderedAds('all', undefined, 'smart');
 
-  // Filter ads based on search and tabs
-  const filteredAds = allAds.filter(ad => {
+  // Filter ads based on smart search and tabs
+  const qTrimmed = searchQuery.trim();
+  const baseAds = allAds.filter(ad => {
     if (selectedType === 'pinned' && !ad.isPinned) return false;
     if (selectedType === 'discounts' && !(ad.discountPercent || ad.badgeType === 'discount')) return false;
     if (selectedCategory !== 'all' && ad.targetCategory && ad.targetCategory !== 'all' && ad.targetCategory !== selectedCategory) return false;
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      const matchTitle = ad.title.toLowerCase().includes(q);
-      const matchSub = (ad.subtitle || '').toLowerCase().includes(q);
-      const matchDesc = (ad.description || '').toLowerCase().includes(q);
-      const matchBadge = (ad.badgeText || '').toLowerCase().includes(q);
-      if (!matchTitle && !matchSub && !matchDesc && !matchBadge) return false;
-    }
-
     return true;
   });
+
+  const filteredAds = qTrimmed
+    ? baseAds
+        .map(ad => {
+          const textScore = scoreSearchMatch([ad.title, ad.subtitle, ad.badgeText, ad.description], qTrimmed);
+          const phoneScore = matchesPhone(ad.phone, qTrimmed) || matchesPhone(ad.whatsapp, qTrimmed) ? 95 : 0;
+          return { ad, score: Math.max(textScore, phoneScore) };
+        })
+        .filter(x => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map(x => x.ad)
+    : baseAds;
 
   const adsListRef = useGsapReveal<HTMLDivElement>({
     selector: '.ad-reveal',

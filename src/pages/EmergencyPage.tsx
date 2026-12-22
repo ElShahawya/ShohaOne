@@ -6,6 +6,7 @@ import { MansouraEmergencySchedule } from '../components/emergency/MansouraEmerg
 import { HorizontalScrollStrip } from '../components/common/HorizontalScrollStrip';
 import { PhoneCall, Search, ShieldAlert, HeartPulse, Flame, Wrench, AlertCircle, Copy, Building2 } from 'lucide-react';
 import { EmergencyNumber } from '../types';
+import { scoreSearchMatch, matchesPhone } from '../utils/search';
 
 interface EmergencyPageProps {
   onCopyPhone: (phone: string) => void;
@@ -18,18 +19,18 @@ export const EmergencyPage: React.FC<EmergencyPageProps> = ({ onCopyPhone, onSho
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredNumbers = useMemo(() => {
-    return emergencyNumbers.filter(item => {
-      if (selectedFilter !== 'all' && item.category !== selectedFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        return (
-          item.titleAr.toLowerCase().includes(q) ||
-          item.descriptionAr.toLowerCase().includes(q) ||
-          item.phone.includes(q)
-        );
-      }
-      return true;
-    });
+    const q = searchQuery.trim();
+    const base = emergencyNumbers.filter(item => selectedFilter === 'all' || item.category === selectedFilter);
+    if (!q) return base;
+    return base
+      .map(item => {
+        const textScore = scoreSearchMatch([item.titleAr, item.descriptionAr, item.category], q);
+        const phoneScore = matchesPhone(item.phone, q) ? 95 : 0;
+        return { item, score: Math.max(textScore, phoneScore) };
+      })
+      .filter(x => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map(x => x.item);
   }, [emergencyNumbers, selectedFilter, searchQuery]);
 
   const getCategoryBadge = (cat: EmergencyNumber['category']) => {

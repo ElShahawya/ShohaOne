@@ -24,6 +24,7 @@ const EMPTY_RESPONSE: UniversalSearchResponse = {
     news_ads: 0,
     sadaqah_community: 0
   },
+  autocompleteSuggestions: [],
   fromCache: false,
   tookMs: 0
 };

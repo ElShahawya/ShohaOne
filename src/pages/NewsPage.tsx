@@ -22,7 +22,7 @@ import {
 import { useDirectory } from '../context/DirectoryContext';
 import { VillageNews, NewsCategory } from '../types';
 import { updateSeoMeta, navigateTo, goBack } from '../utils/navigation';
-import { matchesQuery } from '../utils/search';
+import { scoreSearchMatch } from '../utils/search';
 import { HorizontalScrollStrip } from '../components/common/HorizontalScrollStrip';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 
@@ -69,15 +69,20 @@ export const NewsPage: React.FC<NewsPageProps> = ({
     { id: 'events', label: 'فعاليات ومناسبات', icon: HeartPulse }
   ];
 
-  const filteredNews = villageNews.filter(news => {
-    const matchesCat = selectedCategory === 'all' || news.category === selectedCategory;
-    const matchesSearch =
-      !searchQuery ||
-      news.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      news.summary.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (news.content && news.content.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesCat && matchesSearch;
-  });
+  const qTrimmed = searchQuery.trim();
+  const baseNews = villageNews.filter(
+    news => selectedCategory === 'all' || news.category === selectedCategory
+  );
+  const filteredNews = qTrimmed
+    ? baseNews
+        .map(news => ({
+          news,
+          score: scoreSearchMatch([news.title, news.summary, news.content], qTrimmed)
+        }))
+        .filter(x => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map(x => x.news)
+    : baseNews;
 
   const pinnedNews = villageNews.filter(n => n.isPinned || n.isUrgent);
 

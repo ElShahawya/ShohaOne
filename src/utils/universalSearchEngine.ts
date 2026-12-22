@@ -35,6 +35,7 @@ import {
   getTransliteratedArabicTerms,
   getTransliteratedLatinTerms,
   convertWrongKeyboardToArabic,
+  convertWrongKeyboardToLatin,
   hasLatinChars,
   hasArabicChars,
   type MatchReason
@@ -117,6 +118,7 @@ export interface UniversalSearchResponse {
   results: UniversalSearchResult[];
   countsByScope: Record<SearchScopeFilter, number>;
   transliterationHint?: string;
+  autocompleteSuggestions: string[];
   didYouMean?: string[];
   fromCache: boolean;
   tookMs: number;
@@ -468,6 +470,7 @@ export function runUniversalSearchSync(
       normalizedQuery: '',
       results: [],
       countsByScope: emptyCounts,
+      autocompleteSuggestions: [],
       fromCache: false,
       tookMs: 0
     };
@@ -543,24 +546,43 @@ export function runUniversalSearchSync(
     return b.score - a.score;
   });
 
-  // Detect 2-way transliteration or keyboard recovery hint for clear UX feedback
+  // Detect 2-way transliteration or bidirectional keyboard recovery hint for clear UX feedback
   let transliterationHint: string | undefined;
   if (hasLatinChars(trimmed)) {
     const bridged = getTransliteratedArabicTerms(trimmed);
     const recovered = convertWrongKeyboardToArabic(trimmed);
     if (bridged.length > 0) {
       transliterationHint = bridged[0];
-    } else if (recovered) {
+    } else if (recovered && allMatches.some(m => m.matchReason === 'keyboard')) {
       transliterationHint = recovered;
     }
-  } else if (hasArabicChars(trimmed) && allMatches.some(m => m.matchReason === 'transliteration')) {
-    const latinBridged = getTransliteratedLatinTerms(trimmed);
-    if (latinBridged.length > 0) {
-      transliterationHint = latinBridged[0];
+  } else if (hasArabicChars(trimmed)) {
+    if (allMatches.some(m => m.matchReason === 'keyboard')) {
+      const recLatin = convertWrongKeyboardToLatin(trimmed);
+      if (recLatin) transliterationHint = recLatin;
+    } else if (allMatches.some(m => m.matchReason === 'transliteration')) {
+      const latinBridged = getTransliteratedLatinTerms(trimmed);
+      if (latinBridged.length > 0) {
+        transliterationHint = latinBridged[0];
+      }
     }
   }
 
-  // Smart "Did you mean?" suggestions when zero results
+  // Live corpus autocomplete completions (strictly real indexed terms, zero fake suggestions)
+  const autocompleteSuggestions: string[] = [];
+  if (normQuery.length >= 2 && index.vocabulary.length > 0) {
+    const scoredVocab = index.vocabulary
+      .filter(v => normalizeArabicText(v) !== normQuery)
+      .map(v => ({ v, s: scoreSearchMatchDetailed([v], trimmed).score }))
+      .filter(x => x.s >= 55)
+      .sort((a, b) => b.s - a.s)
+      .slice(0, 5);
+    for (const item of scoredVocab) {
+      autocompleteSuggestions.push(item.v);
+    }
+  }
+
+  // Smart "Did you mean?" suggestions from live corpus when zero results
   let didYouMean: string[] | undefined;
   if (allMatches.length === 0 && normQuery.length >= 2) {
     didYouMean = index.vocabulary
@@ -569,9 +591,6 @@ export function runUniversalSearchSync(
       .sort((a, b) => b.s - a.s)
       .slice(0, 4)
       .map(x => x.v);
-    if (didYouMean.length === 0) {
-      didYouMean = ['طبيب', 'صيدلية', 'مواعيد القطارات', 'صدقة جارية'];
-    }
   }
 
   const limit = options.limit || 40;
@@ -583,6 +602,7 @@ export function runUniversalSearchSync(
     results: allMatches.slice(0, limit),
     countsByScope: counts,
     transliterationHint,
+    autocompleteSuggestions,
     didYouMean,
     fromCache: false,
     tookMs
