@@ -2,7 +2,11 @@ import React from 'react';
 import { useDirectory } from '../../context/DirectoryContext';
 import { ExternalLink, Heart, Code, UserCheck, Sparkles } from 'lucide-react';
 
-export const PlatformCreditsFooter: React.FC = () => {
+interface PlatformCreditsFooterProps {
+  compact?: boolean;
+}
+
+export const PlatformCreditsFooter: React.FC<PlatformCreditsFooterProps> = ({ compact = false }) => {
   const { platformCredits } = useDirectory();
 
   const activeCredits = (platformCredits && platformCredits.length > 0)
@@ -29,12 +33,16 @@ export const PlatformCreditsFooter: React.FC = () => {
       ];
 
   return (
-    <section className="relative overflow-hidden my-6 rounded-2xl bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 text-white p-5 md:p-6 shadow-xl border border-emerald-500/20 dir-rtl">
+    <section
+      className={`relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 text-white shadow-xl border border-emerald-500/20 dir-rtl ${
+        compact ? 'my-0 p-4 sm:p-5' : 'my-2 p-5 md:p-6'
+      }`}
+    >
       {/* Subtle Background Glow */}
       <div className="absolute top-0 right-0 -mr-12 -mt-12 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 left-0 -ml-12 -mb-12 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="relative z-10 max-w-4xl mx-auto text-center space-y-4">
+      <div className={`relative z-10 max-w-4xl mx-auto text-center ${compact ? 'space-y-3' : 'space-y-4'}`}>
         {/* Header Tag */}
         <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-xs font-medium border border-emerald-500/30">
           <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
@@ -42,12 +50,12 @@ export const PlatformCreditsFooter: React.FC = () => {
         </div>
 
         {/* Motivational Subtitle Quote */}
-        <p className="text-sm md:text-base font-medium text-slate-200 leading-relaxed max-w-2xl mx-auto italic">
+        <p className={`${compact ? 'text-xs sm:text-sm' : 'text-sm md:text-base'} font-medium text-slate-200 leading-relaxed max-w-2xl mx-auto italic`}>
           «فكرة بدأت بمشاركة وتشجيع، وتحولت إلى منصة رقمية لخدمة أهل شها.»
         </p>
 
         {/* Credits Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 max-w-2xl mx-auto text-right">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 max-w-2xl mx-auto text-right">
           {activeCredits.map((credit) => (
             <a
               key={credit.id}

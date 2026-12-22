@@ -547,11 +547,17 @@ function DirectoryMain() {
 
         {/* Page 8: ABOUT SHAHA ONE */}
         {currentRoute.page === 'about' && (
-          <ErrorBoundary moduleName="عن منصة شها ون">
+          <ErrorBoundary moduleName="حول شها ون">
             <AboutPage
               onOpenAddService={() => {
                 setDefaultAddCatId(undefined);
                 setIsAddServiceOpen(true);
+              }}
+              onOpenReport={() => setIsReportOpen(true)}
+              onOpenContactAdmin={() => {
+                setContactAdminTopic('inquiry');
+                setContactAdminSubject('');
+                setIsContactAdminOpen(true);
               }}
             />
           </ErrorBoundary>
