@@ -60,7 +60,7 @@ export const OpenNowCard: React.FC<OpenNowCardProps> = ({
       </div>
 
       {openListings.length > 0 ? (
-        <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 overflow-x-auto sm:overflow-visible snap-x snap-mandatory pb-1 -mx-0.5 px-0.5 scrollbar-hide">
+        <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 overflow-x-auto sm:overflow-visible snap-x snap-mandatory pb-1 max-w-full overscroll-x-contain scrollbar-hide">
           {openListings.map(item => (
             <div
               key={item.id}

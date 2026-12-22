@@ -172,7 +172,7 @@ export const CategoriesPage: React.FC = () => {
         </div>
 
         {/* Group Filter Chips — Horizontal Snap Rail */}
-        <div className="relative z-10 flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 -mx-1 px-1">
+        <div className="relative z-10 flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 max-w-full overscroll-x-contain">
           {GROUP_FILTERS.map(grp => {
             const active = activeGroup === grp.id;
             return (
@@ -251,7 +251,7 @@ export const CategoriesPage: React.FC = () => {
             <Tag className="w-3.5 h-3.5 text-emerald-600" />
             <span>تخصصات سريعة</span>
           </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1 -mx-1 px-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1 max-w-full overscroll-x-contain">
             {quickSpecialties.map((spec, idx) => (
               <button
                 key={`${spec.catId}-${idx}`}

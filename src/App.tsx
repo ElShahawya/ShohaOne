@@ -435,8 +435,8 @@ function DirectoryMain() {
           id="main-content"
           className={
             isFullScreenSubPage
-              ? 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-0 md:pt-6 pb-10 min-h-[100dvh]'
-              : 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-28 md:pb-12 min-h-[75vh]'
+              ? 'w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-0 md:pt-6 pb-10 min-h-[100dvh] overflow-x-clip'
+              : 'w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-28 md:pb-12 min-h-[75vh] overflow-x-clip'
           }
         >
           <Suspense
@@ -454,10 +454,11 @@ function DirectoryMain() {
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={`${currentRoute.page}-${'categoryId' in currentRoute ? currentRoute.categoryId : ''}-${'listingId' in currentRoute ? currentRoute.listingId : ''}`}
-              initial={{ opacity: 0, x: isFullScreenSubPage ? 14 : 0, y: isFullScreenSubPage ? 0 : 6 }}
-              animate={{ opacity: 1, x: 0, y: 0 }}
-              exit={{ opacity: 0, x: isFullScreenSubPage ? -10 : 0, y: isFullScreenSubPage ? 0 : -4 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className="w-full max-w-full"
             >
           {/* Page 1: HOME */}
         {currentRoute.page === 'home' && (

@@ -81,7 +81,7 @@ export const ShahaFacebookPages: React.FC<ShahaFacebookPagesProps> = ({ onShowTo
       </div>
 
       {/* Horizontal snap-scroll rail on mobile, compact 3-column grid on desktop */}
-      <div className="flex md:grid md:grid-cols-3 gap-2.5 sm:gap-3 overflow-x-auto md:overflow-visible snap-x snap-mandatory pb-1 -mx-1 px-1 scrollbar-hide">
+      <div className="flex md:grid md:grid-cols-3 gap-2.5 sm:gap-3 overflow-x-auto md:overflow-visible snap-x snap-mandatory pb-1 max-w-full overscroll-x-contain scrollbar-hide">
         {activePages.map(page => {
           const isCopied = copiedId === page.id;
 

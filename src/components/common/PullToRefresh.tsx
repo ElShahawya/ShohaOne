@@ -23,6 +23,7 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const startY = useRef<number | null>(null);
+  const startX = useRef<number | null>(null);
   const pullRef = useRef(0);
   const isDragging = useRef(false);
   const hasTriggeredHaptic = useRef(false);
@@ -64,15 +65,17 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
     const onTouchStart = (e: TouchEvent) => {
       if (disabled || isRefreshing || !isAtTop()) {
         startY.current = null;
+        startX.current = null;
         return;
       }
       startY.current = e.touches[0].clientY;
+      startX.current = e.touches[0].clientX;
       isDragging.current = true;
       hasTriggeredHaptic.current = false;
     };
 
     const onTouchMove = (e: TouchEvent) => {
-      if (!isDragging.current || startY.current === null || isRefreshing) return;
+      if (!isDragging.current || startY.current === null || startX.current === null || isRefreshing) return;
 
       if (!isAtTop()) {
         isDragging.current = false;
@@ -81,7 +84,15 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
         return;
       }
 
+      const deltaX = Math.abs(e.touches[0].clientX - startX.current);
       const rawDelta = e.touches[0].clientY - startY.current;
+      // Ignore horizontal swipes so carousels never trigger pull-to-refresh or page wobble
+      if (deltaX > Math.abs(rawDelta) && deltaX > 8) {
+        isDragging.current = false;
+        pullRef.current = 0;
+        setPullDistance(0);
+        return;
+      }
       if (rawDelta > 0) {
         const damped = Math.min(maxPull, Math.pow(rawDelta, 0.82) * 1.55);
         pullRef.current = damped;
