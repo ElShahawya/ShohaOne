@@ -153,10 +153,10 @@ export const Header: React.FC<HeaderProps> = ({
   }, [sidebarOpen]);
 
   const navButtonClass = (active: boolean, accent: string) =>
-    `group inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-[13px] font-bold transition-all duration-200 xl:gap-2 xl:px-3.5 xl:text-sm cursor-pointer ${
+    `group inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-bold transition-all duration-200 xl:gap-2 xl:px-3.5 xl:text-sm cursor-pointer ${
       active
-        ? 'bg-emerald-700 text-white shadow-sm shadow-emerald-950/20 dark:bg-emerald-600'
-        : `${accent} hover:bg-emerald-50/80 hover:text-emerald-800 dark:hover:bg-slate-800 dark:hover:text-emerald-300`
+        ? 'bg-gradient-to-l from-emerald-800 via-emerald-700 to-teal-700 text-white shadow-[0_6px_16px_-4px_rgba(6,78,59,0.45),inset_0_1px_1px_rgba(255,255,255,0.35)]'
+        : `${accent} hover:bg-white/75 hover:text-emerald-800 hover:shadow-2xs dark:hover:bg-white/10 dark:hover:text-emerald-200`
     }`;
 
   const drawerItemClass = (active: boolean, activeClass: string, idleClass: string) =>
@@ -166,8 +166,8 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full border-b border-slate-200/85 bg-[#FAF8F3] shadow-xs transition-colors dark:border-slate-800/90 dark:bg-[#0B0F17]">
-        <div className="h-[3px] w-full bg-gradient-to-r from-[#0F766E] via-emerald-500 to-amber-400" aria-hidden="true" />
+      <header className="liquid-glass-nav sticky top-0 z-40 w-full transition-all">
+        <div className="h-[2.5px] w-full bg-gradient-to-r from-[#064e3b] via-emerald-500 to-amber-400" aria-hidden="true" />
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-2 py-2 sm:gap-4 sm:py-2.5">
             <button

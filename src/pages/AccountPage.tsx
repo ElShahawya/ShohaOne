@@ -31,7 +31,14 @@ import {
   getPushPermissionState,
   enableDeviceWebPush,
   sendTestDeviceNotification,
-  type PushSupportState
+  getAccountPushOptIn,
+  setAccountPushOptIn,
+  getScheduledReminders,
+  addScheduledReminder,
+  deleteScheduledReminder,
+  checkAndFireDueReminders,
+  type PushSupportState,
+  type PersonalReminder
 } from '../utils/pushNotifications';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { goBack, navigateTo } from '../utils/navigation';
@@ -61,16 +68,48 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pushPermission, setPushPermission] = useState<PushSupportState>(() => getPushPermissionState());
   const [isEnablingPush, setIsEnablingPush] = useState(false);
+  const [accountPushOptIn, setAccountPushOptInState] = useState<boolean>(() => getAccountPushOptIn());
+  const [reminders, setReminders] = useState<PersonalReminder[]>(() => getScheduledReminders());
+  const [remTitle, setRemTitle] = useState('');
+  const [remDelayMin, setRemDelayMin] = useState('15');
 
   const handleEnablePush = async () => {
     setIsEnablingPush(true);
     try {
-      const res = await enableDeviceWebPush();
+      const res = await enableDeviceWebPush(accountPushOptIn);
       setPushPermission(res.permission);
       onShowToast?.(res.message, res.ok ? 'success' : 'info');
     } finally {
       setIsEnablingPush(false);
     }
+  };
+
+  const handleToggleAccountPushOptIn = (checked: boolean) => {
+    setAccountPushOptInState(checked);
+    setAccountPushOptIn(checked);
+    onShowToast?.(
+      checked ? 'تم ربط الإشعارات الفورية بحسابك حسب رغبتك' : 'تم إلغاء ربط الإشعارات بحسابك',
+      'info'
+    );
+  };
+
+  const handleAddReminder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!remTitle.trim()) return;
+    if (pushPermission !== 'granted') {
+      const res = await enableDeviceWebPush(accountPushOptIn);
+      setPushPermission(res.permission);
+      if (!res.ok) {
+        onShowToast?.('يرجى السماح بالإشعارات ليصلك التذكير في موعده.', 'info');
+        return;
+      }
+    }
+    const mins = Math.max(1, Math.min(1440, parseInt(remDelayMin, 10) || 15));
+    addScheduledReminder(remTitle.trim(), 'تذكيرك الشخصي من منصة شها ون', mins);
+    setReminders(getScheduledReminders());
+    setRemTitle('');
+    onShowToast?.(`تم ضبط التذكير ليصلك بعد ${mins} دقيقة`, 'success');
+    void checkAndFireDueReminders();
   };
 
   const handleTestPush = async () => {
@@ -470,7 +509,87 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
                 )}
               </div>
             </div>
+
+            {currentUser && (
+              <label className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={accountPushOptIn}
+                  onChange={e => handleToggleAccountPushOptIn(e.target.checked)}
+                  className="accent-emerald-600"
+                />
+                <span>ربط الإشعارات الفورية بحسابي ({currentUser.email || currentUser.displayName}) لاستلام تنبيهات الإدارة حسب رغبتي</span>
+              </label>
+            )}
           </div>
+
+          {/* Personal Reminders Card */}
+          <form onSubmit={handleAddReminder} className="card-luxe p-4 sm:p-5 space-y-3">
+            <div>
+              <h3 className="font-display text-sm font-black text-slate-900 dark:text-white">
+                ضبط تذكير فوري على جهازك
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                اضبط تذكيراً للأذكار، موعد القطار، أو أي مشوار — يصلك كإشعار جهاز رسمي.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                required
+                value={remTitle}
+                onChange={e => setRemTitle(e.target.value)}
+                placeholder="مثال: قراءة أذكار المساء / ميعاد قطار المنصورة"
+                className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+              />
+              <div className="flex items-center gap-1.5">
+                {['15', '30', '60'].map(m => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setRemDelayMin(m)}
+                    className={`px-2.5 py-2 rounded-xl text-[11px] font-black cursor-pointer ${
+                      remDelayMin === m
+                        ? 'bg-emerald-700 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {m} د
+                  </button>
+                ))}
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer shrink-0"
+                >
+                  ضبط
+                </button>
+              </div>
+            </div>
+            {reminders.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {reminders.slice(0, 6).map(r => (
+                  <div
+                    key={r.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-black text-slate-800 dark:text-slate-100">{r.title}</span>
+                      <span className="text-[10px] text-slate-400 mr-2">
+                        ({r.fired ? 'تم الإرسال ✓' : new Date(r.fireAtIso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setReminders(deleteScheduledReminder(r.id))}
+                      className="text-rose-500 text-xs font-black px-2 cursor-pointer"
+                    >
+                      حذف
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </form>
 
           <div className="card-luxe p-4 sm:p-5 space-y-2">
             {notifications.length > 0 ? (

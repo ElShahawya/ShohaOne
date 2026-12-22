@@ -1,4 +1,5 @@
 // DevMeDoAnDrOiD
+import { encryptLocalString, decryptLocalString } from './clientCrypto';
 
 const pendingWrites = new Map<string, { data: unknown; timer: ReturnType<typeof setTimeout> }>();
 
@@ -7,7 +8,9 @@ export function readCache<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    const decrypted = decryptLocalString(raw);
+    if (!decrypted) return fallback;
+    return JSON.parse(decrypted) as T;
   } catch {
     return fallback;
   }
@@ -39,8 +42,9 @@ export function scheduleCacheWrite(key: string, data: unknown, delayMs = 350): v
       if (serialized.length > 512 * 1024 && NON_ESSENTIAL_KEYS.includes(key)) {
         return;
       }
+      const encrypted = encryptLocalString(serialized);
       try {
-        localStorage.setItem(key, serialized);
+        localStorage.setItem(key, encrypted);
       } catch {
         for (const staleKey of NON_ESSENTIAL_KEYS) {
           if (staleKey !== key) {
@@ -50,7 +54,7 @@ export function scheduleCacheWrite(key: string, data: unknown, delayMs = 350): v
           }
         }
         try {
-          localStorage.setItem(key, serialized);
+          localStorage.setItem(key, encrypted);
         } catch {
           // Ignore if quota still exceeded
         }

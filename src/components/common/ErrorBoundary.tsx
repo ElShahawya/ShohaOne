@@ -26,12 +26,42 @@ export class ErrorBoundary extends Component<Props, State> {
     return { hasError: true, error, errorInfo: null };
   }
 
+  private isChunkError(error: Error | null): boolean {
+    const msg = String(error?.message || '').toLowerCase();
+    return (
+      msg.includes('dynamically imported module') ||
+      msg.includes('loading chunk') ||
+      msg.includes('chunkloaderror') ||
+      msg.includes('importing a module script failed')
+    );
+  }
+
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('ErrorBoundary caught an error in module:', this.props.moduleName || 'Unknown', error, errorInfo);
     this.setState({ errorInfo });
+    if (typeof window !== 'undefined' && this.isChunkError(error)) {
+      const key = 'shaha_eb_chunk_reload_at';
+      const last = Number(sessionStorage.getItem(key) || '0');
+      if (Date.now() - last > 15000) {
+        sessionStorage.setItem(key, String(Date.now()));
+        if ('caches' in window) {
+          caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k)))).finally(() => globalThis.location.reload());
+        } else {
+          globalThis.location.reload();
+        }
+      }
+    }
   }
 
   public handleRetry = () => {
+    if (typeof window !== 'undefined' && this.isChunkError(this.state.error)) {
+      if ('caches' in window) {
+        caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k)))).finally(() => globalThis.location.reload());
+        return;
+      }
+      globalThis.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: null, errorInfo: null });
     if (this.props.onReset) {
       this.props.onReset();

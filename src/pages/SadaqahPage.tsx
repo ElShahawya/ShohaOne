@@ -38,6 +38,7 @@ import { AuthenticDhikr, DuaCategory, MushafLinkType } from '../data/sadaqahCont
 import { matchesQuery } from '../utils/search';
 import { optimizeProfileImage } from '../utils/imageOptimizer';
 import { goBack, navigateTo } from '../utils/navigation';
+import { sanitizeExternalUrl } from '../utils/clientCrypto';
 
 interface SadaqahPageProps {
   initialMemorialId?: string;
@@ -488,12 +489,14 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {activeMushafLinks.map(link => {
+              const safeHref = sanitizeExternalUrl(link.url);
+              if (!safeHref) return null;
               const meta = MUSHAF_TYPE_META[link.type] || MUSHAF_TYPE_META.other;
               const Icon = meta.icon;
               return (
                 <a
                   key={link.id}
-                  href={link.url}
+                  href={safeHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 hover:border-amber-300/45 p-3.5 flex flex-col justify-between gap-2.5 transition-all group"
@@ -1351,9 +1354,9 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
                     </p>
                   </div>
 
-                  {block.linkUrl && (
+                  {sanitizeExternalUrl(block.linkUrl) && (
                     <a
-                      href={block.linkUrl}
+                      href={sanitizeExternalUrl(block.linkUrl) || '#'}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 transition-colors"

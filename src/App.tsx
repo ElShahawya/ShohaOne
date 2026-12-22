@@ -13,40 +13,79 @@ import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { Footer } from './components/layout/Footer';
 import { LiveBroadcastBanner } from './components/common/LiveBroadcastBanner';
 
+function isChunkLoadError(err: unknown): boolean {
+  const msg = String(err instanceof Error ? err.message : err || '').toLowerCase();
+  return (
+    msg.includes('failed to fetch dynamically imported module') ||
+    msg.includes('importing a module script failed') ||
+    msg.includes('loading chunk') ||
+    msg.includes('chunkloaderror') ||
+    msg.includes('dynamically imported module')
+  );
+}
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (err) {
+      if (typeof window !== 'undefined' && isChunkLoadError(err)) {
+        const key = 'shaha_chunk_reload_at';
+        const last = Number(sessionStorage.getItem(key) || '0');
+        const now = Date.now();
+        if (now - last > 15000) {
+          sessionStorage.setItem(key, String(now));
+          try {
+            if ('caches' in window) {
+              const names = await caches.keys();
+              await Promise.all(names.map(n => caches.delete(n)));
+            }
+          } catch {}
+          window.location.reload();
+          return new Promise(() => {}) as never;
+        }
+      }
+      throw err;
+    }
+  });
+}
+
 // Pages are code-split so the first paint only loads what the visitor needs.
-const HomePage = lazy(() => import('./pages/HomePage').then(m => ({ default: m.HomePage })));
-const CategoriesPage = lazy(() => import('./pages/CategoriesPage').then(m => ({ default: m.CategoriesPage })));
-const CategoryPage = lazy(() => import('./pages/CategoryPage').then(m => ({ default: m.CategoryPage })));
-const ListingDetailPage = lazy(() => import('./pages/ListingDetailPage').then(m => ({ default: m.ListingDetailPage })));
-const EmergencyPage = lazy(() => import('./pages/EmergencyPage').then(m => ({ default: m.EmergencyPage })));
-const AboutPage = lazy(() => import('./pages/AboutPage').then(m => ({ default: m.AboutPage })));
-const BloodBankPage = lazy(() => import('./pages/BloodBankPage').then(m => ({ default: m.BloodBankPage })));
-const CharityPage = lazy(() => import('./pages/CharityPage').then(m => ({ default: m.CharityPage })));
-const OffersAdsPage = lazy(() => import('./pages/OffersAdsPage').then(m => ({ default: m.OffersAdsPage })));
-const NewsPage = lazy(() => import('./pages/NewsPage').then(m => ({ default: m.NewsPage })));
-const MarketplacePage = lazy(() => import('./pages/MarketplacePage').then(m => ({ default: m.MarketplacePage })));
-const RealEstatePage = lazy(() => import('./pages/RealEstatePage').then(m => ({ default: m.RealEstatePage })));
-const JobsPage = lazy(() => import('./pages/JobsPage').then(m => ({ default: m.JobsPage })));
-const OrdersPage = lazy(() => import('./pages/OrdersPage').then(m => ({ default: m.OrdersPage })));
-const WalletPage = lazy(() => import('./pages/WalletPage').then(m => ({ default: m.WalletPage })));
-const AccountPage = lazy(() => import('./pages/AccountPage').then(m => ({ default: m.AccountPage })));
-const ProviderDashboardPage = lazy(() => import('./pages/ProviderDashboardPage').then(m => ({ default: m.ProviderDashboardPage })));
-const WorkspacePage = lazy(() => import('./pages/WorkspacePage').then(m => ({ default: m.WorkspacePage })));
-const TrainsPage = lazy(() => import('./pages/TrainsPage').then(m => ({ default: m.TrainsPage })));
-const SadaqahPage = lazy(() => import('./pages/SadaqahPage').then(m => ({ default: m.SadaqahPage })));
-const ChatPage = lazy(() => import('./pages/ChatPage').then(m => ({ default: m.ChatPage })));
+const HomePage = lazyWithRetry(() => import('./pages/HomePage').then(m => ({ default: m.HomePage })));
+const CategoriesPage = lazyWithRetry(() => import('./pages/CategoriesPage').then(m => ({ default: m.CategoriesPage })));
+const CategoryPage = lazyWithRetry(() => import('./pages/CategoryPage').then(m => ({ default: m.CategoryPage })));
+const ListingDetailPage = lazyWithRetry(() => import('./pages/ListingDetailPage').then(m => ({ default: m.ListingDetailPage })));
+const EmergencyPage = lazyWithRetry(() => import('./pages/EmergencyPage').then(m => ({ default: m.EmergencyPage })));
+const AboutPage = lazyWithRetry(() => import('./pages/AboutPage').then(m => ({ default: m.AboutPage })));
+const BloodBankPage = lazyWithRetry(() => import('./pages/BloodBankPage').then(m => ({ default: m.BloodBankPage })));
+const CharityPage = lazyWithRetry(() => import('./pages/CharityPage').then(m => ({ default: m.CharityPage })));
+const OffersAdsPage = lazyWithRetry(() => import('./pages/OffersAdsPage').then(m => ({ default: m.OffersAdsPage })));
+const NewsPage = lazyWithRetry(() => import('./pages/NewsPage').then(m => ({ default: m.NewsPage })));
+const MarketplacePage = lazyWithRetry(() => import('./pages/MarketplacePage').then(m => ({ default: m.MarketplacePage })));
+const RealEstatePage = lazyWithRetry(() => import('./pages/RealEstatePage').then(m => ({ default: m.RealEstatePage })));
+const JobsPage = lazyWithRetry(() => import('./pages/JobsPage').then(m => ({ default: m.JobsPage })));
+const OrdersPage = lazyWithRetry(() => import('./pages/OrdersPage').then(m => ({ default: m.OrdersPage })));
+const WalletPage = lazyWithRetry(() => import('./pages/WalletPage').then(m => ({ default: m.WalletPage })));
+const AccountPage = lazyWithRetry(() => import('./pages/AccountPage').then(m => ({ default: m.AccountPage })));
+const ProviderDashboardPage = lazyWithRetry(() => import('./pages/ProviderDashboardPage').then(m => ({ default: m.ProviderDashboardPage })));
+const WorkspacePage = lazyWithRetry(() => import('./pages/WorkspacePage').then(m => ({ default: m.WorkspacePage })));
+const TrainsPage = lazyWithRetry(() => import('./pages/TrainsPage').then(m => ({ default: m.TrainsPage })));
+const SadaqahPage = lazyWithRetry(() => import('./pages/SadaqahPage').then(m => ({ default: m.SadaqahPage })));
+const ChatPage = lazyWithRetry(() => import('./pages/ChatPage').then(m => ({ default: m.ChatPage })));
 
 // Admin & modals are loaded on demand.
-const AdminLoginModal = lazy(() => import('./components/admin/AdminLoginModal').then(m => ({ default: m.AdminLoginModal })));
-const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
-const AddServiceModal = lazy(() => import('./components/modals/AddServiceModal').then(m => ({ default: m.AddServiceModal })));
-const ReportModal = lazy(() => import('./components/modals/ReportModal').then(m => ({ default: m.ReportModal })));
-const AdPopupModal = lazy(() => import('./components/ads/AdPopupModal').then(m => ({ default: m.AdPopupModal })));
-const FloatingAdWidget = lazy(() => import('./components/ads/FloatingAdWidget').then(m => ({ default: m.FloatingAdWidget })));
-const ContactAdminModal = lazy(() => import('./components/contact/ContactAdminModal').then(m => ({ default: m.ContactAdminModal })));
-const SpotlightSearchModal = lazy(() => import('./components/common/SpotlightSearchModal').then(m => ({ default: m.SpotlightSearchModal })));
-const ShahaAssistantWidget = lazy(() => import('./components/assistant/ShahaAssistantWidget').then(m => ({ default: m.ShahaAssistantWidget })));
-const OnboardingModal = lazy(() => import('./components/onboarding/OnboardingModal').then(m => ({ default: m.OnboardingModal })));
+const AdminLoginModal = lazyWithRetry(() => import('./components/admin/AdminLoginModal').then(m => ({ default: m.AdminLoginModal })));
+const AdminDashboard = lazyWithRetry(() => import('./components/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const AddServiceModal = lazyWithRetry(() => import('./components/modals/AddServiceModal').then(m => ({ default: m.AddServiceModal })));
+const ReportModal = lazyWithRetry(() => import('./components/modals/ReportModal').then(m => ({ default: m.ReportModal })));
+const AdPopupModal = lazyWithRetry(() => import('./components/ads/AdPopupModal').then(m => ({ default: m.AdPopupModal })));
+const FloatingAdWidget = lazyWithRetry(() => import('./components/ads/FloatingAdWidget').then(m => ({ default: m.FloatingAdWidget })));
+const ContactAdminModal = lazyWithRetry(() => import('./components/contact/ContactAdminModal').then(m => ({ default: m.ContactAdminModal })));
+const SpotlightSearchModal = lazyWithRetry(() => import('./components/common/SpotlightSearchModal').then(m => ({ default: m.SpotlightSearchModal })));
+const ShahaAssistantWidget = lazyWithRetry(() => import('./components/assistant/ShahaAssistantWidget').then(m => ({ default: m.ShahaAssistantWidget })));
+const OnboardingModal = lazyWithRetry(() => import('./components/onboarding/OnboardingModal').then(m => ({ default: m.OnboardingModal })));
 
 import { ToastContainer, ToastMessage } from './components/common/Toast';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
