@@ -1,20 +1,28 @@
 /**
- * Authentic, verified Quranic & Prophetic supplications and Adhkar
- * for «صدقة جارية لأهل شها» — strictly sourced, zero fabricated religious texts.
+ * Authentic, verified Quranic & Prophetic supplications, Adhkar, Quran passages,
+ * and default Mushaf resources for «صدقة جارية لأهل شها».
  */
+
+export type DuaCategory = 'deceased' | 'parents' | 'general' | 'admin';
 
 export interface AuthenticDua {
   id: string;
   text: string;
   source: string;
-  category: 'deceased' | 'parents' | 'general';
+  category: DuaCategory;
+  isActive?: boolean;
+  isAdminAdded?: boolean;
 }
 
 export interface AuthenticDhikr {
   id: string;
+  shortLabel?: string;
   text: string;
   virtue: string;
   suggestedTarget: number;
+  isActive?: boolean;
+  isAdminAdded?: boolean;
+  isLocalOnly?: boolean;
 }
 
 export interface QuranShortPassage {
@@ -22,6 +30,48 @@ export interface QuranShortPassage {
   title: string;
   surahMeta: string;
   verses: string;
+  isActive?: boolean;
+  isAdminAdded?: boolean;
+}
+
+export type MushafLinkType = 'mushaf' | 'audio' | 'tafsir' | 'other';
+
+export interface MushafResourceLink {
+  id: string;
+  title: string;
+  description: string;
+  url: string;
+  type: MushafLinkType;
+  isActive: boolean;
+}
+
+export type SadaqahBlockKind = 'text' | 'link' | 'reminder' | 'charity';
+
+export interface SadaqahCustomBlock {
+  id: string;
+  title: string;
+  content: string;
+  kind: SadaqahBlockKind;
+  linkUrl?: string;
+  linkLabel?: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface SadaqahCmsConfig {
+  heroVerse: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  hiddenDefaultDuaIds: string[];
+  hiddenDefaultDhikrIds: string[];
+  hiddenDefaultPassageIds: string[];
+  customDuas: AuthenticDua[];
+  customAdhkar: AuthenticDhikr[];
+  customPassages: QuranShortPassage[];
+  mushafLinks: MushafResourceLink[];
+  customBlocks: SadaqahCustomBlock[];
+  charityPresets: string[];
+  updatedAt?: string;
 }
 
 export const AUTHENTIC_DECEASED_DUAS: AuthenticDua[] = [
@@ -60,39 +110,63 @@ export const AUTHENTIC_DECEASED_DUAS: AuthenticDua[] = [
     text: 'رَبَّنَا اغْفِرْ لِي وَلِوَالِدَيَّ وَلِلْمُؤْمِنِينَ يَوْمَ يَقُومُ الْحِسَابُ.',
     source: 'سورة إبراهيم: آية 41',
     category: 'parents'
+  },
+  {
+    id: 'dua_baqarah_7',
+    text: 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ.',
+    source: 'سورة البقرة: آية 201',
+    category: 'general'
+  },
+  {
+    id: 'dua_muslim_8',
+    text: 'اللَّهُمَّ عَبْدُكَ وَابْنُ أَمَتِكَ احْتَاجَ إِلَى رَحْمَتِكَ، وَأَنْتَ غَنِيٌّ عَنْ عَذَابِهِ، إِنْ كَانَ مُحْسِنًا فَزِدْ فِي حَسَنَاتِهِ، وَإِنْ كَانَ مُسِيئًا فَتَجَاوَزْ عَنْهُ.',
+    source: 'رواه الحاكم وصححه الألباني',
+    category: 'deceased'
   }
 ];
 
 export const AUTHENTIC_ADHKAR: AuthenticDhikr[] = [
   {
     id: 'dhikr_1',
+    shortLabel: 'سبحان الله وبحمده',
     text: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
     virtue: 'كلمتان خفيفتان على اللسان، ثقيلتان في الميزان (متفق عليه)',
     suggestedTarget: 33
   },
   {
     id: 'dhikr_2',
+    shortLabel: 'أستغفر الله العظيم',
     text: 'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ',
     virtue: 'الاستغفار والتوبة من أعظم القربات',
     suggestedTarget: 33
   },
   {
     id: 'dhikr_3',
+    shortLabel: 'الباقيات الصالحات',
     text: 'سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَلَا إِلَهَ إِلَّا اللَّهُ، وَاللَّهُ أَكْبَرُ',
     virtue: 'أحب الكلام إلى الله (رواه مسلم)',
     suggestedTarget: 33
   },
   {
     id: 'dhikr_4',
+    shortLabel: 'لا إله إلا الله وحده',
     text: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
     virtue: 'من أفضل الذكر (متفق عليه)',
     suggestedTarget: 10
   },
   {
     id: 'dhikr_5',
+    shortLabel: 'الصلاة على النبي ﷺ',
     text: 'اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ',
     virtue: 'من صلى عليَّ واحدة صلى الله عليه بها عشراً (رواه مسلم)',
     suggestedTarget: 10
+  },
+  {
+    id: 'dhikr_6',
+    shortLabel: 'لا حول ولا قوة إلا بالله',
+    text: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ الْعَلِيِّ الْعَظِيمِ',
+    virtue: 'كنز من كنوز الجنة (متفق عليه)',
+    suggestedTarget: 33
   }
 ];
 
@@ -120,6 +194,33 @@ export const QURAN_PASSAGES: QuranShortPassage[] = [
   }
 ];
 
+export const DEFAULT_MUSHAF_LINKS: MushafResourceLink[] = [
+  {
+    id: 'mushaf_quran_com',
+    title: 'المصحف الإلكتروني الكامل (Quran.com)',
+    description: 'تصفح القرآن الكريم كاملًا بالرسم العثماني مع التفسير والاستماع لمشاهير القراء.',
+    url: 'https://quran.com/ar',
+    type: 'mushaf',
+    isActive: true
+  },
+  {
+    id: 'mushaf_ksu',
+    title: 'المصحف الإلكتروني — جامعة الملك سعود',
+    description: 'نسخة مصورة واضحة من مصحف المدينة المنورة مع التلاوات والتفسير الميسر.',
+    url: 'https://quran.ksu.edu.sa/',
+    type: 'mushaf',
+    isActive: true
+  },
+  {
+    id: 'mushaf_mp3quran',
+    title: 'تلاوات قرآنية خاشعة (MP3Quran)',
+    description: 'استمع للقرآن الكريم بأصوات كبار القراء المصريين والعالم الإسلامي.',
+    url: 'https://mp3quran.net/ar',
+    type: 'audio',
+    isActive: true
+  }
+];
+
 export const CHARITY_DEED_PRESETS = [
   'إطعام مسكين أو أسرة محتاجة بنية الصدقة الجارية',
   'سقيا ماء أو المساهمة في براد/وصلة مياه',
@@ -127,3 +228,19 @@ export const CHARITY_DEED_PRESETS = [
   'التصدق بمصحف أو دعم حلقة تحفيظ قرآن',
   'إدخال السرور على يتيم أو كفالة طالب علم'
 ];
+
+export const DEFAULT_SADAQAH_CMS: SadaqahCmsConfig = {
+  heroVerse: '«رَبَّنَا اغْفِرْ لَنَا وَلِإِخْوَانِنَا الَّذِينَ سَبَقُونَا بِالْإِيمَانِ»',
+  heroTitle: 'صدقة جارية لأهل شها',
+  heroSubtitle:
+    'مساحة هادئة ومكرّمة لأهالي قرية شها للدعاء لأحبابنا المتوفين، والمشاركة بالأدعية المأثورة والسبحة الإلكترونية وقراءة القرآن والأعمال الخيرية بنية الصدقة الجارية.',
+  hiddenDefaultDuaIds: [],
+  hiddenDefaultDhikrIds: [],
+  hiddenDefaultPassageIds: [],
+  customDuas: [],
+  customAdhkar: [],
+  customPassages: [],
+  mushafLinks: DEFAULT_MUSHAF_LINKS,
+  customBlocks: [],
+  charityPresets: CHARITY_DEED_PRESETS
+};

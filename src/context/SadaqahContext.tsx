@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   collection,
   doc,
@@ -15,6 +15,18 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { db, auth } from '../lib/firebase';
 import { readCache, scheduleCacheWrite } from '../utils/storage';
 import { normalizeArabicText } from '../utils/search';
+import {
+  AUTHENTIC_DECEASED_DUAS,
+  AUTHENTIC_ADHKAR,
+  QURAN_PASSAGES,
+  DEFAULT_SADAQAH_CMS,
+  AuthenticDua,
+  AuthenticDhikr,
+  QuranShortPassage,
+  MushafResourceLink,
+  SadaqahCustomBlock,
+  SadaqahCmsConfig
+} from '../data/sadaqahContent';
 
 export type MemorialStatus = 'pending' | 'approved' | 'rejected' | 'hidden';
 export type SadaqahEntryType = 'dua' | 'tasbeeh' | 'quran' | 'charity_deed';
@@ -68,6 +80,23 @@ interface SadaqahContextType {
   entries: SadaqahEntry[];
   reports: SadaqahReport[];
 
+  // Admin-managed CMS config (cloud-synced via site_settings/sadaqah_cms)
+  cmsConfig: SadaqahCmsConfig;
+  updateCmsConfig: (updater: (prev: SadaqahCmsConfig) => SadaqahCmsConfig) => Promise<{ cloudSynced: boolean }>;
+
+  // Strictly local-only custom Tasbeeh (stored ONLY on the user's device)
+  localAdhkar: AuthenticDhikr[];
+  addLocalDhikr: (item: { shortLabel?: string; text: string; virtue?: string; suggestedTarget: number }) => AuthenticDhikr;
+  updateLocalDhikr: (id: string, patch: Partial<AuthenticDhikr>) => void;
+  deleteLocalDhikr: (id: string) => void;
+
+  // Computed ready-to-render lists
+  activeDuas: AuthenticDua[];
+  activeAdhkar: AuthenticDhikr[];
+  activePassages: QuranShortPassage[];
+  activeMushafLinks: MushafResourceLink[];
+  activeCustomBlocks: SadaqahCustomBlock[];
+
   findPotentialDuplicates: (fullName: string) => SadaqahMemorial[];
   createMemorial: (
     data: Omit<
@@ -93,6 +122,8 @@ interface SadaqahContextType {
 const MEMORIALS_KEY = 'shaha_sadaqah_memorials_v1';
 const ENTRIES_KEY = 'shaha_sadaqah_entries_v1';
 const REPORTS_KEY = 'shaha_sadaqah_reports_v1';
+const CMS_KEY = 'shaha_sadaqah_cms_v1';
+const LOCAL_TASBEEH_KEY = 'shaha_sadaqah_local_tasbeeh_v1';
 
 const SadaqahContext = createContext<SadaqahContextType | null>(null);
 
@@ -111,6 +142,30 @@ function mergeByIdDesc<T extends { id: string; createdAt?: string }>(a: T[], b: 
   return Array.from(map.values()).sort((x, y) => (y.createdAt || '').localeCompare(x.createdAt || ''));
 }
 
+function hydrateCmsConfig(raw: Partial<SadaqahCmsConfig> | null | undefined): SadaqahCmsConfig {
+  if (!raw || typeof raw !== 'object') return DEFAULT_SADAQAH_CMS;
+  return {
+    heroVerse: typeof raw.heroVerse === 'string' && raw.heroVerse.trim() ? raw.heroVerse : DEFAULT_SADAQAH_CMS.heroVerse,
+    heroTitle: typeof raw.heroTitle === 'string' && raw.heroTitle.trim() ? raw.heroTitle : DEFAULT_SADAQAH_CMS.heroTitle,
+    heroSubtitle:
+      typeof raw.heroSubtitle === 'string' && raw.heroSubtitle.trim()
+        ? raw.heroSubtitle
+        : DEFAULT_SADAQAH_CMS.heroSubtitle,
+    hiddenDefaultDuaIds: Array.isArray(raw.hiddenDefaultDuaIds) ? raw.hiddenDefaultDuaIds : [],
+    hiddenDefaultDhikrIds: Array.isArray(raw.hiddenDefaultDhikrIds) ? raw.hiddenDefaultDhikrIds : [],
+    hiddenDefaultPassageIds: Array.isArray(raw.hiddenDefaultPassageIds) ? raw.hiddenDefaultPassageIds : [],
+    customDuas: Array.isArray(raw.customDuas) ? raw.customDuas : [],
+    customAdhkar: Array.isArray(raw.customAdhkar) ? raw.customAdhkar : [],
+    customPassages: Array.isArray(raw.customPassages) ? raw.customPassages : [],
+    mushafLinks: Array.isArray(raw.mushafLinks) ? raw.mushafLinks : DEFAULT_SADAQAH_CMS.mushafLinks,
+    customBlocks: Array.isArray(raw.customBlocks) ? raw.customBlocks : [],
+    charityPresets: Array.isArray(raw.charityPresets) && raw.charityPresets.length > 0
+      ? raw.charityPresets
+      : DEFAULT_SADAQAH_CMS.charityPresets,
+    updatedAt: raw.updatedAt
+  };
+}
+
 export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [memorials, setMemorials] = useState<SadaqahMemorial[]>(() =>
     readCache<SadaqahMemorial[]>(MEMORIALS_KEY, [])
@@ -121,14 +176,39 @@ export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [reports, setReports] = useState<SadaqahReport[]>(() =>
     readCache<SadaqahReport[]>(REPORTS_KEY, [])
   );
+  const [cmsConfig, setCmsConfig] = useState<SadaqahCmsConfig>(() =>
+    hydrateCmsConfig(readCache<Partial<SadaqahCmsConfig> | null>(CMS_KEY, null))
+  );
+  const [localAdhkar, setLocalAdhkar] = useState<AuthenticDhikr[]>(() =>
+    readCache<AuthenticDhikr[]>(LOCAL_TASBEEH_KEY, []).map(item => ({ ...item, isLocalOnly: true }))
+  );
 
   const memorialsRef = useRef(memorials);
   memorialsRef.current = memorials;
+  const cmsRef = useRef(cmsConfig);
+  cmsRef.current = cmsConfig;
 
-  // 1. Public scoped listeners (always match allow read: status == 'approved')
+  // 1. Public scoped listeners (memorials, entries, and site_settings/sadaqah_cms)
   useEffect(() => {
     if (!db) return;
     const unsubs: Array<() => void> = [];
+
+    try {
+      const cmsDocRef = doc(db, 'site_settings', 'sadaqah_cms');
+      unsubs.push(
+        onSnapshot(
+          cmsDocRef,
+          snap => {
+            if (snap.exists()) {
+              const next = hydrateCmsConfig(snap.data() as Partial<SadaqahCmsConfig>);
+              setCmsConfig(next);
+              scheduleCacheWrite(CMS_KEY, next);
+            }
+          },
+          () => {}
+        )
+      );
+    } catch {}
 
     try {
       const approvedMemorialsQ = query(
@@ -183,7 +263,7 @@ export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, []);
 
-  // 2. Auth-gated private listeners (user's own pending memorials & user's own reports; admin sees all)
+  // 2. Auth-gated private listeners (user's own pending memorials & user's own reports)
   useEffect(() => {
     if (!db || !auth) return;
     let privateUnsubs: Array<() => void> = [];
@@ -251,6 +331,103 @@ export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ child
       unsubAuth();
     };
   }, []);
+
+  // Admin CMS updater (cloud-synced to site_settings/sadaqah_cms)
+  const updateCmsConfig = useCallback(
+    async (updater: (prev: SadaqahCmsConfig) => SadaqahCmsConfig): Promise<{ cloudSynced: boolean }> => {
+      const next: SadaqahCmsConfig = {
+        ...updater(cmsRef.current),
+        updatedAt: new Date().toISOString()
+      };
+      setCmsConfig(next);
+      cmsRef.current = next;
+      scheduleCacheWrite(CMS_KEY, next);
+
+      let cloudSynced = false;
+      if (db && auth?.currentUser) {
+        try {
+          await setDoc(doc(db, 'site_settings', 'sadaqah_cms'), stripUndefined(next as unknown as Record<string, unknown>));
+          cloudSynced = true;
+        } catch {}
+      }
+      return { cloudSynced };
+    },
+    []
+  );
+
+  // Strictly device-local personal Tasbeeh CRUD (never leaves localStorage)
+  const addLocalDhikr = useCallback(
+    (item: { shortLabel?: string; text: string; virtue?: string; suggestedTarget: number }): AuthenticDhikr => {
+      const cleanText = item.text.trim();
+      const created: AuthenticDhikr = {
+        id: `local_dhikr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        shortLabel: item.shortLabel?.trim() || cleanText.slice(0, 28),
+        text: cleanText,
+        virtue: item.virtue?.trim() || 'تسبيح خاص محفوظ محلياً على جهازك فقط',
+        suggestedTarget: Math.max(1, Math.min(10000, Math.floor(item.suggestedTarget) || 33)),
+        isActive: true,
+        isLocalOnly: true
+      };
+      setLocalAdhkar(prev => {
+        const next = [created, ...prev];
+        scheduleCacheWrite(LOCAL_TASBEEH_KEY, next);
+        return next;
+      });
+      return created;
+    },
+    []
+  );
+
+  const updateLocalDhikr = useCallback((id: string, patch: Partial<AuthenticDhikr>) => {
+    setLocalAdhkar(prev => {
+      const next = prev.map(d => (d.id === id ? { ...d, ...patch, isLocalOnly: true } : d));
+      scheduleCacheWrite(LOCAL_TASBEEH_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const deleteLocalDhikr = useCallback((id: string) => {
+    setLocalAdhkar(prev => {
+      const next = prev.filter(d => d.id !== id);
+      scheduleCacheWrite(LOCAL_TASBEEH_KEY, next);
+      return next;
+    });
+  }, []);
+
+  // Computed active lists (defaults minus hidden + admin custom + local-only for adhkar)
+  const activeDuas = useMemo(() => {
+    const hidden = new Set(cmsConfig.hiddenDefaultDuaIds || []);
+    const base = AUTHENTIC_DECEASED_DUAS.filter(d => !hidden.has(d.id));
+    const custom = (cmsConfig.customDuas || []).filter(d => d.isActive !== false);
+    return [...custom, ...base];
+  }, [cmsConfig]);
+
+  const activeAdhkar = useMemo(() => {
+    const hidden = new Set(cmsConfig.hiddenDefaultDhikrIds || []);
+    const base = AUTHENTIC_ADHKAR.filter(d => !hidden.has(d.id));
+    const adminCustom = (cmsConfig.customAdhkar || [])
+      .filter(d => d.isActive !== false)
+      .map(d => ({ ...d, isAdminAdded: true }));
+    const local = localAdhkar.map(d => ({ ...d, isLocalOnly: true }));
+    return [...local, ...adminCustom, ...base];
+  }, [cmsConfig, localAdhkar]);
+
+  const activePassages = useMemo(() => {
+    const hidden = new Set(cmsConfig.hiddenDefaultPassageIds || []);
+    const base = QURAN_PASSAGES.filter(p => !hidden.has(p.id));
+    const custom = (cmsConfig.customPassages || []).filter(p => p.isActive !== false);
+    return [...custom, ...base];
+  }, [cmsConfig]);
+
+  const activeMushafLinks = useMemo(
+    () => (cmsConfig.mushafLinks || []).filter(l => l.isActive !== false),
+    [cmsConfig]
+  );
+
+  const activeCustomBlocks = useMemo(
+    () => (cmsConfig.customBlocks || []).filter(b => b.isActive !== false),
+    [cmsConfig]
+  );
 
   const findPotentialDuplicates = useCallback((fullName: string): SadaqahMemorial[] => {
     const norm = normalizeArabicText(fullName).trim();
@@ -473,6 +650,17 @@ export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ child
         memorials,
         entries,
         reports,
+        cmsConfig,
+        updateCmsConfig,
+        localAdhkar,
+        addLocalDhikr,
+        updateLocalDhikr,
+        deleteLocalDhikr,
+        activeDuas,
+        activeAdhkar,
+        activePassages,
+        activeMushafLinks,
+        activeCustomBlocks,
         findPotentialDuplicates,
         createMemorial,
         updateMemorial,

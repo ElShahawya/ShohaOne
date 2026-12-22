@@ -14,26 +14,27 @@ import {
   X,
   CheckCircle2,
   Clock,
-  RotateCcw,
   ShieldCheck,
   AlertTriangle,
   Copy,
-  Check
+  Check,
+  ExternalLink,
+  Headphones,
+  BookMarked,
+  Type,
+  Layers,
+  Settings2
 } from 'lucide-react';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { CustomSelect } from '../components/common/CustomSelect';
+import { TasbeehWidget } from '../components/sadaqah/TasbeehWidget';
 import { useDirectory } from '../context/DirectoryContext';
 import {
   useSadaqah,
   SadaqahMemorial,
   SadaqahReportReason
 } from '../context/SadaqahContext';
-import {
-  AUTHENTIC_DECEASED_DUAS,
-  AUTHENTIC_ADHKAR,
-  QURAN_PASSAGES,
-  CHARITY_DEED_PRESETS
-} from '../data/sadaqahContent';
+import { AuthenticDhikr, DuaCategory, MushafLinkType } from '../data/sadaqahContent';
 import { matchesQuery } from '../utils/search';
 import { optimizeProfileImage } from '../utils/imageOptimizer';
 import { goBack, navigateTo } from '../utils/navigation';
@@ -50,11 +51,31 @@ const REPORT_REASON_OPTIONS: { value: SadaqahReportReason; label: string }[] = [
   { value: 'offensive', label: 'محتوى غير لائق أو مخالف' }
 ];
 
+const DUA_CATEGORY_FILTERS: { id: 'all' | DuaCategory; label: string }[] = [
+  { id: 'all', label: 'كل الأدعية' },
+  { id: 'deceased', label: 'للمتوفى' },
+  { id: 'parents', label: 'للوالدين' },
+  { id: 'general', label: 'جوامع الدعاء' },
+  { id: 'admin', label: 'مضافة من الإدارة' }
+];
+
+const MUSHAF_TYPE_META: Record<MushafLinkType, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
+  mushaf: { label: 'مصحف للقراءة', icon: BookOpen },
+  audio: { label: 'تلاوات صوتية', icon: Headphones },
+  tafsir: { label: 'تفسير وتدبر', icon: BookMarked },
+  other: { label: 'مورد قرآني', icon: ExternalLink }
+};
+
 export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onShowToast }) => {
   const { currentUser, isAdmin } = useDirectory();
   const {
     memorials,
     entries,
+    cmsConfig,
+    activeDuas,
+    activePassages,
+    activeMushafLinks,
+    activeCustomBlocks,
     findPotentialDuplicates,
     createMemorial,
     addAuthorizedContributor,
@@ -63,8 +84,14 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
   } = useSadaqah();
 
   const [selectedMemorialId, setSelectedMemorialId] = useState<string | null>(initialMemorialId || null);
+  const [hubTab, setHubTab] = useState<'memorials' | 'duas' | 'tasbeeh' | 'quran' | 'additions'>('memorials');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
+
+  // Reading preferences
+  const [duaCategory, setDuaCategory] = useState<'all' | DuaCategory>('all');
+  const [largeDuaFont, setLargeDuaFont] = useState(false);
+  const [largeQuranFont, setLargeQuranFont] = useState(false);
 
   // Add memorial form state
   const [fullName, setFullName] = useState('');
@@ -82,12 +109,8 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
   const [contributorDisplayName, setContributorDisplayName] = useState('');
   const [shareAsAnonymous, setShareAsAnonymous] = useState(true);
 
-  // Quiet optional Tasbeeh counter state
-  const [selectedDhikrId, setSelectedDhikrId] = useState(AUTHENTIC_ADHKAR[0].id);
-  const [tasbeehCount, setTasbeehCount] = useState(0);
-
   // Quran reading state
-  const [selectedPassageId, setSelectedPassageId] = useState(QURAN_PASSAGES[0].id);
+  const [selectedPassageId, setSelectedPassageId] = useState(() => activePassages[0]?.id || 'surah_fatiha');
   const [quranNote, setQuranNote] = useState('');
 
   // Charity deed state
@@ -129,6 +152,15 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
     if (!activeMemorial) return [];
     return entries.filter(e => e.memorialId === activeMemorial.id && e.status === 'approved');
   }, [entries, activeMemorial]);
+
+  const filteredDuas = useMemo(() => {
+    if (duaCategory === 'all') return activeDuas;
+    return activeDuas.filter(d => d.category === duaCategory);
+  }, [activeDuas, duaCategory]);
+
+  const activePassage = useMemo(() => {
+    return activePassages.find(p => p.id === selectedPassageId) || activePassages[0] || null;
+  }, [activePassages, selectedPassageId]);
 
   const potentialDuplicates = useMemo(
     () => (showAddForm && fullName.trim().length >= 3 ? findPotentialDuplicates(fullName) : []),
@@ -250,28 +282,25 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
     onShowToast?.('تمت إضافة الدعاء في سجل الصفحة التذكارية', 'success');
   };
 
-  const handleSaveTasbeeh = async () => {
-    if (!activeMemorial || tasbeehCount <= 0) return;
-    const dhikr = AUTHENTIC_ADHKAR.find(d => d.id === selectedDhikrId) || AUTHENTIC_ADHKAR[0];
+  const handleLogTasbeehForMemorial = async (dhikr: AuthenticDhikr, count: number) => {
+    if (!activeMemorial || count <= 0) return;
     await addSadaqahEntry({
       memorialId: activeMemorial.id,
       entryType: 'tasbeeh',
       authorUid: currentUser?.uid,
       authorName: getSenderLabel(),
-      text: `${dhikr.text} (${tasbeehCount} مرة)`,
-      count: tasbeehCount,
+      text: `${dhikr.text} (${count} مرة)`,
+      count,
       status: 'approved'
     });
-    setTasbeehCount(0);
     onShowToast?.('جزاك الله خيراً — تم تسجيل الذكر والدعاء بنية الصدقة', 'success');
   };
 
   const handleLogQuran = async () => {
-    if (!activeMemorial) return;
-    const passage = QURAN_PASSAGES.find(p => p.id === selectedPassageId) || QURAN_PASSAGES[0];
+    if (!activeMemorial || !activePassage) return;
     const summary = quranNote.trim()
-      ? `تلاوة ${passage.title} — ${quranNote.trim()}`
-      : `تلاوة ${passage.title} والدعاء للمتوفى`;
+      ? `تلاوة ${activePassage.title} — ${quranNote.trim()}`
+      : `تلاوة ${activePassage.title} والدعاء للمتوفى`;
     await addSadaqahEntry({
       memorialId: activeMemorial.id,
       entryType: 'quran',
@@ -325,11 +354,251 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
     onShowToast?.('تم إرسال البلاغ للإدارة للمراجعة باهتمام وخصوصية', 'info');
   };
 
+  // ==================== SHARED RENDERERS: DUAS & QURAN/MUSHAF ====================
+  const renderDuasLibrary = (forMemorial?: SadaqahMemorial) => (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {DUA_CATEGORY_FILTERS.map(cat => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setDuaCategory(cat.id)}
+              className={`px-3 py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap cursor-pointer transition-all ${
+                duaCategory === cat.id
+                  ? 'bg-emerald-700 text-white shadow-xs'
+                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-400'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setLargeDuaFont(v => !v)}
+          className={`px-3 py-1.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
+            largeDuaFont
+              ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          <Type className="w-3.5 h-3.5" />
+          <span>{largeDuaFont ? 'خط كبير' : 'تكبير الخط'}</span>
+        </button>
+      </div>
+
+      {filteredDuas.length === 0 ? (
+        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-700 p-8 text-center text-xs font-bold text-slate-400">
+          لا توجد أدعية في هذا التصنيف حالياً.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {filteredDuas.map(dua => (
+            <div
+              key={dua.id}
+              className="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 flex flex-col justify-between gap-4 shadow-2xs hover:border-emerald-400/70 transition-all"
+            >
+              <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-500/40 to-transparent" />
+              <div className="space-y-3">
+                <p
+                  className={`font-bold text-slate-800 dark:text-slate-100 leading-[2.1] select-text ${
+                    largeDuaFont ? 'text-base sm:text-lg' : 'text-sm'
+                  }`}
+                >
+                  {dua.text}
+                </p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="inline-block text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/50 dark:border-emerald-800/50">
+                    {dua.source}
+                  </span>
+                  {dua.isAdminAdded && (
+                    <span className="inline-block text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                      مضاف من الإدارة
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                {forMemorial ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleLogAuthenticDua(dua.text)}
+                    className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer active:scale-95 transition-all"
+                  >
+                    اللهم آمين • تسجيل الدعاء
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const shareText = `${dua.text}\n— من قسم الصدقة الجارية في منصة شها ون`;
+                      if (navigator.share) {
+                        navigator.share({ title: 'دعاء مأثور — شها ون', text: shareText }).catch(() => {});
+                      } else {
+                        navigator.clipboard.writeText(shareText).catch(() => {});
+                        onShowToast?.('تم نسخ الدعاء لمشاركته', 'success');
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>مشاركة الدعاء</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const suffix = forMemorial ? `\n— دعاء لـ ${forMemorial.fullName}` : '';
+                    navigator.clipboard.writeText(`${dua.text}${suffix}`).catch(() => {});
+                    onShowToast?.('تم نسخ الدعاء', 'info');
+                  }}
+                  className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-emerald-600 cursor-pointer"
+                  title="نسخ الدعاء"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderQuranAndMushaf = (forMemorial?: SadaqahMemorial) => (
+    <div className="space-y-4">
+      {/* Mushaf & Recitation External Resources (Admin-managed) */}
+      {activeMushafLinks.length > 0 && (
+        <div className="rounded-3xl bg-gradient-to-br from-[#06241f] via-[#0c352e] to-[#0f1f1d] text-white border border-emerald-500/25 p-4 sm:p-5 space-y-3 shadow-md">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-sm sm:text-base font-black text-white flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-amber-300" />
+                <span>المصحف الإلكتروني والتلاوات القرآنية</span>
+              </h3>
+              <p className="text-[11px] text-emerald-100/80">
+                روابط موثوقة لقراءة المصحف الكريم كاملاً والاستماع للتلاوات والتفسير
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {activeMushafLinks.map(link => {
+              const meta = MUSHAF_TYPE_META[link.type] || MUSHAF_TYPE_META.other;
+              const Icon = meta.icon;
+              return (
+                <a
+                  key={link.id}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 hover:border-amber-300/45 p-3.5 flex flex-col justify-between gap-2.5 transition-all group"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200">
+                        <Icon className="w-3 h-3" />
+                        <span>{meta.label}</span>
+                      </span>
+                      <ExternalLink className="w-3.5 h-3.5 text-emerald-200/70 group-hover:text-amber-300 transition-colors" />
+                    </div>
+                    <h4 className="text-xs sm:text-sm font-black text-white leading-snug">
+                      {link.title}
+                    </h4>
+                    {link.description && (
+                      <p className="text-[11px] text-emerald-100/75 leading-relaxed line-clamp-2">
+                        {link.description}
+                      </p>
+                    )}
+                  </div>
+                  <span className="text-[11px] font-black text-amber-300 inline-flex items-center gap-1">
+                    <span>فتح الآن</span>
+                    <span>←</span>
+                  </span>
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Built-in & Admin-added Quran Short Passages */}
+      {activePassage && (
+        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 space-y-4 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {activePassages.map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSelectedPassageId(p.id)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer transition-colors ${
+                    activePassage.id === p.id
+                      ? 'bg-emerald-700 text-white shadow-xs'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {p.title}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setLargeQuranFont(v => !v)}
+              className={`px-3 py-1.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1 border cursor-pointer ${
+                largeQuranFont
+                  ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+                  : 'bg-slate-100 dark:bg-slate-800 border-transparent text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Type className="w-3.5 h-3.5" />
+              <span>{largeQuranFont ? 'خط مصحف كبير' : 'تكبير الخط'}</span>
+            </button>
+          </div>
+
+          <div className="rounded-2xl bg-[#faf7ef] dark:bg-slate-950/80 border border-amber-300/60 dark:border-amber-900/50 p-5 sm:p-7 space-y-3 text-center">
+            <div className="text-xs font-black text-emerald-800 dark:text-amber-300">
+              {activePassage.title} — <span className="font-semibold opacity-80">{activePassage.surahMeta}</span>
+            </div>
+            <p
+              className={`leading-[2.4] font-bold text-slate-900 dark:text-slate-100 select-text ${
+                largeQuranFont ? 'text-xl sm:text-2xl' : 'text-base sm:text-xl'
+              }`}
+            >
+              {activePassage.verses}
+            </p>
+          </div>
+
+          {forMemorial && (
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={quranNote}
+                onChange={e => setQuranNote(e.target.value)}
+                placeholder="ملاحظة اختيارية (مثال: قرأت الجزء الأول من سورة البقرة ودعوت له)"
+                className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium"
+              />
+              <button
+                type="button"
+                onClick={() => void handleLogQuran()}
+                className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer shrink-0"
+              >
+                أتممت القراءة ودعوت له
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   // ==================== INDIVIDUAL MEMORIAL PAGE ====================
   if (activeMemorial) {
-    const activeDhikr = AUTHENTIC_ADHKAR.find(d => d.id === selectedDhikrId) || AUTHENTIC_ADHKAR[0];
-    const activePassage = QURAN_PASSAGES.find(p => p.id === selectedPassageId) || QURAN_PASSAGES[0];
-
     return (
       <div className="space-y-5 pb-12" dir="rtl">
         <NativeTopBar
@@ -405,7 +674,7 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
             ))}
           </div>
 
-          {/* Action Row: Share, Authorize Family Contributors, Report */}
+          {/* Action Row */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -543,9 +812,9 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
         {/* 4 Serene Devotional Tabs */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {[
-            { id: 'dua' as const, label: 'الدعاء المأثور', icon: Heart },
-            { id: 'tasbeeh' as const, label: 'التسبيح والاستغفار', icon: Sparkles },
-            { id: 'quran' as const, label: 'قراءة القرآن', icon: BookOpen },
+            { id: 'dua' as const, label: 'الأدعية المأثورة', icon: Heart },
+            { id: 'tasbeeh' as const, label: 'السبحة والذكر', icon: Sparkles },
+            { id: 'quran' as const, label: 'القرآن والمصحف', icon: BookOpen },
             { id: 'charity' as const, label: 'صدقة جارية', icon: HandHeart }
           ].map(t => {
             const Icon = t.icon;
@@ -571,45 +840,8 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
         {/* TAB 1: AUTHENTIC DUAS + CUSTOM DUA */}
         {detailTab === 'dua' && (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {AUTHENTIC_DECEASED_DUAS.map(dua => (
-                <div
-                  key={dua.id}
-                  className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col justify-between gap-3 shadow-2xs"
-                >
-                  <div className="space-y-2">
-                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-loose">
-                      {dua.text}
-                    </p>
-                    <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-                      {dua.source}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => void handleLogAuthenticDua(dua.text)}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer active:scale-95 transition-all"
-                    >
-                      اللهم آمين • تسجيل الدعاء
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(`${dua.text}\n— دعاء لـ ${activeMemorial.fullName}`).catch(() => {});
-                        onShowToast?.('تم نسخ الدعاء', 'info');
-                      }}
-                      className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-emerald-600 cursor-pointer"
-                      title="نسخ الدعاء"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+            {renderDuasLibrary(activeMemorial)}
 
-            {/* Custom Personal Dua */}
             <form
               onSubmit={handleSubmitCustomDua}
               className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-3 shadow-2xs"
@@ -636,106 +868,17 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
           </div>
         )}
 
-        {/* TAB 2: OPTIONAL QUIET TASBEEH & ISTIGHFAR COUNTER */}
+        {/* TAB 2: UPGRADED TASBEEH WIDGET */}
         {detailTab === 'tasbeeh' && (
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 space-y-5 shadow-2xs text-center">
-            <div className="max-w-md mx-auto space-y-2">
-              <p className="text-[11px] font-bold text-slate-500">
-                عداد اختياري هادئ للتسبيح والاستغفار والدعاء بنية نفع المتوفى (دون منافسة أو ترتيب)
-              </p>
-              <CustomSelect
-                value={selectedDhikrId}
-                onChange={v => {
-                  setSelectedDhikrId(v);
-                  setTasbeehCount(0);
-                }}
-                options={AUTHENTIC_ADHKAR.map(d => ({ value: d.id, label: d.text }))}
-              />
-              <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
-                {activeDhikr.virtue}
-              </p>
-            </div>
-
-            {/* Quiet Circular Tap Counter */}
-            <div className="flex flex-col items-center gap-4 py-2">
-              <button
-                type="button"
-                onClick={() => setTasbeehCount(c => c + 1)}
-                className="w-40 h-40 rounded-full bg-gradient-to-br from-emerald-800 via-teal-800 to-slate-900 text-white border-4 border-amber-300/40 shadow-xl flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform cursor-pointer select-none touch-manipulation"
-              >
-                <span className="text-4xl font-black tabular-nums text-amber-200">{tasbeehCount}</span>
-                <span className="text-[11px] font-bold text-emerald-100/85">اضغط للتسبيح</span>
-              </button>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTasbeehCount(0)}
-                  className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>تصفير</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={tasbeehCount <= 0}
-                  onClick={() => void handleSaveTasbeeh()}
-                  className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-45 text-white text-xs font-black cursor-pointer"
-                >
-                  حفظ في سجل الدعاء ({tasbeehCount})
-                </button>
-              </div>
-            </div>
-          </div>
+          <TasbeehWidget
+            memorialName={activeMemorial.fullName}
+            onLogForMemorial={handleLogTasbeehForMemorial}
+            onShowToast={onShowToast}
+          />
         )}
 
-        {/* TAB 3: QURAN READING */}
-        {detailTab === 'quran' && (
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 space-y-4 shadow-2xs">
-            <div className="flex flex-wrap items-center gap-2">
-              {QURAN_PASSAGES.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setSelectedPassageId(p.id)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer transition-colors ${
-                    selectedPassageId === p.id
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  {p.title}
-                </button>
-              ))}
-            </div>
-
-            <div className="rounded-2xl bg-[#faf8f2] dark:bg-slate-950/70 border border-amber-200/60 dark:border-amber-900/40 p-5 sm:p-6 space-y-3 text-center">
-              <div className="text-xs font-black text-emerald-800 dark:text-amber-300">
-                {activePassage.title} — <span className="font-semibold opacity-80">{activePassage.surahMeta}</span>
-              </div>
-              <p className="text-lg sm:text-xl leading-[2.3] font-bold text-slate-900 dark:text-slate-100 select-text">
-                {activePassage.verses}
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="text"
-                value={quranNote}
-                onChange={e => setQuranNote(e.target.value)}
-                placeholder="ملاحظة اختيارية (مثال: قرأت الجزء الأول من سورة البقرة ودعوت له)"
-                className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium"
-              />
-              <button
-                type="button"
-                onClick={() => void handleLogQuran()}
-                className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer shrink-0"
-              >
-                أتممت القراءة ودعوت له
-              </button>
-            </div>
-          </div>
-        )}
+        {/* TAB 3: QURAN & MUSHAF */}
+        {detailTab === 'quran' && renderQuranAndMushaf(activeMemorial)}
 
         {/* TAB 4: CHARITABLE DEEDS & SADAQAH JARIYAH */}
         {detailTab === 'charity' && (
@@ -753,7 +896,7 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
             </div>
 
             <div className="flex flex-wrap gap-1.5">
-              {CHARITY_DEED_PRESETS.map(preset => (
+              {cmsConfig.charityPresets.map(preset => (
                 <button
                   key={preset}
                   type="button"
@@ -818,12 +961,12 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
     );
   }
 
-  // ==================== MAIN DIRECTORY VIEW ====================
+  // ==================== MAIN SADAQAH HUB VIEW ====================
   return (
     <div className="space-y-5 pb-12" dir="rtl">
       <NativeTopBar
-        title="صدقة جارية لأهل شها"
-        subtitle="الدعاء للمتوفين والصدقة الجارية"
+        title={cmsConfig.heroTitle}
+        subtitle="الدعاء للمتوفين • السبحة • المصحف • الصدقة الجارية"
         backLabel="الرئيسية"
         onBack={() => goBack({ page: 'home' })}
         badgeText="رحمة ودعاء"
@@ -833,285 +976,418 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
       {/* Serene Hero Banner */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#06241f] via-[#0c352e] to-[#111918] text-white p-5 sm:p-7 border border-emerald-500/25 shadow-lg space-y-4">
         <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/70 to-transparent" />
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-amber-300/25 text-[11px] font-bold text-amber-200">
-            <Heart className="w-3.5 h-3.5" />
-            <span>«رَبَّنَا اغْفِرْ لَنَا وَلِإِخْوَانِنَا الَّذِينَ سَبَقُونَا بِالْإِيمَانِ»</span>
+
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1.5 flex-1 min-w-[240px]">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-amber-300/25 text-[11px] font-bold text-amber-200">
+              <Heart className="w-3.5 h-3.5" />
+              <span>{cmsConfig.heroVerse}</span>
+            </div>
+            <h1 className="font-display text-xl sm:text-2xl font-black text-white">
+              {cmsConfig.heroTitle}
+            </h1>
+            <p className="text-xs sm:text-sm text-emerald-100/85 max-w-2xl leading-relaxed">
+              {cmsConfig.heroSubtitle}
+            </p>
           </div>
-          <h1 className="font-display text-xl sm:text-2xl font-black text-white">
-            صدقة جارية لأهل شها
-          </h1>
-          <p className="text-xs sm:text-sm text-emerald-100/85 max-w-2xl leading-relaxed">
-            مساحة هادئة ومكرّمة لأهالي قرية شها للدعاء لأحبابنا المتوفين، والمشاركة بالأدعية المأثورة والتسبيح وقراءة القرآن والأعمال الخيرية بنية الصدقة الجارية.
-          </p>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => navigateTo({ page: 'admin' })}
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-amber-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+              <span>تخصيص القسم (الإدارة)</span>
+            </button>
+          )}
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="relative flex-1">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder="ابحث باسم المتوفى أو العائلة..."
-              className="w-full pr-10 pl-4 py-3 rounded-2xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-300"
-            />
-            <Search className="w-4 h-4 text-emerald-700 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowAddForm(v => !v)}
-            className="px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>إضافة صفحة لمتوفى</span>
-          </button>
+        {/* Native 5-Section Hub Switcher */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
+          {[
+            { id: 'memorials' as const, label: 'الصفحات التذكارية', icon: Heart, count: visibleMemorials.length },
+            { id: 'duas' as const, label: 'الأدعية المأثورة', icon: BookMarked, count: activeDuas.length },
+            { id: 'tasbeeh' as const, label: 'السبحة الإلكترونية', icon: Sparkles },
+            { id: 'quran' as const, label: 'المصحف والقرآن', icon: BookOpen },
+            { id: 'additions' as const, label: 'إضافات الخير', icon: Layers, count: activeCustomBlocks.length }
+          ].map(tab => {
+            const Icon = tab.icon;
+            const active = hubTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setHubTab(tab.id)}
+                className={`px-3 py-2.5 rounded-2xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                  active
+                    ? 'bg-amber-400 text-slate-950 shadow-md'
+                    : 'bg-white/10 hover:bg-white/15 text-emerald-50 border border-white/10'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate">{tab.label}</span>
+                {typeof tab.count === 'number' && tab.count > 0 && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full tabular-nums ${
+                      active ? 'bg-slate-950/15 text-slate-950' : 'bg-white/15 text-amber-200'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </section>
 
-      {/* Add Memorial Form */}
-      {showAddForm && (
-        <form
-          onSubmit={handleCreateMemorial}
-          className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-emerald-500/60 p-5 sm:p-6 space-y-4 shadow-xl"
-        >
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div>
-              <h2 className="font-display text-base font-black text-slate-900 dark:text-white">
-                إنشاء صفحة تذكارية جديدة
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                تخضع الصفحات الجديدة لمراجعة إدارية سريعة لحماية خصوصية الأسر ومنع التكرار.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              className="p-2 rounded-xl text-slate-400 hover:text-slate-700 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Duplicate Prevention Alert */}
-          {potentialDuplicates.length > 0 && (
-            <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 p-3.5 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-black text-amber-900 dark:text-amber-200">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>توجد صفحة تذكارية مشابهة لهذا الاسم بالفعل:</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {potentialDuplicates.map(dup => (
-                  <button
-                    key={dup.id}
-                    type="button"
-                    onClick={() => handleOpenMemorial(dup.id)}
-                    className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-xs font-black text-emerald-800 dark:text-emerald-300 cursor-pointer hover:border-emerald-500"
-                  >
-                    زيارة صفحة «{dup.fullName}» بدلاً من التكرار
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                اسم المتوفى الكامل *
-              </label>
+      {/* ==================== HUB TAB 1: MEMORIALS DIRECTORY ==================== */}
+      {hubTab === 'memorials' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
               <input
                 type="text"
-                required
-                maxLength={120}
-                value={fullName}
-                onChange={e => setFullName(e.target.value)}
-                placeholder="مثال: الحاج ... رحمه الله"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:border-emerald-500"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="ابحث باسم المتوفى أو العائلة..."
+                className="w-full pr-10 pl-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
+              <Search className="w-4 h-4 text-emerald-700 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                صلة القرابة أو العائلة (اختياري)
-              </label>
-              <input
-                type="text"
-                maxLength={100}
-                value={relationNote}
-                onChange={e => setRelationNote(e.target.value)}
-                placeholder="مثال: والد ... / من عائلة ..."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                تاريخ الوفاة (اختياري)
-              </label>
-              <input
-                type="date"
-                value={deathDate}
-                onChange={e => setDeathDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                صورة تذكارية (اختيارية وبموافقة الأسرة)
-              </label>
-              <div className="flex items-center gap-2">
-                <label className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-dashed border-slate-300 dark:border-slate-600 text-xs font-bold text-slate-600 dark:text-slate-300 inline-flex items-center justify-center gap-1.5 cursor-pointer hover:border-emerald-500">
-                  <Upload className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>{isUploadingPhoto ? 'جارٍ التجهيز...' : photoUrl ? 'تغيير الصورة ✓' : 'اختيار صورة'}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handlePhotoUpload}
-                    disabled={isUploadingPhoto}
-                    className="hidden"
-                  />
-                </label>
-                {photoUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setPhotoUrl('')}
-                    className="p-2.5 rounded-xl bg-rose-50 text-rose-600 cursor-pointer"
-                    title="إزالة الصورة"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              نبذة طيبة مختصرة عن المتوفى (اختياري)
-            </label>
-            <textarea
-              rows={2}
-              maxLength={500}
-              value={bio}
-              onChange={e => setBio(e.target.value)}
-              placeholder="كلمة طيبة تذكر بها سيرته العطرة وأثره الطيب في القرية..."
-              className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium focus:outline-none focus:border-emerald-500"
-            />
-          </div>
-
-          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={allowFamilyContributions}
-              onChange={e => setAllowFamilyContributions(e.target.checked)}
-              className="w-4 h-4 rounded text-emerald-600"
-            />
-            <span>السماح لأفراد الأسرة المعتمدين بالمساهمة في تحديث هذه الصفحة</span>
-          </label>
-
-          <div className="flex items-center justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setShowAddForm(false)}
-              className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold cursor-pointer"
-            >
-              إلغاء
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmittingMemorial}
-              className="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-black cursor-pointer"
-            >
-              {isSubmittingMemorial ? 'جارٍ الحفظ...' : 'إنشاء الصفحة التذكارية'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Approved Memorials Directory */}
-      {visibleMemorials.length === 0 ? (
-        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3 shadow-2xs">
-          <div className="w-14 h-14 rounded-3xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center mx-auto border border-emerald-200/60 dark:border-emerald-800/50">
-            <Heart className="w-7 h-7" />
-          </div>
-          <h2 className="font-display text-base font-black text-slate-900 dark:text-white">
-            {searchQuery.trim() ? `لا توجد نتائج مطابقة لـ «${searchQuery}»` : 'لا توجد صفحات تذكارية مضافة بعد'}
-          </h2>
-          <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-            يمكنك إنشاء صفحة تذكارية لأحد أقاربك أو أحبائك المتوفين من أهالي شها ليشارك الجميع بالدعاء والتسبيح والصدقة الجارية له.
-          </p>
-          {!searchQuery.trim() && (
-            <button
-              type="button"
-              onClick={() => setShowAddForm(true)}
-              className="mt-2 px-5 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center gap-2 cursor-pointer"
+              onClick={() => setShowAddForm(v => !v)}
+              className="px-5 py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all cursor-pointer shrink-0"
             >
               <Plus className="w-4 h-4" />
-              <span>أضف أول صفحة تذكارية</span>
+              <span>إضافة صفحة لمتوفى</span>
             </button>
-          )}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {visibleMemorials.map(mem => (
-            <article
-              key={mem.id}
-              onClick={() => handleOpenMemorial(mem.id)}
-              className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500/80 p-4 shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3 group"
-            >
-              <div className="flex items-start gap-3">
-                {mem.photoUrl ? (
-                  <img
-                    src={mem.photoUrl}
-                    alt={mem.fullName}
-                    loading="lazy"
-                    className="w-14 h-14 rounded-2xl object-cover border border-emerald-200/70 dark:border-emerald-800 shrink-0"
-                  />
-                ) : (
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/50 flex items-center justify-center shrink-0">
-                    <Heart className="w-6 h-6" />
-                  </div>
-                )}
+          </div>
 
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <h3 className="font-display text-sm font-black text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 truncate">
-                      {mem.fullName}
-                    </h3>
-                    {mem.status === 'pending' && (
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
-                        قيد المراجعة
-                      </span>
+          {/* Add Memorial Form */}
+          {showAddForm && (
+            <form
+              onSubmit={handleCreateMemorial}
+              className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-emerald-500/60 p-5 sm:p-6 space-y-4 shadow-xl"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div>
+                  <h2 className="font-display text-base font-black text-slate-900 dark:text-white">
+                    إنشاء صفحة تذكارية جديدة
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    تخضع الصفحات الجديدة لمراجعة إدارية سريعة لحماية خصوصية الأسر ومنع التكرار.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(false)}
+                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {potentialDuplicates.length > 0 && (
+                <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 p-3.5 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-black text-amber-900 dark:text-amber-200">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>توجد صفحة تذكارية مشابهة لهذا الاسم بالفعل:</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {potentialDuplicates.map(dup => (
+                      <button
+                        key={dup.id}
+                        type="button"
+                        onClick={() => handleOpenMemorial(dup.id)}
+                        className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-xs font-black text-emerald-800 dark:text-emerald-300 cursor-pointer hover:border-emerald-500"
+                      >
+                        زيارة صفحة «{dup.fullName}» بدلاً من التكرار
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    اسم المتوفى الكامل *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={fullName}
+                    onChange={e => setFullName(e.target.value)}
+                    placeholder="مثال: الحاج ... رحمه الله"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    صلة القرابة أو العائلة (اختياري)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={relationNote}
+                    onChange={e => setRelationNote(e.target.value)}
+                    placeholder="مثال: والد ... / من عائلة ..."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    تاريخ الوفاة (اختياري)
+                  </label>
+                  <input
+                    type="date"
+                    value={deathDate}
+                    onChange={e => setDeathDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    صورة تذكارية (اختيارية وبموافقة الأسرة)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <label className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-dashed border-slate-300 dark:border-slate-600 text-xs font-bold text-slate-600 dark:text-slate-300 inline-flex items-center justify-center gap-1.5 cursor-pointer hover:border-emerald-500">
+                      <Upload className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{isUploadingPhoto ? 'جارٍ التجهيز...' : photoUrl ? 'تغيير الصورة ✓' : 'اختيار صورة'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handlePhotoUpload}
+                        disabled={isUploadingPhoto}
+                        className="hidden"
+                      />
+                    </label>
+                    {photoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setPhotoUrl('')}
+                        className="p-2.5 rounded-xl bg-rose-50 text-rose-600 cursor-pointer"
+                        title="إزالة الصورة"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
                     )}
                   </div>
-                  {mem.relationNote && (
-                    <p className="text-[11px] font-bold text-slate-500 truncate">{mem.relationNote}</p>
-                  )}
-                  {mem.deathDate && (
-                    <p className="text-[10px] text-slate-400 font-semibold">تاريخ الوفاة: {mem.deathDate}</p>
-                  )}
                 </div>
               </div>
 
-              {mem.bio && (
-                <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
-                  {mem.bio}
-                </p>
-              )}
-
-              <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800">
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{mem.prayersCount + mem.tasbeehCount + mem.quranCount + mem.charityDeedsCount} دعوة ومشاركة</span>
-                </span>
-                <span className="text-xs font-black text-emerald-800 dark:text-amber-300">
-                  ادعُ له ←
-                </span>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  نبذة طيبة مختصرة عن المتوفى (اختياري)
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={bio}
+                  onChange={e => setBio(e.target.value)}
+                  placeholder="كلمة طيبة تذكر بها سيرته العطرة وأثره الطيب في القرية..."
+                  className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium focus:outline-none focus:border-emerald-500"
+                />
               </div>
-            </article>
-          ))}
+
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allowFamilyContributions}
+                  onChange={e => setAllowFamilyContributions(e.target.checked)}
+                  className="w-4 h-4 rounded text-emerald-600"
+                />
+                <span>السماح لأفراد الأسرة المعتمدين بالمساهمة في تحديث هذه الصفحة</span>
+              </label>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(false)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingMemorial}
+                  className="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-black cursor-pointer"
+                >
+                  {isSubmittingMemorial ? 'جارٍ الحفظ...' : 'إنشاء الصفحة التذكارية'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Approved Memorials Directory */}
+          {visibleMemorials.length === 0 ? (
+            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3 shadow-2xs">
+              <div className="w-14 h-14 rounded-3xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center mx-auto border border-emerald-200/60 dark:border-emerald-800/50">
+                <Heart className="w-7 h-7" />
+              </div>
+              <h2 className="font-display text-base font-black text-slate-900 dark:text-white">
+                {searchQuery.trim() ? `لا توجد نتائج مطابقة لـ «${searchQuery}»` : 'لا توجد صفحات تذكارية مضافة بعد'}
+              </h2>
+              <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                يمكنك إنشاء صفحة تذكارية لأحد أقاربك أو أحبائك المتوفين من أهالي شها ليشارك الجميع بالدعاء والتسبيح والصدقة الجارية له.
+              </p>
+              {!searchQuery.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(true)}
+                  className="mt-2 px-5 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>أضف أول صفحة تذكارية</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {visibleMemorials.map(mem => (
+                <article
+                  key={mem.id}
+                  onClick={() => handleOpenMemorial(mem.id)}
+                  className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500/80 p-4 shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3 group"
+                >
+                  <div className="flex items-start gap-3">
+                    {mem.photoUrl ? (
+                      <img
+                        src={mem.photoUrl}
+                        alt={mem.fullName}
+                        loading="lazy"
+                        className="w-14 h-14 rounded-2xl object-cover border border-emerald-200/70 dark:border-emerald-800 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/50 flex items-center justify-center shrink-0">
+                        <Heart className="w-6 h-6" />
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="font-display text-sm font-black text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 truncate">
+                          {mem.fullName}
+                        </h3>
+                        {mem.status === 'pending' && (
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                            قيد المراجعة
+                          </span>
+                        )}
+                      </div>
+                      {mem.relationNote && (
+                        <p className="text-[11px] font-bold text-slate-500 truncate">{mem.relationNote}</p>
+                      )}
+                      {mem.deathDate && (
+                        <p className="text-[10px] text-slate-400 font-semibold">تاريخ الوفاة: {mem.deathDate}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {mem.bio && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                      {mem.bio}
+                    </p>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{mem.prayersCount + mem.tasbeehCount + mem.quranCount + mem.charityDeedsCount} دعوة ومشاركة</span>
+                    </span>
+                    <span className="text-xs font-black text-emerald-800 dark:text-amber-300">
+                      ادعُ له ←
+                    </span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================== HUB TAB 2: DUAS LIBRARY ==================== */}
+      {hubTab === 'duas' && renderDuasLibrary()}
+
+      {/* ==================== HUB TAB 3: STANDALONE TASBEEH ==================== */}
+      {hubTab === 'tasbeeh' && <TasbeehWidget onShowToast={onShowToast} />}
+
+      {/* ==================== HUB TAB 4: QURAN & MUSHAF ==================== */}
+      {hubTab === 'quran' && renderQuranAndMushaf()}
+
+      {/* ==================== HUB TAB 5: ADMIN CUSTOM ADDITIONS & CHARITY ==================== */}
+      {hubTab === 'additions' && (
+        <div className="space-y-4">
+          {activeCustomBlocks.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {activeCustomBlocks.map(block => (
+                <div
+                  key={block.id}
+                  className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 flex flex-col justify-between gap-3.5 shadow-2xs"
+                >
+                  <div className="space-y-2">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                      {block.kind === 'charity'
+                        ? 'مبادرة صدقة جارية'
+                        : block.kind === 'link'
+                        ? 'رابط ومورد ديني'
+                        : block.kind === 'reminder'
+                        ? 'تذكير وفائدة'
+                        : 'محتوى ديني'}
+                    </span>
+                    <h3 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                      {block.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                      {block.content}
+                    </p>
+                  </div>
+
+                  {block.linkUrl && (
+                    <a
+                      href={block.linkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <span>{block.linkLabel || 'فتح الرابط'}</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Charity Ideas Card */}
+          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-3 shadow-2xs">
+            <h3 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <HandHeart className="w-4 h-4 text-emerald-600" />
+              <span>أفكار للصدقة الجارية وأبواب الخير</span>
+            </h3>
+            <p className="text-xs text-slate-500">
+              أبواب خير مقترحة يمكنك القيام بها بنية الصدقة الجارية عن نفسك أو عن أحبائك المتوفين — المنصة للتذكير بالخير ولا تجمع أي أموال.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {cmsConfig.charityPresets.map((idea, idx) => (
+                <div
+                  key={`${idea}_${idx}`}
+                  className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/40 px-4 py-3 text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{idea}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>
