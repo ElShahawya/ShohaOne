@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   User,
   Bell,
@@ -7,7 +7,7 @@ import {
   Moon,
   Share2,
   Trash2,
-  Shield,
+  ShieldCheck,
   CheckCheck,
   Briefcase,
   ShoppingBag,
@@ -21,7 +21,15 @@ import {
   Phone,
   LogOut,
   LogIn,
-  Activity
+  Activity,
+  Lock,
+  Sparkles,
+  Smartphone,
+  Clock,
+  Info,
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 import { useDirectory } from '../context/DirectoryContext';
 import { useCommunityHub } from '../context/CommunityHubContext';
@@ -29,6 +37,7 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { getFavoriteIds } from '../utils/favorites';
 import {
   getPushPermissionState,
+  getPushDiagnostics,
   enableDeviceWebPush,
   sendTestDeviceNotification,
   getAccountPushOptIn,
@@ -37,16 +46,44 @@ import {
   addScheduledReminder,
   deleteScheduledReminder,
   checkAndFireDueReminders,
+  syncServiceWorkerBackgroundState,
   type PushSupportState,
+  type PushDiagnostics,
   type PersonalReminder
 } from '../utils/pushNotifications';
 import { NativeTopBar } from '../components/common/NativeTopBar';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { goBack, navigateTo } from '../utils/navigation';
 
 interface AccountPageProps {
   initialTab?: 'profile' | 'notifications' | 'settings';
   onShowToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
+
+type AccountSection = 'overview' | 'activity' | 'notifications' | 'settings';
+
+const ORDER_STATUS_AR: Record<string, string> = {
+  new: 'طلب جديد',
+  accepted: 'مقبول',
+  preparing: 'قيد التجهيز',
+  on_the_way: 'في الطريق',
+  completed: 'مكتمل',
+  cancelled: 'ملغي'
+};
+
+const BOOKING_STATUS_AR: Record<string, string> = {
+  pending: 'بانتظار التأكيد',
+  confirmed: 'مؤكد',
+  in_progress: 'جاري الكشف',
+  completed: 'مكتمل',
+  cancelled: 'ملغي'
+};
+
+const QUICK_REMINDER_PRESETS = [
+  'قراءة أذكار المساء',
+  'مراجعة ميعاد قطار المنصورة',
+  'تذكير بدعاء الصدقة الجارية'
+];
 
 export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile', onShowToast }) => {
   const { currentUser, isAdmin, listings, theme, toggleTheme, signInWithGoogle, signOut } = useDirectory();
@@ -64,20 +101,51 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
   } = useCommunityHub();
   const { onboarding, openOnboarding, activityConfig, resetLocalWorkspaceAndOnboarding } = useWorkspace();
 
-  const [tab, setTab] = useState<'profile' | 'activity' | 'notifications' | 'settings'>(initialTab);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [section, setSection] = useState<AccountSection>(
+    initialTab === 'profile' ? 'overview' : initialTab
+  );
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  // Background push & reminder states
   const [pushPermission, setPushPermission] = useState<PushSupportState>(() => getPushPermissionState());
+  const [pushDiag, setPushDiag] = useState<PushDiagnostics | null>(null);
   const [isEnablingPush, setIsEnablingPush] = useState(false);
   const [accountPushOptIn, setAccountPushOptInState] = useState<boolean>(() => getAccountPushOptIn());
   const [reminders, setReminders] = useState<PersonalReminder[]>(() => getScheduledReminders());
   const [remTitle, setRemTitle] = useState('');
   const [remDelayMin, setRemDelayMin] = useState('15');
+  const [remExactTime, setRemExactTime] = useState('');
+
+  const refreshDiagnostics = async () => {
+    const diag = await getPushDiagnostics();
+    setPushDiag(diag);
+    setPushPermission(diag.permission);
+  };
+
+  useEffect(() => {
+    void refreshDiagnostics();
+    void checkAndFireDueReminders();
+  }, []);
+
+  // Sync quiet hours into Service Worker v9 whenever changed
+  useEffect(() => {
+    void syncServiceWorkerBackgroundState({
+      prefs: {
+        quietHoursEnabled: preferences.quietHoursEnabled,
+        quietHoursStart: preferences.quietHoursStart,
+        quietHoursEnd: preferences.quietHoursEnd
+      }
+    });
+  }, [preferences.quietHoursEnabled, preferences.quietHoursStart, preferences.quietHoursEnd]);
 
   const handleEnablePush = async () => {
     setIsEnablingPush(true);
     try {
       const res = await enableDeviceWebPush(accountPushOptIn);
       setPushPermission(res.permission);
+      await refreshDiagnostics();
       onShowToast?.(res.message, res.ok ? 'success' : 'info');
     } finally {
       setIsEnablingPush(false);
@@ -99,16 +167,39 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
     if (pushPermission !== 'granted') {
       const res = await enableDeviceWebPush(accountPushOptIn);
       setPushPermission(res.permission);
+      await refreshDiagnostics();
       if (!res.ok) {
         onShowToast?.('يرجى السماح بالإشعارات ليصلك التذكير في موعده.', 'info');
         return;
       }
     }
-    const mins = Math.max(1, Math.min(1440, parseInt(remDelayMin, 10) || 15));
-    addScheduledReminder(remTitle.trim(), 'تذكيرك الشخصي من منصة شها ون', mins);
+
+    let exactIso: string | undefined;
+    let labelMsg = '';
+    if (remExactTime) {
+      const [hh, mm] = remExactTime.split(':').map(Number);
+      const target = new Date();
+      target.setHours(hh || 0, mm || 0, 0, 0);
+      if (target.getTime() <= Date.now()) {
+        target.setDate(target.getDate() + 1);
+      }
+      exactIso = target.toISOString();
+      labelMsg = `الساعة ${target.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`;
+    } else {
+      const mins = Math.max(1, Math.min(1440, parseInt(remDelayMin, 10) || 15));
+      labelMsg = `بعد ${mins} دقيقة`;
+    }
+
+    addScheduledReminder(
+      remTitle.trim(),
+      'تذكيرك الشخصي من منصة شها ون',
+      Math.max(1, parseInt(remDelayMin, 10) || 15),
+      exactIso
+    );
     setReminders(getScheduledReminders());
     setRemTitle('');
-    onShowToast?.(`تم ضبط التذكير ليصلك بعد ${mins} دقيقة`, 'success');
+    setRemExactTime('');
+    onShowToast?.(`تم ضبط التذكير ومزامنته مع الخلفية (${labelMsg})`, 'success');
     void checkAndFireDueReminders();
   };
 
@@ -120,17 +211,26 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
     );
   };
 
-  const favoriteListings = useMemo(() => {
-    const ids = new Set(getFavoriteIds());
-    return listings.filter(l => ids.has(l.id));
-  }, [listings]);
+  const handleConfirmLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await signOut();
+      setShowLogoutConfirm(false);
+      onShowToast?.('تم تسجيل الخروج بنجاح — تفضيلاتك المحلية لا تزال محفوظة بأمان.', 'info');
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
-  const totalCashbackAvailable = useMemo(
-    () => Math.round(cashbackBalances.reduce((s, c) => s + c.available, 0) * 100) / 100,
-    [cashbackBalances]
-  );
-
-  const unreadCount = useMemo(() => notifications.filter(n => !n.isRead).length, [notifications]);
+  const handleDeleteData = async () => {
+    clearAllUserLocalData();
+    resetLocalWorkspaceAndOnboarding();
+    if (currentUser) {
+      await signOut().catch(() => {});
+    }
+    setShowDeleteConfirm(false);
+    onShowToast?.('تم حذف بياناتك المحلية ومساحة العمل وتسجيل الخروج بنجاح.', 'info');
+  };
 
   const handleShareApp = async () => {
     const shareData = {
@@ -150,568 +250,914 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
     } catch {}
   };
 
-  const handleDeleteData = async () => {
-    clearAllUserLocalData();
-    resetLocalWorkspaceAndOnboarding();
-    if (currentUser) {
-      await signOut().catch(() => {});
-    }
-    setConfirmDelete(false);
-    onShowToast?.('تم حذف بياناتك المحلية ومساحة العمل وتسجيل الخروج بنجاح.', 'info');
-  };
+  const favoriteListings = useMemo(() => {
+    const ids = new Set(getFavoriteIds());
+    return listings.filter(l => ids.has(l.id));
+  }, [listings]);
+
+  const totalCashbackAvailable = useMemo(
+    () => Math.round(cashbackBalances.reduce((s, c) => s + c.available, 0) * 100) / 100,
+    [cashbackBalances]
+  );
+
+  const unreadCount = useMemo(() => notifications.filter(n => !n.isRead).length, [notifications]);
+
+  const NAV_SECTIONS: Array<{
+    id: AccountSection;
+    label: string;
+    shortLabel: string;
+    desc: string;
+    Icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+  }> = [
+    { id: 'overview', label: 'نظرة عامة ومساحتي', shortLabel: 'نظرة عامة', desc: 'مساحة العمل والأدوات الشخصية', Icon: User },
+    { id: 'activity', label: 'نشاطي ومفضلتي', shortLabel: 'نشاطي', desc: 'المفضلة والطلبات والحجوزات', Icon: Activity },
+    {
+      id: 'notifications',
+      label: 'الإشعارات والتذكيرات',
+      shortLabel: 'التنبيهات',
+      desc: 'إشعارات الخلفية والتذكيرات وساعات الهدوء',
+      Icon: Bell,
+      badge: unreadCount > 0 ? unreadCount : undefined
+    },
+    { id: 'settings', label: 'الإعدادات والأمان', shortLabel: 'الإعدادات', desc: 'المظهر، التشفير، والحساب', Icon: Settings }
+  ];
 
   return (
-    <div className="space-y-5 pb-28 md:pb-8">
+    <div className="space-y-5 pb-28 md:pb-10" dir="rtl">
       <NativeTopBar
-        title="الملف الشخصي وحسابي"
-        subtitle="إدارة حسابك، مفضلاتك، طلباتك، وإعداداتك"
+        title="حسابي والملف الشخصي"
+        subtitle="منظم ومناسب للهاتف والتابلت والكمبيوتر"
         onBack={() => goBack()}
         onShare={handleShareApp}
       />
 
-      {/* Luxury Native Profile Hero Card */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#062823] via-[#0d3b34] to-slate-950 text-white border border-emerald-500/25 shadow-xl">
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              'radial-gradient(circle at 85% 20%, rgba(245, 158, 11, 0.22) 0%, transparent 45%), radial-gradient(circle at 10% 90%, rgba(16, 185, 129, 0.25) 0%, transparent 45%)'
-          }}
-        />
-        <div className="relative z-10 p-5 sm:p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
+      {/* ==================== RESPONSIVE 2-COLUMN MASTER-DETAIL LAYOUT (Mobile Stacked / Tablet & Desktop Split) ==================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* RIGHT RAIL (Sticky Profile Card + Desktop/iPad Navigation) */}
+        <aside className="lg:col-span-4 xl:col-span-4 lg:sticky lg:top-24 space-y-4">
+          {/* Identity Card (Single Source of Truth — Zero Duplication) */}
+          <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#062823] via-[#0c3a32] to-[#0b1312] text-white border border-emerald-400/25 shadow-xl p-5 space-y-4">
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  'radial-gradient(circle at 85% 15%, rgba(251, 191, 36, 0.22) 0%, transparent 48%), radial-gradient(circle at 12% 90%, rgba(16, 185, 129, 0.24) 0%, transparent 50%)'
+              }}
+            />
+            <div className="relative z-10 flex items-center gap-3.5">
               {currentUser?.photoURL ? (
                 <img
                   src={currentUser.photoURL}
                   alt={currentUser.displayName || 'المستخدم'}
-                  className="w-16 h-16 rounded-2xl object-cover ring-2 ring-amber-400/70 shadow-lg shrink-0"
+                  className="w-16 h-16 rounded-2xl object-cover ring-2 ring-amber-300/70 shadow-lg shrink-0"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-600 to-amber-500 text-white flex items-center justify-center font-display font-black text-2xl ring-2 ring-white/25 shadow-lg shrink-0">
+                <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-600 to-amber-400 text-white flex items-center justify-center font-display font-black text-2xl ring-2 ring-white/25 shadow-lg shrink-0">
                   {currentUser?.displayName?.charAt(0) || 'ش'}
                 </div>
               )}
 
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="font-display text-lg sm:text-xl font-black truncate">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h1 className="font-display text-base sm:text-lg font-black truncate">
                     {currentUser?.displayName || 'أهلاً بك في شها ون'}
                   </h1>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-black">
-                    {isAdmin ? <><Crown className="w-3 h-3" /> إدارة المنصة</> : currentUser ? 'عضو مسجل' : 'وضع الزائر'}
+                    {isAdmin ? (
+                      <>
+                        <Crown className="w-3 h-3" /> إدارة المنصة
+                      </>
+                    ) : currentUser ? (
+                      'حساب موثّق'
+                    ) : (
+                      'وضع الزائر'
+                    )}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-emerald-100 text-[10px] font-bold">
+                    {activityConfig.labelAr}
                   </span>
                 </div>
-                <p className="text-xs text-emerald-100/85 truncate">
-                  {currentUser?.email || 'سجّل الدخول بحساب جوجل لحفظ ومزامنة مفضلاتك وحجوزاتك'}
+                <p className="text-[11px] text-emerald-100/80 truncate">
+                  {currentUser?.email || 'سجّل الدخول بحساب جوجل لحفظ ومزامنة بياناتك'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap shrink-0">
-              <button
-                type="button"
-                onClick={() => navigateTo({ page: 'workspace' })}
-                className="px-4 py-2.5 rounded-2xl bg-gradient-to-l from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 shadow-lg shadow-amber-950/25 active:scale-95 transition-all cursor-pointer"
-              >
-                <Briefcase className="w-4 h-4" />
-                <span>مساحة العمل</span>
-              </button>
+            {/* Compact 4-Metric Strip */}
+            <div className="relative z-10 grid grid-cols-4 gap-1.5 pt-2 border-t border-white/10">
+              {[
+                { label: 'المفضلة', val: favoriteListings.length, icon: Heart, color: 'text-rose-300' },
+                { label: 'الطلبات', val: orders.length, icon: ShoppingBag, color: 'text-amber-300' },
+                { label: 'الحجوزات', val: doctorBookings.length, icon: Calendar, color: 'text-sky-300' },
+                { label: 'كاش باك', val: `${totalCashbackAvailable}`, icon: Percent, color: 'text-emerald-300' }
+              ].map(m => (
+                <div key={m.label} className="rounded-2xl bg-white/[0.08] border border-white/10 py-2 px-1.5 text-center">
+                  <m.icon className={`w-3.5 h-3.5 mx-auto mb-0.5 ${m.color}`} />
+                  <div className="text-sm font-black tabular-nums leading-tight">{m.val}</div>
+                  <div className="text-[9.5px] text-emerald-100/75 font-bold truncate">{m.label}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Primary Auth CTA (Login or Confirmed Sign-Out) */}
+            <div className="relative z-10 pt-1">
               {currentUser ? (
                 <button
                   type="button"
-                  onClick={() => signOut()}
-                  className="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-rose-500/30 border border-white/15 text-xs font-black inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  onClick={() => setShowLogoutConfirm(true)}
+                  className="w-full py-2.5 px-4 rounded-2xl bg-white/10 hover:bg-rose-500/30 border border-white/15 text-xs font-black inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>تسجيل الخروج</span>
+                  <span>تسجيل الخروج بأمان</span>
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={() => signInWithGoogle()}
-                  className="px-4 py-2.5 rounded-2xl bg-white text-emerald-950 hover:bg-emerald-50 text-xs font-black inline-flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
+                  onClick={() => void signInWithGoogle()}
+                  className="w-full py-2.5 px-4 rounded-2xl bg-white text-emerald-950 hover:bg-emerald-50 text-xs font-black inline-flex items-center justify-center gap-2 shadow-md transition-all active:scale-95 cursor-pointer"
                 >
                   <LogIn className="w-4 h-4" />
-                  <span>دخول بحساب جوجل</span>
+                  <span>تسجيل الدخول بحساب جوجل</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* 4 Live Profile Metrics */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="rounded-2xl bg-white/[0.08] border border-white/10 p-3">
-              <div className="text-[11px] text-emerald-200/80 font-bold flex items-center gap-1">
-                <Heart className="w-3.5 h-3.5 text-rose-300" /> المفضلة
-              </div>
-              <div className="text-lg font-black tabular-nums mt-0.5">{favoriteListings.length}</div>
-            </div>
-            <div className="rounded-2xl bg-white/[0.08] border border-white/10 p-3">
-              <div className="text-[11px] text-emerald-200/80 font-bold flex items-center gap-1">
-                <ShoppingBag className="w-3.5 h-3.5 text-amber-300" /> الطلبات
-              </div>
-              <div className="text-lg font-black tabular-nums mt-0.5">{orders.length}</div>
-            </div>
-            <div className="rounded-2xl bg-white/[0.08] border border-white/10 p-3">
-              <div className="text-[11px] text-emerald-200/80 font-bold flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5 text-sky-300" /> الحجوزات
-              </div>
-              <div className="text-lg font-black tabular-nums mt-0.5">{doctorBookings.length}</div>
-            </div>
-            <div className="rounded-2xl bg-white/[0.08] border border-white/10 p-3">
-              <div className="text-[11px] text-emerald-200/80 font-bold flex items-center gap-1">
-                <Percent className="w-3.5 h-3.5 text-emerald-300" /> الكاش باك
-              </div>
-              <div className="text-lg font-black tabular-nums mt-0.5">{totalCashbackAvailable} <span className="text-[10px] font-bold">ج.م</span></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Native Segmented Tabs */}
-      <div className="grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-        {([
-          { id: 'profile', label: 'ملفي', Icon: User },
-          { id: 'activity', label: 'نشاطي', Icon: Activity },
-          { id: 'notifications', label: unreadCount > 0 ? `التنبيهات (${unreadCount})` : 'التنبيهات', Icon: Bell },
-          { id: 'settings', label: 'الإعدادات', Icon: Settings }
-        ] as const).map(item => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black flex items-center justify-center gap-1 transition-all cursor-pointer ${
-              tab === item.id
-                ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
+          {/* Desktop / iPad Landscape Vertical Sidebar Navigation */}
+          <nav
+            aria-label="أقسام الملف الشخصي"
+            className="hidden lg:block card-luxe p-2.5 space-y-1"
           >
-            <item.Icon className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">{item.label}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* TAB 1: PROFILE & QUICK MODULES + FAVORITES */}
-      {tab === 'profile' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {[
-              { title: 'مساحة العمل الخاصة', sub: `${activityConfig.workspaceTitleAr} — معزولة وتعمل بدون إنترنت`, icon: Briefcase, color: 'text-amber-700 bg-amber-50 dark:bg-amber-950/70 dark:text-amber-300', onClick: () => navigateTo({ page: 'workspace' }) },
-              { title: 'السلة والطلبات والكاش باك', sub: `${orders.length} طلب · ${totalCashbackAvailable} ج.م كاش باك`, icon: ShoppingBag, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/70', onClick: () => navigateTo({ page: 'orders' }) },
-              { title: 'المحفظة الشخصية للميزانية', sub: `${walletEntries.length} بند مسجل (خاصة بك فقط)`, icon: Wallet, color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/70', onClick: () => navigateTo({ page: 'wallet' }) },
-              { title: 'المحادثات والرسائل الخاصة', sub: 'تواصل مباشر مع مقدمي الخدمة والإدارة', icon: MessageCircle, color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/70', onClick: () => navigateTo({ page: 'chat' }) },
-              { title: 'بوابة مقدمي الخدمات', sub: 'إدارة المحل، العيادة، الصيدلية، أو التوصيل', icon: Briefcase, color: 'text-sky-600 bg-sky-50 dark:bg-sky-950/70', onClick: () => navigateTo({ page: 'provider' }) },
-              ...(isAdmin
-                ? [{ title: 'لوحة الإدارة الرئيسية', sub: 'إدارة المنصة والأقسام والصلاحيات', icon: Crown, color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/70', onClick: () => navigateTo({ page: 'admin' }) }]
-                : [])
-            ].map(card => (
-              <button
-                key={card.title}
-                type="button"
-                onClick={card.onClick}
-                className="card-luxe p-4 text-right hover:border-emerald-400 active:scale-[0.98] transition-all flex items-center justify-between gap-3 cursor-pointer"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${card.color}`}>
-                    <card.icon className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-black text-slate-900 dark:text-white truncate">{card.title}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{card.sub}</div>
-                  </div>
-                </div>
-                <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
-              </button>
-            ))}
-          </div>
-
-          {/* Saved Favorites Section */}
-          <div className="card-luxe p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-sm sm:text-base font-black flex items-center gap-2">
-                <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
-                <span>الخدمات والأرقام المحفوظة ({favoriteListings.length})</span>
-              </h2>
-            </div>
-
-            {favoriteListings.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {favoriteListings.map(item => (
-                  <div
-                    key={item.id}
-                    onClick={() => navigateTo({ page: 'listing', listingId: item.id })}
-                    className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 hover:border-emerald-400 flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-black truncate">{item.name}</div>
-                      <div className="text-[11px] text-slate-500 truncate">{item.titleOrSpecialty || item.address}</div>
-                    </div>
-                    {item.phone && (
-                      <a
-                        href={`tel:${item.phone}`}
-                        onClick={e => e.stopPropagation()}
-                        className="p-2 rounded-xl bg-emerald-700 text-white shrink-0"
-                        title="اتصال"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                      </a>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-6 text-center text-xs text-slate-500">
-                لم تحفظ أي خدمات في المفضلة بعد — اضغط أيقونة القلب على أي خدمة للرجوع إليها سريعاً هنا.
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: ACTIVITY (ORDERS & BOOKINGS) */}
-      {tab === 'activity' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="card-luxe p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-sm sm:text-base font-black">أحدث الطلبات ({orders.length})</h3>
-              <button type="button" onClick={() => navigateTo({ page: 'orders' })} className="text-xs font-bold text-emerald-700 cursor-pointer">عرض الكل</button>
-            </div>
-            {orders.length > 0 ? (
-              orders.slice(0, 4).map(o => (
-                <div key={o.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
-                    <div className="font-black truncate">{o.listingName}</div>
-                    <div className="text-slate-500">{o.total.toLocaleString()} ج.م · {new Date(o.createdAt).toLocaleDateString('ar-EG')}</div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-black shrink-0">{o.status}</span>
-                </div>
-              ))
-            ) : (
-              <p className="text-xs text-slate-500 py-6 text-center">لا توجد طلبات مسجلة حتى الآن.</p>
-            )}
-          </div>
-
-          <div className="card-luxe p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-sm sm:text-base font-black">حجوزات الأطباء ({doctorBookings.length})</h3>
-              <button type="button" onClick={() => navigateTo({ page: 'provider' })} className="text-xs font-bold text-emerald-700 cursor-pointer">إدارة الحجوزات</button>
-            </div>
-            {doctorBookings.length > 0 ? (
-              doctorBookings.slice(0, 4).map(b => (
-                <div key={b.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
-                    <div className="font-black truncate">{b.doctorName} — دور #{b.queueNumber}</div>
-                    <div className="text-slate-500">{b.date} · {b.timeSlot}</div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 font-black shrink-0">{b.status}</span>
-                </div>
-              ))
-            ) : (
-              <p className="text-xs text-slate-500 py-6 text-center">لا توجد حجوزات طبية مسجلة حالياً.</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: NOTIFICATIONS */}
-      {tab === 'notifications' && (
-        <div className="space-y-4">
-          <div className="card-luxe p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-sm font-black">تفضيلات الإشعارات وساعات الهدوء</h3>
-              {unreadCount > 0 && (
-                <button type="button" onClick={markAllNotificationsRead} className="text-xs font-bold text-emerald-700 inline-flex items-center gap-1 cursor-pointer">
-                  <CheckCheck className="w-4 h-4" /> تحديد الكل كمقروء
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {([
-                ['orders', 'الطلبات'],
-                ['bookings', 'الحجوزات'],
-                ['messages', 'الرسائل'],
-                ['news', 'الأخبار'],
-                ['emergency', 'الطوارئ']
-              ] as const).map(([key, label]) => (
-                <label key={key} className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs font-bold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={preferences.notifCategories[key]}
-                    onChange={e =>
-                      updatePreferences({
-                        notifCategories: { ...preferences.notifCategories, [key]: e.target.checked }
-                      })
-                    }
-                    className="accent-emerald-600"
-                  />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-              <label className="flex items-center gap-2 font-bold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={preferences.quietHoursEnabled}
-                  onChange={e => updatePreferences({ quietHoursEnabled: e.target.checked })}
-                  className="accent-emerald-600"
-                />
-                <span>تفعيل ساعات الهدوء</span>
-              </label>
-              {preferences.quietHoursEnabled && (
-                <div className="flex items-center gap-2">
-                  <span>من</span>
-                  <input type="time" value={preferences.quietHoursStart} onChange={e => updatePreferences({ quietHoursStart: e.target.value })} className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
-                  <span>إلى</span>
-                  <input type="time" value={preferences.quietHoursEnd} onChange={e => updatePreferences({ quietHoursEnd: e.target.value })} className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
-                </div>
-              )}
-            </div>
-
-            {/* Real Device Web Push (FCM + Service Worker) */}
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-0.5">
-                <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <Bell className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>إشعارات الجهاز الفورية (Web Push / FCM)</span>
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  {pushPermission === 'granted'
-                    ? 'مفعّلة على هذا الجهاز — ستصلك التنبيهات حتى عند إغلاق المتصفح.'
-                    : pushPermission === 'denied'
-                      ? 'تم حظر الإشعارات من المتصفح — يمكنك السماح بها من إعدادات الموقع.'
-                      : pushPermission === 'unsupported'
-                        ? 'المتصفح الحالي لا يدعم إشعارات الدفع الفورية.'
-                        : 'فعّل إشعارات الجهاز لاستلام تحديثات الطلبات والحجوزات والأخبار العاجلة.'}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {pushPermission !== 'granted' && pushPermission !== 'unsupported' && (
-                  <button
-                    type="button"
-                    disabled={isEnablingPush}
-                    onClick={handleEnablePush}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer disabled:opacity-60"
-                  >
-                    {isEnablingPush ? 'جاري التفعيل...' : 'تفعيل إشعارات الجهاز'}
-                  </button>
-                )}
-                {pushPermission === 'granted' && (
-                  <button
-                    type="button"
-                    onClick={handleTestPush}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-black cursor-pointer"
-                  >
-                    تجربة إشعار الآن
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {currentUser && (
-              <label className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={accountPushOptIn}
-                  onChange={e => handleToggleAccountPushOptIn(e.target.checked)}
-                  className="accent-emerald-600"
-                />
-                <span>ربط الإشعارات الفورية بحسابي ({currentUser.email || currentUser.displayName}) لاستلام تنبيهات الإدارة حسب رغبتي</span>
-              </label>
-            )}
-          </div>
-
-          {/* Personal Reminders Card */}
-          <form onSubmit={handleAddReminder} className="card-luxe p-4 sm:p-5 space-y-3">
-            <div>
-              <h3 className="font-display text-sm font-black text-slate-900 dark:text-white">
-                ضبط تذكير فوري على جهازك
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                اضبط تذكيراً للأذكار، موعد القطار، أو أي مشوار — يصلك كإشعار جهاز رسمي.
-              </p>
-            </div>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="text"
-                required
-                value={remTitle}
-                onChange={e => setRemTitle(e.target.value)}
-                placeholder="مثال: قراءة أذكار المساء / ميعاد قطار المنصورة"
-                className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
-              />
-              <div className="flex items-center gap-1.5">
-                {['15', '30', '60'].map(m => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setRemDelayMin(m)}
-                    className={`px-2.5 py-2 rounded-xl text-[11px] font-black cursor-pointer ${
-                      remDelayMin === m
-                        ? 'bg-emerald-700 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {m} د
-                  </button>
-                ))}
+            {NAV_SECTIONS.map(item => {
+              const active = section === item.id;
+              return (
                 <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer shrink-0"
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSection(item.id)}
+                  className={`w-full p-3 rounded-2xl text-right flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-gradient-to-l from-emerald-800 to-teal-700 text-white shadow-md shadow-emerald-950/20'
+                      : 'hover:bg-slate-100/80 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-200'
+                  }`}
                 >
-                  ضبط
-                </button>
-              </div>
-            </div>
-            {reminders.length > 0 && (
-              <div className="space-y-1.5 pt-1">
-                {reminders.slice(0, 6).map(r => (
-                  <div
-                    key={r.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs"
-                  >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        active ? 'bg-white/15 text-amber-200' : 'bg-slate-100 dark:bg-slate-800 text-emerald-700 dark:text-emerald-300'
+                      }`}
+                    >
+                      <item.Icon className="w-4 h-4" />
+                    </div>
                     <div className="min-w-0">
-                      <span className="font-black text-slate-800 dark:text-slate-100">{r.title}</span>
-                      <span className="text-[10px] text-slate-400 mr-2">
-                        ({r.fired ? 'تم الإرسال ✓' : new Date(r.fireAtIso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })})
+                      <div className="text-xs font-black truncate">{item.label}</div>
+                      <div className={`text-[10.5px] truncate ${active ? 'text-emerald-100/85' : 'text-slate-400'}`}>
+                        {item.desc}
+                      </div>
+                    </div>
+                  </div>
+                  {item.badge ? (
+                    <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black tabular-nums">
+                      {item.badge}
+                    </span>
+                  ) : (
+                    <ChevronLeft className={`w-4 h-4 shrink-0 ${active ? 'text-white/80' : 'text-slate-400'}`} />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Mobile & Portrait Tablet Segmented Pill Switcher */}
+          <div className="lg:hidden grid grid-cols-4 gap-1 p-1.5 rounded-2xl liquid-glass-panel">
+            {NAV_SECTIONS.map(item => {
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSection(item.id)}
+                  className={`relative py-2.5 px-1.5 rounded-xl text-[11px] font-black flex flex-col sm:flex-row items-center justify-center gap-1 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-emerald-700 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  <item.Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{item.shortLabel}</span>
+                  {item.badge && (
+                    <span className="absolute top-1 left-1.5 w-2 h-2 rounded-full bg-rose-500" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* LEFT MAIN DETAIL CANVAS */}
+        <main className="lg:col-span-8 xl:col-span-8 space-y-4 min-w-0">
+          {/* ==================== SECTION 1: OVERVIEW & WORKSPACE ==================== */}
+          {section === 'overview' && (
+            <div className="space-y-4">
+              {/* Featured Private Workspace Banner (Appears ONLY ONCE) */}
+              <div className="relative overflow-hidden rounded-[1.85rem] bg-gradient-to-l from-amber-500/15 via-emerald-500/10 to-white/70 dark:from-amber-500/15 dark:via-emerald-950/60 dark:to-slate-900/80 border border-amber-400/40 dark:border-amber-500/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-300 text-slate-950 flex items-center justify-center shadow-md shrink-0">
+                    <Briefcase className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                        مساحة العمل الخاصة بك
+                      </h2>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                        معزولة وتعمل بدون إنترنت
                       </span>
                     </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      {activityConfig.workspaceTitleAr} — إدارة عملائك ومخزونك وحساباتك بخصوصية تامة.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateTo({ page: 'workspace' })}
+                  className="px-5 py-2.5 rounded-2xl bg-gradient-to-l from-emerald-800 to-teal-700 hover:from-emerald-900 hover:to-teal-800 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all cursor-pointer shrink-0"
+                >
+                  <span>فتح مساحة العمل</span>
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Clean Personal Tools Grid (No Duplicates) */}
+              <div className="card-luxe p-4 sm:p-5 space-y-3">
+                <h2 className="font-display text-sm font-black text-slate-900 dark:text-white">
+                  أدواتك وخدماتك الشخصية
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    {
+                      title: 'السلة والطلبات والكاش باك',
+                      sub: `${orders.length} طلب · ${totalCashbackAvailable} ج.م كاش باك`,
+                      icon: ShoppingBag,
+                      tone: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+                      onClick: () => navigateTo({ page: 'orders' })
+                    },
+                    {
+                      title: 'المحفظة الشخصية للميزانية',
+                      sub: `${walletEntries.length} بند مسجل (مشفّر على جهازك)`,
+                      icon: Wallet,
+                      tone: 'bg-amber-500/12 text-amber-700 dark:text-amber-300',
+                      onClick: () => navigateTo({ page: 'wallet' })
+                    },
+                    {
+                      title: 'المحادثات والرسائل الخاصة',
+                      sub: 'تواصل مباشر مع مقدمي الخدمات والإدارة',
+                      icon: MessageCircle,
+                      tone: 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300',
+                      onClick: () => navigateTo({ page: 'chat' })
+                    },
+                    {
+                      title: 'بوابة مقدمي الخدمات',
+                      sub: 'إدارة العيادة، الصيدلية، أو نشاطك العام',
+                      icon: Sparkles,
+                      tone: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
+                      onClick: () => navigateTo({ page: 'provider' })
+                    },
+                    ...(isAdmin
+                      ? [
+                          {
+                            title: 'لوحة الإدارة الرئيسية',
+                            sub: 'التحكم الكامل في الأقسام والإشعارات والصدقة',
+                            icon: Crown,
+                            tone: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+                            onClick: () => navigateTo({ page: 'admin' })
+                          }
+                        ]
+                      : [])
+                  ].map(item => (
+                    <button
+                      key={item.title}
+                      type="button"
+                      onClick={item.onClick}
+                      className="p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/55 border border-slate-200/70 dark:border-slate-700/60 hover:border-emerald-400 text-right flex items-center justify-between gap-3 transition-all active:scale-[0.98] cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${item.tone}`}>
+                          <item.icon className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                            {item.title}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {item.sub}
+                          </div>
+                        </div>
+                      </div>
+                      <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Personalization & Interests Summary */}
+              <div className="card-luxe p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-sm font-black text-slate-900 dark:text-white">
+                    تخصيص تجربتك واهتماماتك ({onboarding.interests.length})
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    نستخدم اهتماماتك لترتيب الشاشة الرئيسية والأقسام الأقرب لاحتياجاتك في شها.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={openOnboarding}
+                  className="px-4 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 border border-emerald-200/80 dark:border-emerald-800/60 text-xs font-black cursor-pointer hover:bg-emerald-100 transition-colors"
+                >
+                  تعديل الاهتمامات
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== SECTION 2: ACTIVITY & FAVORITES ==================== */}
+          {section === 'activity' && (
+            <div className="space-y-4">
+              {/* Saved Favorites */}
+              <div className="card-luxe p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-sm sm:text-base font-black flex items-center gap-2">
+                    <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
+                    <span>الخدمات والأرقام المحفوظة ({favoriteListings.length})</span>
+                  </h2>
+                </div>
+                {favoriteListings.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {favoriteListings.map(item => (
+                      <div
+                        key={item.id}
+                        onClick={() => navigateTo({ page: 'listing', listingId: item.id })}
+                        className="p-3 rounded-2xl bg-slate-50/85 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 hover:border-emerald-400 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs sm:text-sm font-black truncate">{item.name}</div>
+                          <div className="text-[11px] text-slate-500 truncate">{item.titleOrSpecialty || item.address}</div>
+                        </div>
+                        {item.phone && (
+                          <a
+                            href={`tel:${item.phone}`}
+                            onClick={e => e.stopPropagation()}
+                            className="p-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white shrink-0"
+                            title="اتصال"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="py-6 text-center text-xs text-slate-500">
+                    لم تحفظ أي خدمات في المفضلة بعد — اضغط أيقونة القلب على أي خدمة للرجوع إليها سريعاً.
+                  </p>
+                )}
+              </div>
+
+              {/* Orders & Bookings Side-by-Side on Tablet/Desktop */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="card-luxe p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-sm font-black">أحدث الطلبات ({orders.length})</h3>
                     <button
                       type="button"
-                      onClick={() => setReminders(deleteScheduledReminder(r.id))}
-                      className="text-rose-500 text-xs font-black px-2 cursor-pointer"
+                      onClick={() => navigateTo({ page: 'orders' })}
+                      className="text-xs font-black text-emerald-700 dark:text-emerald-300 cursor-pointer"
                     >
-                      حذف
+                      عرض الكل
                     </button>
                   </div>
-                ))}
-              </div>
-            )}
-          </form>
-
-          <div className="card-luxe p-4 sm:p-5 space-y-2">
-            {notifications.length > 0 ? (
-              notifications.map(n => (
-                <div
-                  key={n.id}
-                  onClick={() => markNotificationRead(n.id)}
-                  className={`p-3.5 rounded-2xl border cursor-pointer transition-colors ${
-                    n.isRead
-                      ? 'bg-slate-50/60 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800'
-                      : 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-slate-900 dark:text-white">{n.title}</span>
-                    <span className="text-[10px] text-slate-400">{new Date(n.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</span>
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">{n.body}</p>
+                  {orders.length > 0 ? (
+                    orders.slice(0, 4).map(o => (
+                      <div key={o.id} className="p-3 rounded-2xl bg-slate-50/85 dark:bg-slate-800/60 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-black truncate">{o.listingName}</div>
+                          <div className="text-slate-500">{o.total.toLocaleString()} ج.م · {new Date(o.createdAt).toLocaleDateString('ar-EG')}</div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-black shrink-0 text-[10px]">
+                          {ORDER_STATUS_AR[o.status] || o.status}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-slate-500 py-6 text-center">لا توجد طلبات مسجلة حتى الآن.</p>
+                  )}
                 </div>
-              ))
-            ) : (
-              <div className="py-8 text-center text-xs text-slate-500">لا توجد إشعارات جديدة حالياً.</div>
-            )}
-          </div>
-        </div>
-      )}
 
-      {/* TAB 4: SETTINGS & PRIVACY */}
-      {tab === 'settings' && (
-        <div className="card-luxe p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div>
-              <div className="text-sm font-black">نوع الاستخدام والاهتمامات ({onboarding.interests.length} اهتمام)</div>
-              <div className="text-xs text-slate-500">
-                النشاط الحالي: {activityConfig.labelAr} — يمكنك تعديل اهتماماتك أو إعادة جولة البداية في أي وقت
+                <div className="card-luxe p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-sm font-black">حجوزات الأطباء ({doctorBookings.length})</h3>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo({ page: 'provider' })}
+                      className="text-xs font-black text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                    >
+                      التفاصيل
+                    </button>
+                  </div>
+                  {doctorBookings.length > 0 ? (
+                    doctorBookings.slice(0, 4).map(b => (
+                      <div key={b.id} className="p-3 rounded-2xl bg-slate-50/85 dark:bg-slate-800/60 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-black truncate">{b.doctorName} — دور #{b.queueNumber}</div>
+                          <div className="text-slate-500">{b.date} · {b.timeSlot}</div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 font-black shrink-0 text-[10px]">
+                          {BOOKING_STATUS_AR[b.status] || b.status}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-slate-500 py-6 text-center">لا توجد حجوزات طبية مسجلة حالياً.</p>
+                  )}
+                </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={openOnboarding}
-              className="px-4 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-black cursor-pointer"
-            >
-              تعديل الاهتمامات والبداية
-            </button>
-          </div>
+          )}
 
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div>
-              <div className="text-sm font-black">المظهر (الوضع الفاتح / الغامق)</div>
-              <div className="text-xs text-slate-500">بدّل بين المظهر النهاري والليلي المريح للعين</div>
-            </div>
-            <button type="button" onClick={() => toggleTheme()} className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer">
-              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
-              <span>{theme === 'dark' ? 'الوضع الفاتح' : 'الوضع الغامق'}</span>
-            </button>
-          </div>
+          {/* ==================== SECTION 3: BACKGROUND PUSH, REMINDERS & INBOX ==================== */}
+          {section === 'notifications' && (
+            <div className="space-y-4">
+              {/* Background Push Control Center */}
+              <div className="card-luxe p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <h2 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                      <Bell className="w-4 h-4 text-emerald-600" />
+                      <span>إشعارات الخلفية الفورية (حتى عند إغلاق المتصفح)</span>
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      نظام مزدوج يجمع بين Service Worker v9 + المزامنة الدورية في الخلفية + Web Push / FCM لضمان وصول تنبيهات الإدارة والتذكيرات.
+                    </p>
+                  </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div>
-              <div className="text-sm font-black">حجم الخط</div>
-              <div className="text-xs text-slate-500">مناسب للقراءة المريحة على الهواتف</div>
-            </div>
-            <div className="flex items-center gap-1.5">
-              {([
-                ['normal', 'عادي'],
-                ['large', 'كبير'],
-                ['xlarge', 'كبير جداً']
-              ] as const).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => updatePreferences({ fontSize: val })}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
-                    preferences.fontSize === val ? 'bg-emerald-700 text-white' : 'bg-slate-100 dark:bg-slate-800'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {pushPermission !== 'granted' && pushPermission !== 'unsupported' && (
+                      <button
+                        type="button"
+                        disabled={isEnablingPush}
+                        onClick={handleEnablePush}
+                        className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer disabled:opacity-60 shadow-sm"
+                      >
+                        {isEnablingPush ? 'جارٍ التفعيل...' : 'تفعيل إشعارات الخلفية'}
+                      </button>
+                    )}
+                    {pushPermission === 'granted' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleTestPush}
+                          className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer"
+                        >
+                          تجربة إشعار الآن
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleEnablePush()}
+                          className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+                          title="إعادة مزامنة اشتراك الخلفية"
+                        >
+                          <RefreshCw className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
 
-          <label className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800 cursor-pointer">
-            <div>
-              <div className="text-sm font-black">تقليل الحركة والمؤثرات</div>
-              <div className="text-xs text-slate-500">لأداء أسرع على الأجهزة المتوسطة وتوفير البطارية</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={preferences.reducedMotion}
-              onChange={e => updatePreferences({ reducedMotion: e.target.checked })}
-              className="w-5 h-5 accent-emerald-600"
-            />
-          </label>
+                {/* Live Diagnostics Strip */}
+                {pushDiag && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      {
+                        label: 'إذن النظام',
+                        ok: pushDiag.permission === 'granted',
+                        val: pushDiag.permission === 'granted' ? 'مسموح ✓' : pushDiag.permission === 'denied' ? 'محظور' : 'غير مفعّل'
+                      },
+                      {
+                        label: 'محرك الخلفية',
+                        ok: pushDiag.swActive,
+                        val: pushDiag.swActive ? 'SW v9 نشط ✓' : 'قيد التجهيز'
+                      },
+                      {
+                        label: 'المزامنة الخلفية',
+                        ok: pushDiag.hasCloudPushSubscription || pushDiag.periodicSyncSupported,
+                        val: pushDiag.hasCloudPushSubscription
+                          ? 'Push سحابي ✓'
+                          : pushDiag.periodicSyncSupported
+                          ? 'مزامنة دورية ✓'
+                          : 'إشعارات SW'
+                      },
+                      {
+                        label: 'تثبيت التطبيق',
+                        ok: pushDiag.isStandalonePwa,
+                        val: pushDiag.isStandalonePwa ? 'مثبّت PWA ✓' : 'وضع المتصفح'
+                      }
+                    ].map(d => (
+                      <div
+                        key={d.label}
+                        className={`rounded-2xl px-3 py-2 border text-xs ${
+                          d.ok
+                            ? 'bg-emerald-50/75 dark:bg-emerald-950/40 border-emerald-200/70 dark:border-emerald-800/50'
+                            : 'bg-slate-50/85 dark:bg-slate-800/55 border-slate-200/70 dark:border-slate-700/60'
+                        }`}
+                      >
+                        <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{d.label}</div>
+                        <div className={`font-black text-[11px] mt-0.5 flex items-center gap-1 ${d.ok ? 'text-emerald-800 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-300'}`}>
+                          {d.ok ? <CheckCircle2 className="w-3 h-3 shrink-0" /> : <AlertCircle className="w-3 h-3 shrink-0 opacity-70" />}
+                          <span className="truncate">{d.val}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <button type="button" onClick={handleShareApp} className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer">
-              <Share2 className="w-4 h-4" />
-              <span>مشاركة تطبيق شها ون</span>
-            </button>
+                {pushDiag && !pushDiag.isStandalonePwa && (
+                  <div className="rounded-2xl bg-amber-50/85 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-800/50 px-3.5 py-2.5 text-[11px] font-bold text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                    <Smartphone className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                    <span>
+                      لأفضل وصول لإشعارات الخلفية عند إغلاق المتصفح على Android وiPhone: ثبّت شها ون على الشاشة الرئيسية (إضافة للشاشة الرئيسية / Install App).
+                    </span>
+                  </div>
+                )}
 
-            {!confirmDelete ? (
-              <button type="button" onClick={() => setConfirmDelete(true)} className="px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer">
-                <Trash2 className="w-4 h-4" />
-                <span>حذف بياناتي وحسابي</span>
-              </button>
-            ) : (
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={handleDeleteData} className="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-black cursor-pointer">تأكيد الحذف</button>
-                <button type="button" onClick={() => setConfirmDelete(false)} className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold cursor-pointer">إلغاء</button>
+                {/* Opt-in Account Push Link */}
+                {currentUser && (
+                  <label className="flex items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={accountPushOptIn}
+                      onChange={e => handleToggleAccountPushOptIn(e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600"
+                    />
+                    <span>
+                      ربط الإشعارات الفورية بحسابي ({currentUser.email || currentUser.displayName}) لاستلام تنبيهات الإدارة حسب رغبتي
+                    </span>
+                  </label>
+                )}
+
+                {/* Categories + Quiet Hours */}
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    {([
+                      ['orders', 'الطلبات'],
+                      ['bookings', 'الحجوزات'],
+                      ['messages', 'الرسائل'],
+                      ['news', 'الأخبار'],
+                      ['emergency', 'الطوارئ']
+                    ] as const).map(([key, label]) => (
+                      <label
+                        key={key}
+                        className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50/85 dark:bg-slate-800/60 text-xs font-bold cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={preferences.notifCategories[key]}
+                          onChange={e =>
+                            updatePreferences({
+                              notifCategories: { ...preferences.notifCategories, [key]: e.target.checked }
+                            })
+                          }
+                          className="accent-emerald-600"
+                        />
+                        <span>{label}</span>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <label className="flex items-center gap-2 font-bold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={preferences.quietHoursEnabled}
+                        onChange={e => updatePreferences({ quietHoursEnabled: e.target.checked })}
+                        className="accent-emerald-600"
+                      />
+                      <span>ساعات الهدوء (تُطبق تلقائياً في الخلفية عدا الطوارئ)</span>
+                    </label>
+                    {preferences.quietHoursEnabled && (
+                      <div className="flex items-center gap-2">
+                        <span>من</span>
+                        <input
+                          type="time"
+                          value={preferences.quietHoursStart}
+                          onChange={e => updatePreferences({ quietHoursStart: e.target.value })}
+                          className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                        />
+                        <span>إلى</span>
+                        <input
+                          type="time"
+                          value={preferences.quietHoursEnd}
+                          onChange={e => updatePreferences({ quietHoursEnd: e.target.value })}
+                          className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 text-[11px] text-slate-500 flex items-start gap-2">
-            <Shield className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <span>
-              سياسة الخصوصية: لا تشارك منصة شها ون بيانات المستخدمين مع أي أطراف خارجية لأغراض تسويقية، وتظل المحفظة الشخصية والمحادثات والوصفات والحجوزات خاصة بصاحبها فقط.
-            </span>
-          </div>
-        </div>
-      )}
+              {/* Personal Reminders Card */}
+              <form onSubmit={handleAddReminder} className="card-luxe p-5 space-y-3">
+                <div>
+                  <h3 className="font-display text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-amber-500" />
+                    <span>تذكيراتك الشخصية (مرتبطة بالخلفية)</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    اختر مدة سريعة أو ساعة محددة — تُحفظ التذكيرات في محرك الخلفية ليصلك التنبيه في موعده.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_REMINDER_PRESETS.map(p => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setRemTitle(p)}
+                      className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold cursor-pointer hover:bg-emerald-100"
+                    >
+                      + {p}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={remTitle}
+                    onChange={e => setRemTitle(e.target.value)}
+                    placeholder="اكتب عنوان التذكير..."
+                    className="sm:col-span-6 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                  />
+                  <input
+                    type="time"
+                    value={remExactTime}
+                    onChange={e => setRemExactTime(e.target.value)}
+                    title="أو اختر وقتاً محدداً بالساعة"
+                    className="sm:col-span-3 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                  />
+                  <button
+                    type="submit"
+                    className="sm:col-span-3 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer"
+                  >
+                    حفظ التذكير
+                  </button>
+                </div>
+
+                {!remExactTime && (
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <span className="font-bold text-slate-500">أو بعد:</span>
+                    {['15', '30', '60'].map(m => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setRemDelayMin(m)}
+                        className={`px-2.5 py-1 rounded-lg font-black cursor-pointer ${
+                          remDelayMin === m
+                            ? 'bg-emerald-700 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {m} دقيقة
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {reminders.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    {reminders.slice(0, 6).map(r => (
+                      <div
+                        key={r.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-black text-slate-800 dark:text-slate-100">{r.title}</span>
+                          <span className="text-[10px] text-slate-400 mr-2">
+                            ({r.fired ? 'تم الإرسال ✓' : new Date(r.fireAtIso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })})
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setReminders(deleteScheduledReminder(r.id))}
+                          className="text-rose-500 text-xs font-black px-2 cursor-pointer"
+                        >
+                          حذف
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </form>
+
+              {/* Notification Inbox */}
+              <div className="card-luxe p-4 sm:p-5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-sm font-black">صندوق الإشعارات ({notifications.length})</h3>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={markAllNotificationsRead}
+                      className="text-xs font-black text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <CheckCheck className="w-4 h-4" /> تحديد الكل كمقروء
+                    </button>
+                  )}
+                </div>
+                {notifications.length > 0 ? (
+                  notifications.map(n => (
+                    <div
+                      key={n.id}
+                      onClick={() => markNotificationRead(n.id)}
+                      className={`p-3.5 rounded-2xl border cursor-pointer transition-colors ${
+                        n.isRead
+                          ? 'bg-slate-50/60 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800'
+                          : 'bg-emerald-50/75 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-slate-900 dark:text-white">{n.title}</span>
+                        <span className="text-[10px] text-slate-400">
+                          {new Date(n.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">{n.body}</p>
+                    </div>
+                  ))
+                ) : (
+                  <div className="py-8 text-center text-xs text-slate-500">لا توجد إشعارات جديدة حالياً.</div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ==================== SECTION 4: SETTINGS, SECURITY & ACCOUNT ACTIONS ==================== */}
+          {section === 'settings' && (
+            <div className="space-y-4">
+              {/* Appearance & Reading */}
+              <div className="card-luxe p-5 space-y-4">
+                <h2 className="font-display text-sm font-black text-slate-900 dark:text-white">
+                  المظهر والقراءة
+                </h2>
+
+                <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div>
+                    <div className="text-xs sm:text-sm font-black">الوضع الفاتح / الغامق</div>
+                    <div className="text-[11px] text-slate-500">بدّل بين المظهر النهاري والليلي الزجاجي</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleTheme()}
+                    className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
+                    <span>{theme === 'dark' ? 'الوضع الفاتح' : 'الوضع الغامق'}</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div>
+                    <div className="text-xs sm:text-sm font-black">حجم الخط</div>
+                    <div className="text-[11px] text-slate-500">اضبط الحجم الأنسب للشاشة</div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {([
+                      ['normal', 'عادي'],
+                      ['large', 'كبير'],
+                      ['xlarge', 'كبير جداً']
+                    ] as const).map(([val, label]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => updatePreferences({ fontSize: val })}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                          preferences.fontSize === val ? 'bg-emerald-700 text-white' : 'bg-slate-100 dark:bg-slate-800'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <div>
+                    <div className="text-xs sm:text-sm font-black">تقليل الحركة والمؤثرات</div>
+                    <div className="text-[11px] text-slate-500">لأداء أسرع وتوفير البطارية</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={preferences.reducedMotion}
+                    onChange={e => updatePreferences({ reducedMotion: e.target.checked })}
+                    className="w-5 h-5 accent-emerald-600"
+                  />
+                </label>
+              </div>
+
+              {/* Security & Privacy Status */}
+              <div className="card-luxe p-5 space-y-3">
+                <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
+                  <Lock className="w-4 h-4" />
+                  <h2 className="font-display text-sm font-black">الأمان وتشفير البيانات</h2>
+                </div>
+                <div className="rounded-2xl bg-emerald-50/75 dark:bg-emerald-950/35 border border-emerald-200/70 dark:border-emerald-800/50 p-3.5 text-xs text-emerald-950 dark:text-emerald-100 leading-relaxed flex items-start gap-2.5">
+                  <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                  <div>
+                    <strong>بياناتك مشفّرة ومحميّة بالكامل:</strong> جميع بياناتك المحلية (المحفظة، مساحة العمل، التفضيلات، التسبيح المحلي) تُخزّن مشفّرة بمفتاح خاص بجهازك، والمنصة لا تشارك بياناتك مع أي طرف خارجي ولا تحتوي على دفع إلكتروني أو عمولات.
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => navigateTo({ page: 'about' })}
+                    className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Info className="w-4 h-4 text-emerald-600" />
+                    <span>حول شها ون</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleShareApp}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    <span>مشاركة المنصة</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Danger Zone (Confirmed Logout + Confirmed Local Data Deletion) */}
+              <div className="card-luxe p-5 space-y-3 border-rose-200/60 dark:border-rose-900/40">
+                <h2 className="font-display text-sm font-black text-rose-700 dark:text-rose-300">
+                  إدارة الجلسة والبيانات
+                </h2>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {currentUser && (
+                    <button
+                      type="button"
+                      onClick={() => setShowLogoutConfirm(true)}
+                      className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-800 dark:text-slate-100 hover:text-rose-700 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>تسجيل الخروج من الحساب</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteConfirm(true)}
+                    className="px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>مسح بياناتي المحلية ومساحة العمل</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Custom Liquid Glass Logout Confirmation Modal */}
+      <ConfirmDialog
+        isOpen={showLogoutConfirm}
+        variant="logout"
+        title="تأكيد تسجيل الخروج"
+        description="هل أنت متأكد من رغبتك في تسجيل الخروج من حسابك في شها ون؟ ستبقى بياناتك المشفّرة محفوظة بأمان ويمكنك العودة في أي وقت."
+        confirmLabel="نعم، تسجيل الخروج"
+        cancelLabel="البقاء متصلاً"
+        isLoading={isLoggingOut}
+        onConfirm={handleConfirmLogout}
+        onCancel={() => setShowLogoutConfirm(false)}
+      />
+
+      {/* Custom Liquid Glass Delete Local Data Confirmation Modal */}
+      <ConfirmDialog
+        isOpen={showDeleteConfirm}
+        variant="danger"
+        title="حذف البيانات المحلية نهائياً"
+        description="سيؤدي هذا إلى مسح المحفظة المحلية، مساحة العمل المخزنة على هذا الجهاز، وتفضيلاتك ثم تسجيل الخروج. هل تريد المتابعة؟"
+        confirmLabel="تأكيد الحذف"
+        cancelLabel="إلغاء"
+        onConfirm={handleDeleteData}
+        onCancel={() => setShowDeleteConfirm(false)}
+      />
     </div>
   );
 };

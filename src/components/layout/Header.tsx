@@ -36,6 +36,7 @@ import {
 import { useDirectory } from '../../context/DirectoryContext';
 import { BrandMark } from '../common/BrandMark';
 import { HorizontalScrollStrip } from '../common/HorizontalScrollStrip';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { notify } from '../../lib/notify';
 
 interface HeaderProps {
@@ -94,6 +95,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [logoutConfirmMode, setLogoutConfirmMode] = useState<'user' | 'admin' | null>(null);
 
   const handleNav = (tab: string) => {
     onNavigateTab(tab);
@@ -672,9 +674,7 @@ export const Header: React.FC<HeaderProps> = ({
                       type="button"
                       onClick={() => {
                         setSidebarOpen(false);
-                        adminLogout();
-                        notify('تم تسجيل خروج المشرف بنجاح', 'info');
-                        if (activeTab === 'admin') onNavigateTab('home');
+                        setLogoutConfirmMode('admin');
                       }}
                       className="mt-1 flex min-h-[48px] w-full items-center gap-2.5 rounded-2xl px-4 py-2.5 text-right text-sm font-bold text-red-700 transition-colors hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40 cursor-pointer"
                     >
@@ -695,11 +695,9 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={async () => {
+                    onClick={() => {
                       setSidebarOpen(false);
-                      await signOut();
-                      notify('تم تسجيل الخروج بنجاح', 'info');
-                      if (activeTab === 'admin') onNavigateTab('home');
+                      setLogoutConfirmMode('user');
                     }}
                     className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold text-red-700 transition-colors hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40 cursor-pointer"
                   >
@@ -747,6 +745,34 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         )}
       </AnimatePresence>
+
+      {/* Custom Liquid Glass Confirmation Dialog for Sign-Out */}
+      <ConfirmDialog
+        isOpen={logoutConfirmMode !== null}
+        variant="logout"
+        title={logoutConfirmMode === 'admin' ? 'تأكيد خروج المشرف' : 'تأكيد تسجيل الخروج'}
+        description={
+          logoutConfirmMode === 'admin'
+            ? 'هل أنت متأكد من إنهاء جلسة إدارة المنصة؟ ستحتاج لإعادة تسجيل الدخول للوصول إلى لوحة التحكم.'
+            : 'هل أنت متأكد من تسجيل الخروج من حسابك في شها ون؟ تبقى تفضيلاتك وبياناتك المحلية محفوظة بأمان.'
+        }
+        confirmLabel="نعم، تسجيل الخروج"
+        cancelLabel="إلغاء"
+        onConfirm={async () => {
+          const mode = logoutConfirmMode;
+          setLogoutConfirmMode(null);
+          if (mode === 'admin') {
+            adminLogout();
+            notify('تم تسجيل خروج المشرف بنجاح', 'info');
+            if (activeTab === 'admin') onNavigateTab('home');
+          } else if (mode === 'user') {
+            await signOut();
+            notify('تم تسجيل الخروج بنجاح', 'info');
+            if (activeTab === 'admin') onNavigateTab('home');
+          }
+        }}
+        onCancel={() => setLogoutConfirmMode(null)}
+      />
     </>
   );
 };

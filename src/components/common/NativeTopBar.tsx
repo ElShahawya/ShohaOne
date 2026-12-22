@@ -51,7 +51,7 @@ export const NativeTopBar: React.FC<NativeTopBarProps> = ({
 
   return (
     <div
-      className={`sticky top-0 z-40 -mx-3 sm:-mx-6 lg:-mx-8 mb-4 sm:mb-5 bg-white/92 dark:bg-slate-950/92 backdrop-blur-2xl border-b border-slate-200/80 dark:border-slate-800/80 rounded-none px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 shadow-xs transition-all ${className}`}
+      className={`liquid-glass-nav sticky top-0 z-40 -mx-3 sm:-mx-6 lg:-mx-8 mb-4 sm:mb-5 rounded-none px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 transition-all ${className}`}
       style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 10px)' }}
     >
       <div className="flex items-center justify-between gap-2">
@@ -59,15 +59,15 @@ export const NativeTopBar: React.FC<NativeTopBarProps> = ({
         {/* Right side in RTL: Touch-friendly Back Button + Title + Icon */}
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
           
-          {/* Native Top Back Button (زر الرجوع الذكي للأعلى بمقاس لمسي 44px+) */}
+          {/* Native Liquid Glass Top Back Button */}
           <button
             type="button"
             onClick={handleBack}
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-2xl bg-slate-100/90 dark:bg-slate-800/90 hover:bg-emerald-50 dark:hover:bg-emerald-950/70 active:scale-95 text-slate-900 dark:text-slate-100 font-black text-xs sm:text-sm transition-all cursor-pointer touch-manipulation select-none shrink-0 border border-slate-200/70 dark:border-slate-700/70"
+            className="min-h-[42px] min-w-[42px] flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-full bg-white/75 dark:bg-white/10 hover:bg-emerald-50/90 dark:hover:bg-emerald-950/70 active:scale-95 text-slate-900 dark:text-slate-100 font-black text-xs sm:text-sm transition-all cursor-pointer touch-manipulation select-none shrink-0 border border-white/80 dark:border-white/15 shadow-2xs"
             title="الرجوع للصفحة السابقة"
             aria-label="الرجوع للصفحة السابقة"
           >
-            <ArrowRight className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-slate-700 dark:text-slate-200 shrink-0" strokeWidth={2.4} />
+            <ArrowRight className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-emerald-700 dark:text-emerald-300 shrink-0" strokeWidth={2.5} />
             <span className="truncate">{backLabel}</span>
           </button>
 

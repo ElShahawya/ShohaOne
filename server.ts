@@ -1577,6 +1577,121 @@ app.use('/api', (_req, res) => {
 });
 
 // Mount Vite or static server
+// ==================== BACKGROUND WEB PUSH & FCM DISPATCH API ====================
+interface StoredPushDevice {
+  key: string;
+  fcmToken?: string;
+  subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+  userId?: string;
+  email?: string;
+  accountOptIn: boolean;
+  updatedAt: string;
+}
+
+const pushDevicesStore = new Map<string, StoredPushDevice>();
+
+app.get('/api/push/vapid-public-key', (_req, res) => {
+  const publicKey = (process.env.VAPID_PUBLIC_KEY || process.env.VITE_FIREBASE_VAPID_KEY || '').trim();
+  res.json({ publicKey, configured: Boolean(publicKey) });
+});
+
+app.post('/api/push/subscribe', (req, res) => {
+  const body = (req.body || {}) as {
+    fcmToken?: string;
+    subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+    userId?: string;
+    email?: string;
+    accountOptIn?: boolean;
+  };
+  const key = (body.fcmToken || body.subscription?.endpoint || '').trim();
+  if (!key || key.length > 1000) {
+    return res.status(400).json({ error: 'بيانات اشتراك الإشعارات غير صالحة' });
+  }
+  pushDevicesStore.set(key, {
+    key,
+    fcmToken: body.fcmToken?.trim() || undefined,
+    subscription: body.subscription,
+    userId: body.accountOptIn ? body.userId : undefined,
+    email: body.accountOptIn ? body.email : undefined,
+    accountOptIn: Boolean(body.accountOptIn),
+    updatedAt: new Date().toISOString()
+  });
+  return res.json({ ok: true, subscribedCount: pushDevicesStore.size });
+});
+
+app.post('/api/push/unsubscribe', (req, res) => {
+  const body = (req.body || {}) as { key?: string; fcmToken?: string; endpoint?: string };
+  const key = (body.key || body.fcmToken || body.endpoint || '').trim();
+  if (key) pushDevicesStore.delete(key);
+  return res.json({ ok: true });
+});
+
+app.post('/api/push/broadcast', requireAdmin, async (req, res) => {
+  const body = (req.body || {}) as {
+    id?: string;
+    title?: string;
+    body?: string;
+    category?: string;
+    targetPage?: string;
+  };
+  const title = String(body.title || '').trim().slice(0, 160);
+  const messageBody = String(body.body || '').trim().slice(0, 1000);
+  if (!title || !messageBody) {
+    return res.status(400).json({ error: 'العنوان ونص الإشعار مطلوبان' });
+  }
+
+  const fcmServerKey = (process.env.FCM_SERVER_KEY || '').trim();
+  let delivered = 0;
+
+  if (fcmServerKey) {
+    const tokens = Array.from(pushDevicesStore.values())
+      .map(d => d.fcmToken)
+      .filter((t): t is string => Boolean(t));
+
+    if (tokens.length > 0) {
+      try {
+        const fcmRes = await fetch('https://fcm.googleapis.com/fcm/send', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `key=${fcmServerKey}`
+          },
+          body: JSON.stringify({
+            registration_ids: tokens,
+            notification: {
+              title,
+              body: messageBody,
+              icon: './brand-icon.svg',
+              click_action: body.targetPage ? `./?page=${body.targetPage}` : './'
+            },
+            data: {
+              id: body.id || `bc_${Date.now()}`,
+              title,
+              body: messageBody,
+              category: body.category || 'general',
+              targetPage: body.targetPage || '',
+              urgent: body.category === 'urgent' ? 'true' : 'false'
+            }
+          })
+        });
+        if (fcmRes.ok) {
+          const parsed = (await fcmRes.json()) as { success?: number };
+          delivered = Number(parsed.success || 0);
+        }
+      } catch (err) {
+        console.warn('FCM broadcast dispatch notice:', err);
+      }
+    }
+  }
+
+  return res.json({
+    ok: true,
+    registeredDevices: pushDevicesStore.size,
+    delivered,
+    fcmConfigured: Boolean(fcmServerKey)
+  });
+});
+
 async function startServer() {
   if (!isProd) {
     const { createServer } = await import('vite');

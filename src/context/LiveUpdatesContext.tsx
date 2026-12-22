@@ -13,6 +13,11 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { readCache, scheduleCacheWrite } from '../utils/storage';
+import {
+  markSwBroadcastSeen,
+  syncServiceWorkerBackgroundState,
+  dispatchAdminPushBroadcast
+} from '../utils/pushNotifications';
 import { useCommunityHub } from './CommunityHubContext';
 
 export type TrainType = 'مميز' | 'روسي' | 'مكيف' | 'VIP' | 'تحيا مصر' | 'إسباني';
@@ -184,6 +189,7 @@ export const LiveUpdatesProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (items.length === 0) return;
 
       const latest = items[0];
+      void syncServiceWorkerBackgroundState({ lastSeenBroadcastId: latest.id });
       if (!initialLoadDoneRef.current) {
         initialLoadDoneRef.current = true;
         const ageMs = Date.now() - new Date(latest.createdAt).getTime();
@@ -192,6 +198,7 @@ export const LiveUpdatesProvider: React.FC<{ children: React.ReactNode }> = ({ c
           try {
             localStorage.setItem(SEEN_BROADCAST_KEY, latest.id);
           } catch {}
+          void markSwBroadcastSeen(latest.id);
           setActiveLiveBanner(latest);
         }
         return;
@@ -202,6 +209,7 @@ export const LiveUpdatesProvider: React.FC<{ children: React.ReactNode }> = ({ c
         try {
           localStorage.setItem(SEEN_BROADCAST_KEY, latest.id);
         } catch {}
+        void markSwBroadcastSeen(latest.id);
         setActiveLiveBanner(latest);
         pushNotification({
           title: latest.title,
@@ -586,6 +594,7 @@ export const LiveUpdatesProvider: React.FC<{ children: React.ReactNode }> = ({ c
       try {
         localStorage.setItem(SEEN_BROADCAST_KEY, id);
       } catch {}
+      void markSwBroadcastSeen(id);
       setActiveLiveBanner(entry);
       pushNotification({
         title: entry.title,
@@ -593,6 +602,13 @@ export const LiveUpdatesProvider: React.FC<{ children: React.ReactNode }> = ({ c
         category: entry.category === 'urgent' ? 'emergency' : 'news'
       });
       void fireDeviceNotification(entry.title, entry.body, entry.targetPage);
+      void dispatchAdminPushBroadcast({
+        id: entry.id,
+        title: entry.title,
+        body: entry.body,
+        category: entry.category,
+        targetPage: entry.targetPage
+      });
 
       let cloudSynced = false;
       let errMsg: string | undefined;

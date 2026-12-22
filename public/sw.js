@@ -1,8 +1,13 @@
 // DevMeDoAnDrOiD
-// SHAHA ONE | شها ون — Progressive Web App Service Worker (v8)
-const CACHE_NAME = 'shaha-one-v8';
+// SHAHA ONE | شها ون — Progressive Web App Service Worker (v9)
+// Includes: Network-first chunk protection + Background Push + Firestore Periodic Sync + Local Reminder Watchdog
+
+const CACHE_NAME = 'shaha-one-v9';
 const IMAGE_CACHE = 'shaha-one-images-v2';
 const PUBLIC_API_CACHE = 'shaha-one-public-api-v2';
+const SW_DB_NAME = 'shaha_sw_bg_v1';
+const SW_STORE_NAME = 'kv';
+
 const APP_SHELL = [
   './',
   './index.html',
@@ -16,26 +21,71 @@ const PUBLIC_CACHEABLE_API_PATHS = [
   '/api/firebase-config'
 ];
 
-// Install: Cache essential app shell and immediately activate new worker
+// ==================== TINY INDEXEDDB KV FOR BACKGROUND STATE ====================
+function openSwDb() {
+  return new Promise((resolve, reject) => {
+    try {
+      const req = indexedDB.open(SW_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(SW_STORE_NAME)) {
+          db.createObjectStore(SW_STORE_NAME);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+async function swKvGet(key) {
+  try {
+    const db = await openSwDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(SW_STORE_NAME, 'readonly');
+      const req = tx.objectStore(SW_STORE_NAME).get(key);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function swKvSet(key, value) {
+  try {
+    const db = await openSwDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(SW_STORE_NAME, 'readwrite');
+      tx.objectStore(SW_STORE_NAME).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {}
+}
+
+// ==================== LIFECYCLE ====================
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())
   );
 });
 
-// Activate: Clean up all stale caches from previous deployments
 self.addEventListener('activate', (event) => {
   const validCaches = new Set([CACHE_NAME, IMAGE_CACHE, PUBLIC_API_CACHE]);
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys.map((key) => {
-          if (!validCaches.has(key)) {
-            return caches.delete(key);
-          }
-        })
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys.map((key) => {
+            if (!validCaches.has(key)) return caches.delete(key);
+          })
+        )
       )
-    ).then(() => self.clients.claim())
+      .then(() => self.clients.claim())
   );
 });
 
@@ -67,14 +117,13 @@ function fetchWithFastFallback(request, timeoutMs) {
   });
 }
 
-// Fetch: Network-first for HTML & JS/CSS chunks (prevents stale chunk crashes after deploys)
+// ==================== FETCH STRATEGY ====================
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
 
-  // Stale-While-Revalidate for public read-only Worker config/content endpoints
   if (PUBLIC_CACHEABLE_API_PATHS.includes(url.pathname)) {
     event.respondWith(
       caches.open(PUBLIC_API_CACHE).then((cache) =>
@@ -94,7 +143,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Authenticated APIs, Firestore, Google APIs and websockets always bypass the cache.
   if (
     url.pathname.startsWith('/api/') ||
     url.hostname.includes('firestore.googleapis.com') ||
@@ -105,7 +153,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML Navigation: Network first (cache: no-store) with 3.5s fallback to cached index.html
   if (request.mode === 'navigate') {
     event.respondWith(
       fetchWithFastFallback(new Request(request.url, { cache: 'no-store' }), 3500)
@@ -121,7 +168,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Hashed Vite JS/CSS chunks: Network-first, never cache error/HTML responses
   if (url.pathname.includes('/assets/') && (request.destination === 'script' || request.destination === 'style')) {
     event.respondWith(
       fetch(request)
@@ -140,7 +186,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Images: Cache-first for instant repeat loads
   if (request.destination === 'image') {
     event.respondWith(
       caches.open(IMAGE_CACHE).then((cache) =>
@@ -158,7 +203,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Other Static Assets: Stale-While-Revalidate
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       const fetchPromise = fetch(request)
@@ -176,16 +220,144 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// ==================== BACKGROUND PUSH, REMINDERS & PERIODIC SYNC ====================
+// ==================== QUIET HOURS & OS NOTIFICATION DISPLAY ====================
+function isWithinQuietHours(prefs) {
+  if (!prefs || !prefs.quietHoursEnabled) return false;
+  const start = prefs.quietHoursStart || '23:00';
+  const end = prefs.quietHoursEnd || '07:00';
+  const now = new Date();
+  const cur = now.getHours() * 60 + now.getMinutes();
+  const [sh, sm] = start.split(':').map(Number);
+  const [eh, em] = end.split(':').map(Number);
+  const sMin = (sh || 0) * 60 + (sm || 0);
+  const eMin = (eh || 0) * 60 + (em || 0);
+  if (sMin <= eMin) return cur >= sMin && cur <= eMin;
+  return cur >= sMin || cur <= eMin;
+}
 
-// 1. Web Push Notifications (FCM / Standard Web Push — works even when browser is closed)
+async function displayRichNotification(payload) {
+  const prefs = await swKvGet('prefs');
+  const isUrgent = Boolean(payload.urgent || payload.category === 'urgent' || payload.category === 'emergency');
+  if (!isUrgent && isWithinQuietHours(prefs)) {
+    return;
+  }
+
+  const options = {
+    body: payload.body || 'لديك إشعار جديد من منصة شها ون',
+    icon: './brand-icon.svg',
+    badge: './brand-icon.svg',
+    dir: 'rtl',
+    lang: 'ar',
+    tag: payload.tag || `shaha-${Date.now()}`,
+    renotify: true,
+    requireInteraction: isUrgent,
+    vibrate: isUrgent ? [220, 80, 220, 80, 220] : [120, 60, 120],
+    data: { url: payload.url || './' },
+    actions: [
+      { action: 'open', title: 'فتح في شها ون' },
+      { action: 'dismiss', title: 'إغلاق' }
+    ]
+  };
+
+  await self.registration.showNotification(payload.title || 'شها ون | SHAHA ONE', options);
+
+  try {
+    if (self.navigator && typeof self.navigator.setAppBadge === 'function') {
+      await self.navigator.setAppBadge(1);
+    }
+  } catch {}
+}
+
+// ==================== BACKGROUND FIRESTORE BROADCAST + REMINDER CHECK ====================
+async function checkDueRemindersInBg() {
+  const reminders = (await swKvGet('reminders')) || [];
+  if (!Array.isArray(reminders) || reminders.length === 0) return;
+  const now = Date.now();
+  let changed = false;
+  const next = [];
+  for (const rem of reminders) {
+    if (!rem.fired && rem.fireAtIso && new Date(rem.fireAtIso).getTime() <= now) {
+      changed = true;
+      await displayRichNotification({
+        title: `تذكير شها ون: ${rem.title}`,
+        body: rem.body || 'حان موعد تذكيرك الشخصي في منصة شها ون',
+        tag: rem.id,
+        url: './?page=account&tab=notifications'
+      });
+      next.push({ ...rem, fired: true });
+    } else {
+      next.push(rem);
+    }
+  }
+  if (changed) {
+    await swKvSet('reminders', next);
+  }
+}
+
+async function checkLatestBroadcastsInBg() {
+  const cfg = await swKvGet('firebaseConfig');
+  const projectId = (cfg && cfg.projectId) || 'shoha-one';
+  const databaseId = (cfg && cfg.databaseId) || '(default)';
+  const lastSeenId = await swKvGet('lastSeenBroadcastId');
+
+  try {
+    const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/notifications?pageSize=10`;
+    const res = await fetch(endpoint, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const docs = Array.isArray(data.documents) ? data.documents : [];
+    if (docs.length === 0) return;
+
+    const parsed = docs
+      .map((d) => {
+        const f = d.fields || {};
+        const nameParts = (d.name || '').split('/');
+        const id = (f.id && f.id.stringValue) || nameParts[nameParts.length - 1] || '';
+        return {
+          id,
+          title: (f.title && f.title.stringValue) || 'إشعار جديد من شها ون',
+          body: (f.body && f.body.stringValue) || '',
+          category: (f.category && f.category.stringValue) || 'general',
+          targetPage: (f.targetPage && f.targetPage.stringValue) || '',
+          createdAt: (f.createdAt && f.createdAt.stringValue) || ''
+        };
+      })
+      .filter((x) => x.id && x.title)
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+    if (parsed.length === 0) return;
+    const newest = parsed[0];
+    if (newest.id === lastSeenId) return;
+
+    // Only notify if created in the last 48 hours (avoids re-firing ancient notices on fresh install)
+    const createdMs = newest.createdAt ? new Date(newest.createdAt).getTime() : Date.now();
+    const ageMs = Date.now() - createdMs;
+    await swKvSet('lastSeenBroadcastId', newest.id);
+
+    if (lastSeenId && ageMs <= 48 * 60 * 60 * 1000) {
+      await displayRichNotification({
+        title: newest.title,
+        body: newest.body,
+        category: newest.category,
+        urgent: newest.category === 'urgent' || newest.category === 'emergency',
+        tag: `shaha-bc-${newest.id}`,
+        url: newest.targetPage ? `./?page=${newest.targetPage}` : './'
+      });
+    }
+  } catch {
+    // Ignore transient offline errors
+  }
+}
+
+// 1. Web Push / FCM Event — wakes up the browser & OS even when the browser is completely closed!
 self.addEventListener('push', (event) => {
   let payload = {
     title: 'شها ون | SHAHA ONE',
     body: 'لديك إشعار جديد من منصة شها ون',
     url: './',
     tag: 'shaha-one-general',
-    requireInteraction: false
+    category: 'general',
+    urgent: false
   };
 
   if (event.data) {
@@ -194,12 +366,16 @@ self.addEventListener('push', (event) => {
       const notif = parsed.notification || parsed;
       const data = parsed.data || {};
       payload = {
-        title: notif.title || payload.title,
-        body: notif.body || payload.body,
-        url: data.url || notif.click_action || './',
-        tag: data.tag || notif.tag || payload.tag,
-        requireInteraction: Boolean(data.urgent === 'true' || data.category === 'urgent')
+        title: notif.title || data.title || payload.title,
+        body: notif.body || data.body || payload.body,
+        url: data.url || (data.targetPage ? `./?page=${data.targetPage}` : notif.click_action) || './',
+        tag: data.tag || notif.tag || `shaha-push-${Date.now()}`,
+        category: data.category || 'general',
+        urgent: Boolean(data.urgent === 'true' || data.urgent === true || data.category === 'urgent')
       };
+      if (data.id) {
+        swKvSet('lastSeenBroadcastId', data.id);
+      }
     } catch {
       try {
         payload.body = event.data.text() || payload.body;
@@ -208,62 +384,73 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: './brand-icon.svg',
-      badge: './brand-icon.svg',
-      dir: 'rtl',
-      lang: 'ar',
-      tag: payload.tag,
-      renotify: true,
-      requireInteraction: payload.requireInteraction,
-      vibrate: [120, 60, 120],
-      data: { url: payload.url }
-    })
+    Promise.all([displayRichNotification(payload), checkDueRemindersInBg()])
   );
 });
 
-// 2. Direct Message Bridge from App (for immediate OS notifications & scheduled reminders)
+// 2. Periodic Background Sync (runs while browser/PWA is closed on supported Android/Desktop browsers)
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag === 'shaha-live-broadcasts') {
+    event.waitUntil(
+      Promise.all([checkLatestBroadcastsInBg(), checkDueRemindersInBg()])
+    );
+  }
+});
+
+// 3. Background Sync (fires automatically as soon as connectivity returns)
+self.addEventListener('sync', (event) => {
+  if (event.tag === 'shaha-check-notifications') {
+    event.waitUntil(
+      Promise.all([checkLatestBroadcastsInBg(), checkDueRemindersInBg()])
+    );
+  }
+});
+
+// 4. App <-> SW Message Bridge
 self.addEventListener('message', (event) => {
   const msg = event.data || {};
   if (msg.type === 'SKIP_WAITING') {
     self.skipWaiting();
     return;
   }
+  if (msg.type === 'SYNC_SW_CONFIG' && msg.payload) {
+    event.waitUntil(
+      Promise.all([
+        msg.payload.firebaseConfig ? swKvSet('firebaseConfig', msg.payload.firebaseConfig) : Promise.resolve(),
+        msg.payload.lastSeenBroadcastId ? swKvSet('lastSeenBroadcastId', msg.payload.lastSeenBroadcastId) : Promise.resolve(),
+        msg.payload.prefs ? swKvSet('prefs', msg.payload.prefs) : Promise.resolve()
+      ])
+    );
+    return;
+  }
+  if (msg.type === 'SYNC_REMINDERS' && Array.isArray(msg.payload)) {
+    event.waitUntil(swKvSet('reminders', msg.payload).then(() => checkDueRemindersInBg()));
+    return;
+  }
+  if (msg.type === 'MARK_BROADCAST_SEEN' && msg.id) {
+    event.waitUntil(swKvSet('lastSeenBroadcastId', msg.id));
+    return;
+  }
+  if (msg.type === 'CHECK_NOW') {
+    event.waitUntil(Promise.all([checkLatestBroadcastsInBg(), checkDueRemindersInBg()]));
+    return;
+  }
   if (msg.type === 'SHOW_NOTIFICATION' && msg.payload) {
-    const p = msg.payload;
-    event.waitUntil(
-      self.registration.showNotification(p.title || 'شها ون | SHAHA ONE', {
-        body: p.body || '',
-        icon: './brand-icon.svg',
-        badge: './brand-icon.svg',
-        dir: 'rtl',
-        lang: 'ar',
-        tag: p.tag || `shaha-msg-${Date.now()}`,
-        renotify: true,
-        requireInteraction: Boolean(p.urgent),
-        vibrate: p.urgent ? [200, 80, 200] : [100, 50, 100],
-        data: { url: p.url || './' }
-      })
-    );
+    event.waitUntil(displayRichNotification(msg.payload));
   }
 });
 
-// 3. Periodic Background Sync (checks for new Admin broadcasts even when the app is closed on supported PWA browsers)
-self.addEventListener('periodicsync', (event) => {
-  if (event.tag === 'shaha-live-broadcasts') {
-    event.waitUntil(
-      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-        if (clients.length > 0) return; // App is open; live listener handles it
-        // Notify clients or check cached broadcast endpoint if configured
-        return Promise.resolve();
-      })
-    );
-  }
-});
-
+// 5. Notification Click Handler
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  if (event.action === 'dismiss') return;
+
+  try {
+    if (self.navigator && typeof self.navigator.clearAppBadge === 'function') {
+      self.navigator.clearAppBadge().catch(() => {});
+    }
+  } catch {}
+
   const targetUrl = (event.notification.data && event.notification.data.url) || './';
 
   event.waitUntil(

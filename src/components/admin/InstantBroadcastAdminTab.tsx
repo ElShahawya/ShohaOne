@@ -20,6 +20,7 @@ const TARGET_PAGE_OPTIONS = [
   { value: 'trains', label: 'صفحة مواعيد القطارات' },
   { value: 'emergency', label: 'صفحة الطوارئ والمستشفيات' },
   { value: 'blood', label: 'صفحة بنك الدم' },
+  { value: 'sadaqah', label: 'صفحة الصدقة الجارية والسبحة' },
   { value: 'news', label: 'صفحة أخبار شها' },
   { value: 'categories', label: 'صفحة جميع الأقسام' },
   { value: 'charity', label: 'المبادرات الخيرية' },
@@ -30,6 +31,7 @@ const QUICK_PRESETS: { label: string; category: BroadcastCategory; targetPage: s
   { label: 'تحديث قطار', category: 'trains', targetPage: 'trains', title: 'تحديث فوري في مواعيد القطارات' },
   { label: 'تنبيه طارئ', category: 'urgent', targetPage: 'emergency', title: 'تنبيه هام وعاجل لأهالي شها' },
   { label: 'طلب دم عاجل', category: 'urgent', targetPage: 'blood', title: 'نداء تبرع بالدم عاجل' },
+  { label: 'تذكير صدقة/دعاء', category: 'general', targetPage: 'sadaqah', title: 'تذكير بالدعاء والصدقة الجارية لأهل شها' },
   { label: 'خبر جديد', category: 'news', targetPage: 'news', title: 'خبر جديد في قرية شها' }
 ];
 

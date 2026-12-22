@@ -864,6 +864,42 @@ export default {
       }
     }
 
+    if (pathname === '/api/push/vapid-public-key' && request.method === 'GET') {
+      const envRec = env as unknown as Record<string, string | undefined>;
+      const publicKey = (envRec.VAPID_PUBLIC_KEY || envRec.VITE_FIREBASE_VAPID_KEY || '').trim();
+      return jsonResponse(request, env, { publicKey, configured: Boolean(publicKey) });
+    }
+
+    if (pathname === '/api/push/subscribe' && request.method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as {
+        fcmToken?: string;
+        subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+        userId?: string;
+        accountOptIn?: boolean;
+      };
+      const key = (body.fcmToken || body.subscription?.endpoint || '').trim();
+      if (!key || key.length > 1000) {
+        return jsonResponse(request, env, { error: 'بيانات الاشتراك غير صالحة' }, 400);
+      }
+      const existing = await readKvJson<Array<{ key: string; fcmToken?: string; endpoint?: string; userId?: string; updatedAt: string }>>(
+        env.SHAHA_KV,
+        'shaha_push_devices_v1',
+        []
+      );
+      const next = [
+        {
+          key,
+          fcmToken: body.fcmToken?.trim() || undefined,
+          endpoint: body.subscription?.endpoint,
+          userId: body.accountOptIn ? body.userId : undefined,
+          updatedAt: new Date().toISOString()
+        },
+        ...existing.filter(d => d.key !== key)
+      ].slice(0, 500);
+      await writeKvJson(env.SHAHA_KV, 'shaha_push_devices_v1', next);
+      return jsonResponse(request, env, { ok: true, subscribedCount: next.length });
+    }
+
     if (pathname === '/api/admin/login' && request.method === 'POST') {
       const bf = checkLoginBruteForce(ip);
       if (!bf.allowed) {
@@ -1861,6 +1897,70 @@ export default {
           xFrameOptions: 'SAMEORIGIN',
           xContentTypeOptions: 'nosniff'
         }
+      });
+    }
+
+    if (pathname === '/api/push/broadcast' && request.method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as {
+        id?: string;
+        title?: string;
+        body?: string;
+        category?: string;
+        targetPage?: string;
+      };
+      const title = String(body.title || '').trim().slice(0, 160);
+      const msgBody = String(body.body || '').trim().slice(0, 1000);
+      if (!title || !msgBody) {
+        return jsonResponse(request, env, { error: 'العنوان ونص الإشعار مطلوبان' }, 400);
+      }
+      const devices = await readKvJson<Array<{ key: string; fcmToken?: string }>>(
+        env.SHAHA_KV,
+        'shaha_push_devices_v1',
+        []
+      );
+      const envRec = env as unknown as Record<string, string | undefined>;
+      const fcmServerKey = (envRec.FCM_SERVER_KEY || '').trim();
+      let delivered = 0;
+      if (fcmServerKey) {
+        const tokens = devices.map(d => d.fcmToken).filter((t): t is string => Boolean(t));
+        if (tokens.length > 0) {
+          try {
+            const fcmRes = await fetch('https://fcm.googleapis.com/fcm/send', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `key=${fcmServerKey}`
+              },
+              body: JSON.stringify({
+                registration_ids: tokens,
+                notification: {
+                  title,
+                  body: msgBody,
+                  icon: './brand-icon.svg',
+                  click_action: body.targetPage ? `./?page=${body.targetPage}` : './'
+                },
+                data: {
+                  id: body.id || `bc_${Date.now()}`,
+                  title,
+                  body: msgBody,
+                  category: body.category || 'general',
+                  targetPage: body.targetPage || '',
+                  urgent: body.category === 'urgent' ? 'true' : 'false'
+                }
+              })
+            });
+            if (fcmRes.ok) {
+              const parsed = (await fcmRes.json()) as { success?: number };
+              delivered = Number(parsed.success || 0);
+            }
+          } catch {}
+        }
+      }
+      return jsonResponse(request, env, {
+        ok: true,
+        registeredDevices: devices.length,
+        delivered,
+        fcmConfigured: Boolean(fcmServerKey)
       });
     }
 
