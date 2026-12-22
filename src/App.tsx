@@ -5,6 +5,7 @@ import { DirectoryProvider, useDirectory } from './context/DirectoryContext';
 import { CommunityHubProvider } from './context/CommunityHubContext';
 import { WorkspaceProvider } from './context/WorkspaceContext';
 import { LiveUpdatesProvider, useLiveUpdates } from './context/LiveUpdatesContext';
+import { SadaqahProvider } from './context/SadaqahContext';
 import { enableGlobalHorizontalWheelScroll } from './utils/horizontalScroll';
 import { initSecurityShield } from './utils/securityShield';
 import { Header } from './components/layout/Header';
@@ -32,6 +33,7 @@ const AccountPage = lazy(() => import('./pages/AccountPage').then(m => ({ defaul
 const ProviderDashboardPage = lazy(() => import('./pages/ProviderDashboardPage').then(m => ({ default: m.ProviderDashboardPage })));
 const WorkspacePage = lazy(() => import('./pages/WorkspacePage').then(m => ({ default: m.WorkspacePage })));
 const TrainsPage = lazy(() => import('./pages/TrainsPage').then(m => ({ default: m.TrainsPage })));
+const SadaqahPage = lazy(() => import('./pages/SadaqahPage').then(m => ({ default: m.SadaqahPage })));
 const ChatPage = lazy(() => import('./pages/ChatPage').then(m => ({ default: m.ChatPage })));
 
 // Admin & modals are loaded on demand.
@@ -376,6 +378,7 @@ function DirectoryMain() {
     else if (tab === 'chat') navigateTo({ page: 'chat' });
     else if (tab === 'workspace') navigateTo({ page: 'workspace' });
     else if (tab === 'trains') navigateTo({ page: 'trains' });
+    else if (tab === 'sadaqah') navigateTo({ page: 'sadaqah' });
     else if (tab === 'about') navigateTo({ page: 'about' });
     else if (tab === 'admin') navigateTo({ page: 'admin' });
   };
@@ -696,6 +699,13 @@ function DirectoryMain() {
             <TrainsPage />
           </ErrorBoundary>
         )}
+
+        {/* Page 21: SADAQAH JARIYAH & MEMORIAL PRAYERS */}
+        {currentRoute.page === 'sadaqah' && (
+          <ErrorBoundary moduleName="صدقة جارية لأهل شها">
+            <SadaqahPage initialMemorialId={currentRoute.memorialId} onShowToast={addToast} />
+          </ErrorBoundary>
+        )}
           </motion.div>
         </AnimatePresence>
         </Suspense>
@@ -803,8 +813,8 @@ function DirectoryMain() {
       {/* Smooth Scroll-to-Top Floating Action */}
       <ScrollToTopButton />
 
-      {/* Grounded Floating Smart Assistant (Text + Voice) — hidden on workspace & categories to prevent obscuring cards */}
-      {currentRoute.page !== 'workspace' && currentRoute.page !== 'categories' && (
+      {/* Grounded Floating Smart Assistant (Text + Voice) — hidden on workspace, categories & sadaqah */}
+      {currentRoute.page !== 'workspace' && currentRoute.page !== 'categories' && currentRoute.page !== 'sadaqah' && (
         <Suspense fallback={null}>
           <ShahaAssistantWidget
             externalOpen={assistantOpenTrigger}
@@ -835,9 +845,11 @@ export default function App() {
       <DirectoryProvider>
         <CommunityHubProvider>
           <LiveUpdatesProvider>
-            <WorkspaceProvider>
-              <DirectoryMain />
-            </WorkspaceProvider>
+            <SadaqahProvider>
+              <WorkspaceProvider>
+                <DirectoryMain />
+              </WorkspaceProvider>
+            </SadaqahProvider>
           </LiveUpdatesProvider>
         </CommunityHubProvider>
       </DirectoryProvider>

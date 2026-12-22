@@ -64,6 +64,7 @@ const PRIMARY_NAV: NavItem[] = [
   { tab: 'news', label: 'أخبار شها', icon: Newspaper, accent: 'text-emerald-700 dark:text-emerald-300' },
   { tab: 'emergency', label: 'طوارئ شها', icon: PhoneCall, accent: 'text-red-700 dark:text-red-300' },
   { tab: 'blood', label: 'بنك الدم', icon: Droplet, accent: 'text-rose-700 dark:text-rose-300' },
+  { tab: 'sadaqah', label: 'صدقة جارية', icon: Heart, accent: 'text-emerald-700 dark:text-emerald-300' },
   { tab: 'charity', label: 'تواصل الخيرية', icon: Heart, accent: 'text-emerald-700 dark:text-emerald-300' },
   { tab: 'ads', label: 'عروض شها', icon: Megaphone, accent: 'text-amber-700 dark:text-amber-300' },
   { tab: 'account', label: 'حسابي', icon: User, accent: 'text-slate-700 dark:text-slate-200' }
@@ -540,6 +541,7 @@ export const Header: React.FC<HeaderProps> = ({
                   {[
                     { tab: 'emergency', label: 'طوارئ شها والنجدة', icon: PhoneCall, cls: 'text-red-700 dark:text-red-300', bg: 'bg-red-50 dark:bg-red-950/60' },
                     { tab: 'blood', label: 'بنك متبرعي الدم بشها', icon: Droplet, cls: 'text-rose-700 dark:text-rose-300', bg: 'bg-rose-50 dark:bg-rose-950/60' },
+                    { tab: 'sadaqah', label: 'صدقة جارية لأهل شها', icon: Heart, cls: 'text-emerald-800 dark:text-amber-300', bg: 'bg-emerald-50 dark:bg-emerald-950/60' },
                     { tab: 'charity', label: 'مبادرات تواصل الخيرية', icon: Heart, cls: 'text-emerald-700 dark:text-emerald-300', bg: 'bg-emerald-50 dark:bg-emerald-950/60' }
                   ].map(item => {
                     const Icon = item.icon;

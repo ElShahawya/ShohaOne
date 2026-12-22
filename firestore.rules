@@ -845,6 +845,134 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(moduleId);
     }
 
+    // Sadaqah Jariyah & Memorial Pages (privacy-preserving: pending hidden until admin approval, zero email PII on public doc)
+    match /sadaqah_memorials/{memorialId} {
+      allow read: if existing().get('status', '') == 'approved' ||
+        isAdmin() ||
+        (isSignedIn() && existing().get('createdByUid', '') == request.auth.uid) ||
+        (isSignedIn() && request.auth.token.email_verified == true &&
+         exists(/databases/$(database)/documents/sadaqah_memorials/$(memorialId)/contributors/$(request.auth.token.email.lower())));
+      allow create: if isSignedIn() && isValidId(memorialId) &&
+        incoming().keys().hasOnly(['id', 'fullName', 'relationNote', 'deathDate', 'bio', 'photoUrl', 'createdByUid', 'createdByName', 'allowFamilyContributions', 'status', 'prayersCount', 'tasbeehCount', 'quranCount', 'charityDeedsCount', 'createdAt', 'updatedAt']) &&
+        (!('id' in incoming()) || (incoming().id is string && incoming().id == memorialId)) &&
+        incoming().fullName is string && incoming().fullName.size() >= 2 && incoming().fullName.size() <= 120 &&
+        incoming().createdByUid is string && incoming().createdByUid == request.auth.uid &&
+        incoming().createdByName is string && incoming().createdByName.size() <= 120 &&
+        incoming().allowFamilyContributions is bool &&
+        (isAdmin() ? incoming().status in ['pending', 'approved'] : incoming().status == 'pending') &&
+        incoming().prayersCount == 0 && incoming().tasbeehCount == 0 &&
+        incoming().quranCount == 0 && incoming().charityDeedsCount == 0 &&
+        incoming().createdAt is string && incoming().createdAt.size() <= 40 &&
+        incoming().updatedAt is string && incoming().updatedAt.size() <= 40 &&
+        (!('relationNote' in incoming()) || (incoming().relationNote is string && incoming().relationNote.size() <= 120)) &&
+        (!('deathDate' in incoming()) || (incoming().deathDate is string && incoming().deathDate.size() <= 30)) &&
+        (!('bio' in incoming()) || (incoming().bio is string && incoming().bio.size() <= 600)) &&
+        (!('photoUrl' in incoming()) || (incoming().photoUrl is string && incoming().photoUrl.size() <= 400000 && incoming().photoUrl.matches('^(https?://|data:image/).*')));
+      allow update: if isValidId(memorialId) && (
+        isAdmin() ||
+        // Single-field bounded counter increment on approved memorials
+        (isSignedIn() &&
+         existing().get('status', '') == 'approved' &&
+         incoming().diff(existing()).affectedKeys().size() == 1 &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['prayersCount', 'tasbeehCount', 'quranCount', 'charityDeedsCount']) &&
+         (!incoming().diff(existing()).affectedKeys().hasAny(['prayersCount']) ||
+           (incoming().get('prayersCount', 0) is int &&
+            incoming().get('prayersCount', 0) > existing().get('prayersCount', 0) &&
+            incoming().get('prayersCount', 0) <= existing().get('prayersCount', 0) + 1000)) &&
+         (!incoming().diff(existing()).affectedKeys().hasAny(['tasbeehCount']) ||
+           (incoming().get('tasbeehCount', 0) is int &&
+            incoming().get('tasbeehCount', 0) > existing().get('tasbeehCount', 0) &&
+            incoming().get('tasbeehCount', 0) <= existing().get('tasbeehCount', 0) + 1000)) &&
+         (!incoming().diff(existing()).affectedKeys().hasAny(['quranCount']) ||
+           (incoming().get('quranCount', 0) is int &&
+            incoming().get('quranCount', 0) > existing().get('quranCount', 0) &&
+            incoming().get('quranCount', 0) <= existing().get('quranCount', 0) + 100)) &&
+         (!incoming().diff(existing()).affectedKeys().hasAny(['charityDeedsCount']) ||
+           (incoming().get('charityDeedsCount', 0) is int &&
+            incoming().get('charityDeedsCount', 0) > existing().get('charityDeedsCount', 0) &&
+            incoming().get('charityDeedsCount', 0) <= existing().get('charityDeedsCount', 0) + 100))) ||
+        // Creator-only metadata & family contribution toggle update
+        (isSignedIn() &&
+         existing().get('createdByUid', '') == request.auth.uid &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['relationNote', 'deathDate', 'bio', 'photoUrl', 'allowFamilyContributions', 'updatedAt']) &&
+         (!('relationNote' in incoming()) || (incoming().relationNote is string && incoming().relationNote.size() <= 120)) &&
+         (!('deathDate' in incoming()) || (incoming().deathDate is string && incoming().deathDate.size() <= 30)) &&
+         (!('bio' in incoming()) || (incoming().bio is string && incoming().bio.size() <= 600)) &&
+         (!('photoUrl' in incoming()) || (incoming().photoUrl is string && incoming().photoUrl.size() <= 400000 && incoming().photoUrl.matches('^(https?://|data:image/).*'))) &&
+         (!('allowFamilyContributions' in incoming()) || incoming().allowFamilyContributions is bool) &&
+         (!('updatedAt' in incoming()) || (incoming().updatedAt is string && incoming().updatedAt.size() <= 40))) ||
+        // Authorized family contributor content-only update (cannot modify allowFamilyContributions or grants)
+        (isSignedIn() &&
+         existing().get('allowFamilyContributions', false) == true &&
+         request.auth.token.email_verified == true &&
+         exists(/databases/$(database)/documents/sadaqah_memorials/$(memorialId)/contributors/$(request.auth.token.email.lower())) &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['relationNote', 'deathDate', 'bio', 'photoUrl', 'updatedAt']) &&
+         (!('relationNote' in incoming()) || (incoming().relationNote is string && incoming().relationNote.size() <= 120)) &&
+         (!('deathDate' in incoming()) || (incoming().deathDate is string && incoming().deathDate.size() <= 30)) &&
+         (!('bio' in incoming()) || (incoming().bio is string && incoming().bio.size() <= 600)) &&
+         (!('photoUrl' in incoming()) || (incoming().photoUrl is string && incoming().photoUrl.size() <= 400000 && incoming().photoUrl.matches('^(https?://|data:image/).*'))) &&
+         (!('updatedAt' in incoming()) || (incoming().updatedAt is string && incoming().updatedAt.size() <= 40)))
+      );
+      allow delete: if isAdmin() || (isSignedIn() && existing().get('createdByUid', '') == request.auth.uid);
+
+      // Private family contributor grants subcollection (never publicly listable)
+      match /contributors/{contributorEmail} {
+        allow read: if isAdmin() ||
+          (isSignedIn() && exists(/databases/$(database)/documents/sadaqah_memorials/$(memorialId)) &&
+           get(/databases/$(database)/documents/sadaqah_memorials/$(memorialId)).data.get('createdByUid', '') == request.auth.uid) ||
+          (isSignedIn() && request.auth.token.email_verified == true &&
+           request.auth.token.email.lower() == contributorEmail);
+        allow create, delete: if isAdmin() ||
+          (isSignedIn() && exists(/databases/$(database)/documents/sadaqah_memorials/$(memorialId)) &&
+           get(/databases/$(database)/documents/sadaqah_memorials/$(memorialId)).data.get('createdByUid', '') == request.auth.uid &&
+           (request.method == 'delete' || (
+             incoming().keys().hasOnly(['email', 'grantedByUid', 'createdAt']) &&
+             incoming().email is string && incoming().email.size() <= 160 && incoming().email == contributorEmail &&
+             incoming().grantedByUid == request.auth.uid &&
+             incoming().createdAt is string && incoming().createdAt.size() <= 40
+           )));
+        allow update: if false;
+      }
+    }
+
+    match /sadaqah_entries/{entryId} {
+      allow read: if existing().get('status', '') == 'approved' ||
+        isAdmin() ||
+        (isSignedIn() && existing().get('authorUid', '') == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(entryId) &&
+        incoming().keys().hasOnly(['id', 'memorialId', 'entryType', 'authorUid', 'authorName', 'text', 'count', 'status', 'createdAt']) &&
+        (!('id' in incoming()) || (incoming().id is string && incoming().id == entryId)) &&
+        incoming().memorialId is string && isValidId(incoming().memorialId) &&
+        exists(/databases/$(database)/documents/sadaqah_memorials/$(incoming().memorialId)) &&
+        get(/databases/$(database)/documents/sadaqah_memorials/$(incoming().memorialId)).data.get('status', '') == 'approved' &&
+        incoming().entryType in ['dua', 'tasbeeh', 'quran', 'charity_deed'] &&
+        incoming().authorUid is string && incoming().authorUid == request.auth.uid &&
+        incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 120 &&
+        incoming().text is string && incoming().text.size() >= 2 && incoming().text.size() <= 1000 &&
+        (!('count' in incoming()) || (incoming().count is int && incoming().count >= 1 && incoming().count <= 1000)) &&
+        incoming().status == 'approved' &&
+        incoming().createdAt is string && incoming().createdAt.size() <= 40;
+      allow update: if isAdmin() && isValidId(entryId);
+      allow delete: if isAdmin() || (isSignedIn() && existing().get('authorUid', '') == request.auth.uid);
+    }
+
+    match /sadaqah_reports/{reportId} {
+      allow read: if isAdmin() || (isSignedIn() && existing().get('reporterUid', '') == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(reportId) &&
+        incoming().keys().hasOnly(['id', 'memorialId', 'memorialName', 'entryId', 'reason', 'details', 'reporterUid', 'status', 'createdAt']) &&
+        (!('id' in incoming()) || (incoming().id is string && incoming().id == reportId)) &&
+        incoming().memorialId is string && isValidId(incoming().memorialId) &&
+        exists(/databases/$(database)/documents/sadaqah_memorials/$(incoming().memorialId)) &&
+        incoming().memorialName is string && incoming().memorialName.size() <= 140 &&
+        incoming().reason in ['duplicate', 'inaccurate', 'offensive', 'privacy'] &&
+        incoming().details is string && incoming().details.size() >= 3 && incoming().details.size() <= 800 &&
+        incoming().reporterUid is string && incoming().reporterUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt is string && incoming().createdAt.size() <= 40 &&
+        (!('entryId' in incoming()) || (incoming().entryId is string && incoming().entryId.size() <= 128));
+      allow update, delete: if isAdmin() && isValidId(reportId);
+    }
+
     // Strictly private, owner-isolated workspaces with explicit schema & subcollection allowlists
     match /workspaces/{ownerId} {
       allow read, delete: if isSignedIn() && request.auth.uid == ownerId && isValidId(ownerId);

@@ -475,8 +475,22 @@ export const HomePage: React.FC<HomePageProps> = ({
               onOpenReport={() => (onOpenReport ? onOpenReport() : undefined)}
             />
 
-            {/* Row 3: Non-duplicate Community & Customize Duo */}
-            <div className="grid grid-cols-2 gap-2.5">
+            {/* Row 3: Non-duplicate Community & Customize Trio */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={() => navigateTo({ page: 'sadaqah' })}
+                className="flex items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-gradient-to-l from-[#06241f] via-[#0c352e] to-slate-900 text-white border border-emerald-500/30 hover:border-amber-300/60 text-xs font-black cursor-pointer active:scale-[0.98] transition-all shadow-sm"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="w-7 h-7 rounded-xl bg-white/10 text-amber-300 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-4 h-4" />
+                  </span>
+                  <span className="truncate">صدقة جارية لأهل شها</span>
+                </span>
+                <ArrowLeft className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              </button>
+
               <button
                 type="button"
                 onClick={() => navigateTo({ page: 'charity' })}

@@ -75,7 +75,9 @@ import { NewsAdmin } from './NewsAdmin';
 import { TrainsAdminTab } from './TrainsAdminTab';
 import { DynamicModulesAdminTab } from './DynamicModulesAdminTab';
 import { InstantBroadcastAdminTab } from './InstantBroadcastAdminTab';
+import { SadaqahAdminTab } from './SadaqahAdminTab';
 import { SiteTextsAdmin } from './SiteTextsAdmin';
+import { useSadaqah } from '../../context/SadaqahContext';
 import {
   Listing,
   Category,
@@ -313,9 +315,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     villageNews
   } = useDirectory();
   const { trains: liveTrains, dynamicModules: liveDynamicModules, broadcasts: liveBroadcasts } = useLiveUpdates();
+  const { memorials: sadaqahMemorials, reports: sadaqahReports } = useSadaqah();
+  const pendingSadaqahCount =
+    sadaqahMemorials.filter(m => m.status === 'pending').length +
+    sadaqahReports.filter(r => r.status === 'pending').length;
 
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'overview' | 'trains' | 'dynamic_modules' | 'broadcasts' | 'listings' | 'requests' | 'reports' | 'categories' | 'ads' | 'news' | 'texts' | 'emergency' | 'blood' | 'charity' | 'badges' | 'aid' | 'messages' | 'community_pages' | 'reviews' | 'users' | 'admins' | 'audit' | 'settings' | 'claims' | 'suggestions' | 'quality' | 'import' | 'flags' | 'platform_credits' | 'mansoura_schedule'
+    'overview' | 'trains' | 'dynamic_modules' | 'broadcasts' | 'sadaqah' | 'listings' | 'requests' | 'reports' | 'categories' | 'ads' | 'news' | 'texts' | 'emergency' | 'blood' | 'charity' | 'badges' | 'aid' | 'messages' | 'community_pages' | 'reviews' | 'users' | 'admins' | 'audit' | 'settings' | 'claims' | 'suggestions' | 'quality' | 'import' | 'flags' | 'platform_credits' | 'mansoura_schedule'
   >('overview');
 
   const [tabGroupFilter, setTabGroupFilter] = useState<'all' | 'live' | 'directory' | 'moderation' | 'community' | 'system'>('all');
@@ -480,6 +486,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       { id: 'trains', ok: isOwner || hasPermission('manage_overview') || hasPermission('manage_listings') },
       { id: 'dynamic_modules', ok: isOwner || hasPermission('manage_overview') || hasPermission('manage_ads') },
       { id: 'broadcasts', ok: isOwner || hasPermission('manage_overview') || hasPermission('manage_news') },
+      { id: 'sadaqah', ok: isOwner || hasPermission('manage_charity') || hasPermission('manage_overview') },
       { id: 'listings', ok: hasPermission('manage_listings') },
       { id: 'categories', ok: hasPermission('manage_categories') },
       { id: 'ads', ok: hasPermission('manage_ads') },
@@ -979,6 +986,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 { id: 'emergency', label: `أرقام الطوارئ (${emergencyNumbers.length})`, icon: PhoneCall, highlight: true, permission: 'manage_emergency' as AdminPermission, group: 'community' },
                 { id: 'mansoura_schedule', label: 'جدول طوارئ المنصورة', icon: Calendar, highlight: true, permission: 'manage_emergency' as AdminPermission, group: 'community' },
                 { id: 'blood', label: `بنك الدم (${bloodDonors.length})`, icon: Droplet, permission: 'manage_blood' as AdminPermission, group: 'community' },
+                { id: 'sadaqah', label: `صدقة جارية (${sadaqahMemorials.length})`, icon: Heart, accent: 'emerald' as const, badge: pendingSadaqahCount, group: 'community' },
                 { id: 'charity', label: 'الخيرية', icon: Heart, permission: 'manage_charity' as AdminPermission, group: 'community' },
                 { id: 'aid', label: `المساعدات (${humanitarianRequests.length})`, icon: Heart, highlight: true, permission: 'manage_aid' as AdminPermission, badge: newAidCount, group: 'community' },
                 { id: 'community_pages', label: `صفحات فيسبوك (${communityPages.length})`, icon: Globe, highlight: true, ownerOnly: true, group: 'community' },
@@ -3839,6 +3847,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {activeAdminTab === 'broadcasts' && (
           <InstantBroadcastAdminTab onSuccessToast={onSuccessToast} />
+        )}
+
+        {activeAdminTab === 'sadaqah' && (
+          <SadaqahAdminTab onSuccessToast={onSuccessToast} />
         )}
 
         {/* ================= VILLAGE NEWS TAB ================= */}
