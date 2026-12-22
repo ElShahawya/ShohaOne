@@ -203,53 +203,76 @@ function DirectoryMain() {
     }
   }, [currentRoute.page]);
 
-  // PWA Install prompt listener (hidden automatically if app is already installed or dismissed)
+  // Strict PWA Install detection: NEVER show banner if app is already installed or running as PWA/TWA
   useEffect(() => {
-    const isStandalone =
-      (typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches) ||
-      Boolean((window.navigator as { standalone?: boolean }).standalone);
-    const alreadyMarked =
-      localStorage.getItem('shaha_pwa_installed') === '1' ||
-      localStorage.getItem('shaha_pwa_dismissed') === '1';
+    let cancelled = false;
 
-    if (isStandalone) {
+    const isInstalledSync = (): boolean => {
+      if (typeof window === 'undefined') return true;
+      const standaloneDisplay =
+        window.matchMedia?.('(display-mode: standalone)').matches ||
+        window.matchMedia?.('(display-mode: fullscreen)').matches ||
+        window.matchMedia?.('(display-mode: minimal-ui)').matches ||
+        Boolean((window.navigator as { standalone?: boolean }).standalone) ||
+        document.referrer.startsWith('android-app://');
+
+      if (standaloneDisplay) {
+        try {
+          localStorage.setItem('shaha_pwa_installed', '1');
+        } catch {}
+        return true;
+      }
+
       try {
-        localStorage.setItem('shaha_pwa_installed', '1');
+        if (
+          localStorage.getItem('shaha_pwa_installed') === '1' ||
+          localStorage.getItem('shaha_pwa_dismissed') === '1'
+        ) {
+          return true;
+        }
       } catch {}
-      setShowInstallBanner(false);
-      return;
-    }
 
-    if (alreadyMarked) {
-      setShowInstallBanner(false);
-    }
+      return false;
+    };
 
-    const checkRelatedApps = async () => {
+    const isInstalledAsync = async (): Promise<boolean> => {
+      if (isInstalledSync()) return true;
       const nav = navigator as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> };
       if (typeof nav.getInstalledRelatedApps === 'function') {
         try {
           const apps = await nav.getInstalledRelatedApps();
           if (Array.isArray(apps) && apps.length > 0) {
-            localStorage.setItem('shaha_pwa_installed', '1');
-            setShowInstallBanner(false);
+            try {
+              localStorage.setItem('shaha_pwa_installed', '1');
+            } catch {}
+            return true;
           }
         } catch {}
       }
+      return false;
     };
-    void checkRelatedApps();
+
+    if (isInstalledSync()) {
+      setShowInstallBanner(false);
+      return;
+    }
+
+    // Pre-check related apps on mount so we hide immediately if installed
+    void isInstalledAsync().then(installed => {
+      if (!cancelled && installed) setShowInstallBanner(false);
+    });
 
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
-      if (
-        localStorage.getItem('shaha_pwa_installed') === '1' ||
-        localStorage.getItem('shaha_pwa_dismissed') === '1' ||
-        window.matchMedia?.('(display-mode: standalone)').matches
-      ) {
-        setShowInstallBanner(false);
-        return;
-      }
-      setDeferredPrompt(e);
-      setShowInstallBanner(true);
+      void isInstalledAsync().then(installed => {
+        if (cancelled || installed) {
+          setShowInstallBanner(false);
+          setDeferredPrompt(null);
+          return;
+        }
+        setDeferredPrompt(e);
+        setShowInstallBanner(true);
+      });
     };
 
     const handleAppInstalled = () => {
@@ -263,6 +286,7 @@ function DirectoryMain() {
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     window.addEventListener('appinstalled', handleAppInstalled);
     return () => {
+      cancelled = true;
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
@@ -384,34 +408,43 @@ function DirectoryMain() {
         </div>
       )}
 
-      {showInstallBanner && !isFullScreenSubPage && (
-        <div className="bg-gradient-to-r from-emerald-800 via-teal-700 to-slate-900 backdrop-blur-md text-white px-4 py-2.5 shadow-md border-b border-white/10 flex items-center justify-between gap-3 text-xs sm:text-sm font-bold z-50">
-          <div className="flex items-center gap-2.5">
-            <span className="p-1.5 rounded-xl bg-white/15 shrink-0">
-              <Smartphone className="w-4 h-4" />
-            </span>
-            <span>تثبيت تطبيق «شها ون | SHAHA ONE» على شاشة هاتفك للوصول السريع بنقرة واحدة</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleInstallApp}
-              className="px-3.5 py-1.5 rounded-xl bg-white text-emerald-800 hover:bg-emerald-50 font-black text-xs active:scale-95 transition-all shadow-sm shrink-0 cursor-pointer"
-            >
-              تثبيت الآن
-            </button>
-            <button
-              onClick={() => {
-                try {
-                  localStorage.setItem('shaha_pwa_dismissed', '1');
-                } catch {}
-                setShowInstallBanner(false);
-              }}
-              className="p-1.5 hover:bg-white/15 rounded-xl text-white/85 transition-colors cursor-pointer"
-              title="إغلاق التنبيه"
-              aria-label="إغلاق التنبيه"
-            >
-              <X className="w-4 h-4" />
-            </button>
+      {showInstallBanner && !isFullScreenSubPage && deferredPrompt && (
+        <div className="bg-gradient-to-l from-[#062823] via-[#0d3e37] to-slate-950 text-white px-3 sm:px-6 py-2.5 border-b border-emerald-500/25 shadow-sm z-50">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-9 h-9 rounded-2xl bg-emerald-500/20 border border-amber-400/40 flex items-center justify-center shrink-0">
+                <Smartphone className="w-4 h-4 text-amber-300" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-black truncate">تطبيق شها ون | SHAHA ONE</div>
+                <div className="text-[10px] sm:text-xs text-emerald-100/80 truncate">
+                  ثبّته على شاشتك الرئيسية لتجربة أسرع والعمل بدون إنترنت
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs active:scale-95 transition-all shadow-sm cursor-pointer"
+              >
+                تثبيت التطبيق
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    localStorage.setItem('shaha_pwa_dismissed', '1');
+                  } catch {}
+                  setShowInstallBanner(false);
+                }}
+                className="p-2 hover:bg-white/10 rounded-xl text-white/75 hover:text-white transition-colors cursor-pointer"
+                title="إغلاق"
+                aria-label="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       )}

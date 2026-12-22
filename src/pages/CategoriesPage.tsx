@@ -15,18 +15,71 @@ import {
   LayoutGrid,
   List,
   Flame,
-  Tag
+  Tag,
+  Stethoscope,
+  ShoppingBag,
+  GraduationCap,
+  Truck,
+  Layers
 } from 'lucide-react';
 
-type CategoryGroupKey = 'all' | 'health' | 'commerce' | 'education' | 'services' | 'community';
+type CategoryGroupKey = 'all' | 'health' | 'commerce' | 'education_pro' | 'transport_community';
 
-const GROUP_FILTERS: { id: CategoryGroupKey; label: string; catIds?: string[] }[] = [
-  { id: 'all', label: 'الكل' },
-  { id: 'health', label: 'طبي وصحي', catIds: ['doctors', 'pharmacies', 'labs', 'blood'] },
-  { id: 'commerce', label: 'تسوق ومطاعم', catIds: ['groceries', 'restaurants', 'bookstores'] },
-  { id: 'education', label: 'تعليم ومعرفة', catIds: ['teachers', 'schools', 'bookstores'] },
-  { id: 'services', label: 'نقل ومهن', catIds: ['drivers', 'delivery', 'craftsmen', 'lawyers'] },
-  { id: 'community', label: 'مجتمع وخير', catIds: ['mosques', 'charity', 'blood'] }
+interface CategorySectionDef {
+  id: Exclude<CategoryGroupKey, 'all'>;
+  label: string;
+  subtitle: string;
+  icon: React.FC<{ className?: string }>;
+  accentBadge: string;
+  accentBorder: string;
+  catIds: string[];
+}
+
+const CATEGORY_SECTIONS: CategorySectionDef[] = [
+  {
+    id: 'health',
+    label: 'الرعاية الصحية والطوارئ',
+    subtitle: 'الأطباء والعيادات، الصيدليات، المعامل، وبنك الدم',
+    icon: Stethoscope,
+    accentBadge: 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200/70 dark:border-rose-800/50',
+    accentBorder: 'border-rose-200/60 dark:border-rose-900/40',
+    catIds: ['doctors', 'pharmacies', 'labs', 'blood']
+  },
+  {
+    id: 'commerce',
+    label: 'التسوق والمطاعم والاحتياجات',
+    subtitle: 'البقالة والمحلات، المطاعم، والمكتبات',
+    icon: ShoppingBag,
+    accentBadge: 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/50',
+    accentBorder: 'border-amber-200/60 dark:border-amber-900/40',
+    catIds: ['groceries', 'restaurants', 'bookstores']
+  },
+  {
+    id: 'education_pro',
+    label: 'التعليم والخدمات المهنية',
+    subtitle: 'المدرسون، المدارس، المحامون، والمهن الحرة والحرفيون',
+    icon: GraduationCap,
+    accentBadge: 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200/70 dark:border-sky-800/50',
+    accentBorder: 'border-sky-200/60 dark:border-sky-900/40',
+    catIds: ['teachers', 'schools', 'lawyers', 'craftsmen']
+  },
+  {
+    id: 'transport_community',
+    label: 'النقل والتوصيل والمجتمع',
+    subtitle: 'السائقون، توصيل الطلبات، المساجد، والمبادرات الخيرية',
+    icon: Truck,
+    accentBadge: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-800/50',
+    accentBorder: 'border-emerald-200/60 dark:border-emerald-900/40',
+    catIds: ['drivers', 'delivery', 'mosques', 'charity']
+  }
+];
+
+const GROUP_FILTERS: { id: CategoryGroupKey; label: string }[] = [
+  { id: 'all', label: 'كل الفئات' },
+  { id: 'health', label: 'الصحة والطوارئ' },
+  { id: 'commerce', label: 'التسوق والمطاعم' },
+  { id: 'education_pro', label: 'التعليم والمهن' },
+  { id: 'transport_community', label: 'النقل والمجتمع' }
 ];
 
 export const CategoriesPage: React.FC = () => {
@@ -55,7 +108,6 @@ export const CategoriesPage: React.FC = () => {
 
   const topCategories = useMemo(() => smartCategories.slice(0, 4), [smartCategories]);
 
-  // Quick specialty chips extracted from active categories for one-tap access
   const quickSpecialties = useMemo(() => {
     const out: { label: string; catId: string; catName: string }[] = [];
     for (const c of smartCategories) {
@@ -71,10 +123,10 @@ export const CategoriesPage: React.FC = () => {
 
   const filteredCategories = useMemo(() => {
     const q = searchCat.trim();
-    const groupDef = GROUP_FILTERS.find(g => g.id === activeGroup);
+    const sectionDef = CATEGORY_SECTIONS.find(s => s.id === activeGroup);
 
     return smartCategories.filter(c => {
-      if (groupDef?.catIds && !groupDef.catIds.includes(c.id)) return false;
+      if (sectionDef && !sectionDef.catIds.includes(c.id)) return false;
       if (!q) return true;
       return (
         matchesQuery(c.nameAr, q) ||
@@ -84,6 +136,32 @@ export const CategoriesPage: React.FC = () => {
     });
   }, [smartCategories, searchCat, activeGroup]);
 
+  // Organized category sections when viewing All without search
+  const groupedSections = useMemo(() => {
+    const knownIds = new Set(CATEGORY_SECTIONS.flatMap(s => s.catIds));
+    const sections = CATEGORY_SECTIONS.map(sec => ({
+      ...sec,
+      items: sec.catIds
+        .map(id => activeCategories.find(c => c.id === id))
+        .filter((c): c is Category => Boolean(c))
+    })).filter(sec => sec.items.length > 0);
+
+    const extra = activeCategories.filter(c => !knownIds.has(c.id));
+    if (extra.length > 0) {
+      sections.push({
+        id: 'transport_community',
+        label: 'أقسام وخدمات إضافية',
+        subtitle: 'أقسام مضافة حديثاً من إدارة شها ون',
+        icon: Layers,
+        accentBadge: 'bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border-violet-200/70 dark:border-violet-800/50',
+        accentBorder: 'border-violet-200/60 dark:border-violet-900/40',
+        catIds: extra.map(e => e.id),
+        items: extra
+      });
+    }
+    return sections;
+  }, [activeCategories]);
+
   const handleOpenCategory = (catId: string) => {
     recordCategoryInterest(catId, 2);
     navigateTo({ page: 'category', categoryId: catId });
@@ -91,19 +169,94 @@ export const CategoriesPage: React.FC = () => {
 
   const isSearchingOrFiltered = Boolean(searchCat.trim()) || activeGroup !== 'all';
 
+  const renderCategoryCards = (items: Category[]) =>
+    viewMode === 'grid' ? (
+      <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3">
+        {items.map(cat => {
+          const count = categoryCounts[cat.id] || 0;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => handleOpenCategory(cat.id)}
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 hover:border-emerald-500/80 hover:-translate-y-0.5 active:scale-[0.97] transition-all flex flex-col items-center justify-between text-center gap-2 shadow-2xs cursor-pointer group touch-manipulation select-none"
+            >
+              <div className="group-hover:scale-105 transition-transform">
+                <CategoryIconBadge category={cat} size="md" />
+              </div>
+              <div className="w-full min-w-0 space-y-1">
+                <h3 className="font-display text-[11px] sm:text-xs font-black text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 leading-snug line-clamp-2">
+                  {cat.nameAr}
+                </h3>
+                <span className="inline-block text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">
+                  {count > 0 ? `${count} جهة` : 'تصفح'}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    ) : (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3">
+        {items.map(cat => {
+          const count = categoryCounts[cat.id] || 0;
+          return (
+            <div
+              key={cat.id}
+              onClick={() => handleOpenCategory(cat.id)}
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 hover:border-emerald-500/80 active:scale-[0.99] transition-all cursor-pointer group flex items-start gap-3 shadow-2xs"
+            >
+              <CategoryIconBadge category={cat} size="md" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-black text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 truncate">
+                    {cat.nameAr}
+                  </h3>
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shrink-0 tabular-nums">
+                    {count > 0 ? `${count} جهة` : 'متاح'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                  {cat.descriptionAr}
+                </p>
+                {cat.subcategories && cat.subcategories.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {cat.subcategories.slice(0, 3).map((sub, i) => (
+                      <span
+                        key={i}
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                      >
+                        {sub}
+                      </span>
+                    ))}
+                    {cat.subcategories.length > 3 && (
+                      <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 px-1">
+                        +{cat.subcategories.length - 3}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+              <ArrowLeft className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 group-hover:-translate-x-0.5 transition-all shrink-0 mt-1" />
+            </div>
+          );
+        })}
+      </div>
+    );
+
   return (
     <div className="space-y-4 pb-28 md:pb-10" dir="rtl">
       {/* 1. Native Top Bar */}
       <NativeTopBar
         title="أقسام شها ون"
-        subtitle="وصول سريع لجميع التخصصات والخدمات"
+        subtitle="منظمة حسب الفئات للوصول الأسرع"
         backLabel="الرئيسية"
         onBack={() => goBack({ page: 'home' })}
         badgeText={`${activeCategories.length} قسماً`}
         badgeVariant="emerald"
       />
 
-      {/* 2. Compact Emerald-Gold Search & Filter Header */}
+      {/* 2. Compact Emerald-Gold Search & Group Filter Header */}
       <section className="relative overflow-hidden rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-[#062823] via-[#0d3e37] to-slate-950 text-white border border-emerald-500/25 shadow-lg space-y-3">
         <div
           className="absolute inset-0 pointer-events-none"
@@ -119,7 +272,7 @@ export const CategoriesPage: React.FC = () => {
               دليل أقسام شها ({activeCategories.length})
             </h1>
             <p className="text-[11px] sm:text-xs text-emerald-100/80 mt-0.5 truncate">
-              ابحث بالقسم أو التخصص (طبيب، صيدلية، سباك، مطعم...)
+              مرتّبة في فئات واضحة — ابحث بالقسم أو التخصص فوراً
             </p>
           </div>
 
@@ -172,7 +325,7 @@ export const CategoriesPage: React.FC = () => {
           )}
         </div>
 
-        {/* Group Filter Chips — Horizontal Snap Rail */}
+        {/* Group Filter Chips */}
         <div className="relative z-10 flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 max-w-full overscroll-x-contain">
           {GROUP_FILTERS.map(grp => {
             const active = activeGroup === grp.id;
@@ -197,7 +350,7 @@ export const CategoriesPage: React.FC = () => {
       {/* Admin Live Modules for Categories Page */}
       <DynamicLiveModulesSection placement="categories" />
 
-      {/* 3. Most Used / Personalized Top 4 Bento Showcase (when viewing All without search) */}
+      {/* 3. Most Used / Personalized Top 4 Bento */}
       {!isSearchingOrFiltered && topCategories.length > 0 && (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
@@ -270,15 +423,46 @@ export const CategoriesPage: React.FC = () => {
         </section>
       )}
 
-      {/* 5. All Categories Directory (Compact Native Grid OR Detailed Specialty List) */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white">
-            {isSearchingOrFiltered
-              ? `النتائج (${filteredCategories.length})`
-              : `كل الأقسام (${filteredCategories.length})`}
-          </h2>
-          {isSearchingOrFiltered && (
+      {/* 5. Organized Category Groups (when All + no search) OR Filtered Results */}
+      {!isSearchingOrFiltered ? (
+        <div className="space-y-5">
+          {groupedSections.map(section => {
+            const Icon = section.icon;
+            return (
+              <section
+                key={section.label}
+                className={`rounded-3xl bg-slate-50/70 dark:bg-slate-900/40 border ${section.accentBorder} p-3.5 sm:p-4 space-y-3`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className={`w-9 h-9 rounded-2xl border flex items-center justify-center shrink-0 ${section.accentBadge}`}>
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+                        {section.label}
+                      </h2>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {section.subtitle}
+                      </p>
+                    </div>
+                  </div>
+                  <span className={`text-[10px] font-black px-2.5 py-1 rounded-full border shrink-0 tabular-nums ${section.accentBadge}`}>
+                    {section.items.length} أقسام
+                  </span>
+                </div>
+
+                {renderCategoryCards(section.items)}
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white">
+              النتائج ({filteredCategories.length})
+            </h2>
             <button
               type="button"
               onClick={() => {
@@ -287,104 +471,32 @@ export const CategoriesPage: React.FC = () => {
               }}
               className="text-[11px] font-black text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
             >
-              إظهار الكل
-            </button>
-          )}
-        </div>
-
-        {filteredCategories.length > 0 ? (
-          viewMode === 'grid' ? (
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3">
-              {filteredCategories.map(cat => {
-                const count = categoryCounts[cat.id] || 0;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => handleOpenCategory(cat.id)}
-                    className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 hover:border-emerald-500/80 hover:-translate-y-0.5 active:scale-[0.97] transition-all flex flex-col items-center justify-between text-center gap-2 shadow-2xs cursor-pointer group touch-manipulation select-none"
-                  >
-                    <div className="group-hover:scale-105 transition-transform">
-                      <CategoryIconBadge category={cat} size="md" />
-                    </div>
-                    <div className="w-full min-w-0 space-y-1">
-                      <h3 className="font-display text-[11px] sm:text-xs font-black text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 leading-snug line-clamp-2">
-                        {cat.nameAr}
-                      </h3>
-                      <span className="inline-block text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">
-                        {count > 0 ? `${count} جهة` : 'تصفح'}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3">
-              {filteredCategories.map(cat => {
-                const count = categoryCounts[cat.id] || 0;
-                return (
-                  <div
-                    key={cat.id}
-                    onClick={() => handleOpenCategory(cat.id)}
-                    className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 hover:border-emerald-500/80 active:scale-[0.99] transition-all cursor-pointer group flex items-start gap-3 shadow-2xs"
-                  >
-                    <CategoryIconBadge category={cat} size="md" />
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-display text-sm font-black text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 truncate">
-                          {cat.nameAr}
-                        </h3>
-                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shrink-0 tabular-nums">
-                          {count > 0 ? `${count} جهة` : 'متاح'}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                        {cat.descriptionAr}
-                      </p>
-                      {cat.subcategories && cat.subcategories.length > 0 && (
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {cat.subcategories.slice(0, 3).map((sub, i) => (
-                            <span
-                              key={i}
-                              className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                            >
-                              {sub}
-                            </span>
-                          ))}
-                          {cat.subcategories.length > 3 && (
-                            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 px-1">
-                              +{cat.subcategories.length - 3}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    <ArrowLeft className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 group-hover:-translate-x-0.5 transition-all shrink-0 mt-1" />
-                  </div>
-                );
-              })}
-            </div>
-          )
-        ) : (
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center space-y-2">
-            <p className="font-display text-sm font-black text-slate-900 dark:text-white">
-              لا يوجد قسم أو تخصص مطابق لـ «{searchCat}»
-            </p>
-            <p className="text-xs text-slate-500">جرب كلمة أخرى مثل: طبيب، صيدلية، مدرس، سباك، أو مطعم.</p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchCat('');
-                setActiveGroup('all');
-              }}
-              className="mt-2 px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-black cursor-pointer"
-            >
-              عرض كل الأقسام
+              عرض كل الفئات
             </button>
           </div>
-        )}
-      </section>
+
+          {filteredCategories.length > 0 ? (
+            renderCategoryCards(filteredCategories)
+          ) : (
+            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center space-y-2">
+              <p className="font-display text-sm font-black text-slate-900 dark:text-white">
+                لا يوجد قسم أو تخصص مطابق لـ «{searchCat}»
+              </p>
+              <p className="text-xs text-slate-500">جرب كلمة أخرى مثل: طبيب، صيدلية، مدرس، سباك، أو مطعم.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchCat('');
+                  setActiveGroup('all');
+                }}
+                className="mt-2 px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-black cursor-pointer"
+              >
+                عرض كل الفئات
+              </button>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };

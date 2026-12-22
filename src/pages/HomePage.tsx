@@ -25,7 +25,11 @@ import {
   Megaphone,
   SlidersHorizontal,
   ShieldCheck,
-  TrainFront
+  TrainFront,
+  Store,
+  Building,
+  Briefcase,
+  ShoppingBag
 } from 'lucide-react';
 
 import { FeedAdCard } from '../components/ads/FeedAdCard';
@@ -35,6 +39,14 @@ import { RecentlyViewedBar, recordRecentlyViewed } from '../components/common/Re
 import { FavoritesBar } from '../components/common/FavoritesBar';
 import { MansouraEmergencySchedule } from '../components/emergency/MansouraEmergencySchedule';
 import { scheduleIdleTask } from '../lib/net';
+
+const HOME_CAT_GROUPS: { id: 'smart' | 'health' | 'commerce' | 'education_pro' | 'community'; label: string; catIds?: string[] }[] = [
+  { id: 'smart', label: 'الأهم لك' },
+  { id: 'health', label: 'الصحة', catIds: ['doctors', 'pharmacies', 'labs', 'blood'] },
+  { id: 'commerce', label: 'التسوق والمطاعم', catIds: ['groceries', 'restaurants', 'bookstores'] },
+  { id: 'education_pro', label: 'التعليم والمهن', catIds: ['teachers', 'schools', 'lawyers', 'craftsmen'] },
+  { id: 'community', label: 'النقل والمجتمع', catIds: ['drivers', 'delivery', 'mosques', 'charity'] }
+];
 
 const HeroAdSlider = lazy(() =>
   import('../components/ads/HeroAdSlider').then(m => ({ default: m.HeroAdSlider }))
@@ -76,6 +88,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [secondaryReady, setSecondaryReady] = useState(false);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
+  const [homeCatGroup, setHomeCatGroup] = useState<'smart' | 'health' | 'commerce' | 'education_pro' | 'community'>('smart');
 
   useEffect(() => {
     return scheduleIdleTask(() => {
@@ -146,7 +159,12 @@ export const HomePage: React.FC<HomePageProps> = ({
     [activeCategories, categoryCounts]
   );
 
-  const topTwoRowsCategories = useMemo(() => rankedCategories.slice(0, 8), [rankedCategories]);
+  const displayedHomeCategories = useMemo(() => {
+    if (homeCatGroup === 'smart') return rankedCategories.slice(0, 8);
+    const groupDef = HOME_CAT_GROUPS.find(g => g.id === homeCatGroup);
+    if (!groupDef?.catIds) return rankedCategories.slice(0, 8);
+    return activeCategories.filter(c => groupDef.catIds?.includes(c.id));
+  }, [homeCatGroup, rankedCategories, activeCategories]);
 
   const getCount = (catId: string) => categoryCounts[catId] || 0;
 
@@ -189,21 +207,29 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       case 'categories':
         return (
-          <section key={id} className="space-y-3.5 animate-reveal-up" style={{ animationDelay: '40ms' }}>
+          <section
+            key={id}
+            className="rounded-3xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-2xs space-y-3.5 animate-reveal-up"
+            style={{ animationDelay: '40ms' }}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-200/60 dark:border-emerald-900/50 shadow-2xs">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center shrink-0 shadow-sm shadow-emerald-600/20">
                   <Layers className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="font-display text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
-                    <span>أهم أقسام شها</span>
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/50">
-                      {isPersonalized ? 'حسب اهتمامك' : 'الأكثر طلباً'}
+                  <h2 className="font-display text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
+                    <span>أقسام شها ون</span>
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/50">
+                      {homeCatGroup === 'smart'
+                        ? isPersonalized
+                          ? 'مخصص لك'
+                          : 'الأكثر طلباً'
+                        : HOME_CAT_GROUPS.find(g => g.id === homeCatGroup)?.label}
                     </span>
                   </h2>
-                  <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    أهم صفّين من الأقسام وتتكيف تلقائياً مع الأقسام التي تستخدمها أكثر
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                    اختر الفئة أو تصفح أهم الأقسام المتكيفة مع اهتماماتك
                   </p>
                 </div>
               </div>
@@ -213,14 +239,35 @@ export const HomePage: React.FC<HomePageProps> = ({
                 onClick={() => navigateTo({ page: 'categories' })}
                 className="text-xs font-black text-white bg-emerald-700 hover:bg-emerald-800 flex items-center gap-1.5 shrink-0 group cursor-pointer px-3.5 py-2 rounded-2xl shadow-sm active:scale-95 transition-all"
               >
-                <span>إظهار الكل ({activeCategories.length})</span>
-                <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+                <span>كل الأقسام ({activeCategories.length})</span>
+                <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-1 transition-transform" />
               </button>
             </div>
 
-            {/* Strictly 2 crisp rows: 4 columns × 2 rows on mobile & desktop */}
-            <div className="grid grid-cols-4 gap-2 sm:gap-3.5">
-              {topTwoRowsCategories.map((category, idx) => {
+            {/* Category Faction Filter Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 max-w-full overscroll-x-contain">
+              {HOME_CAT_GROUPS.map(g => {
+                const active = homeCatGroup === g.id;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => setHomeCatGroup(g.id)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                      active
+                        ? 'bg-emerald-700 text-white shadow-xs'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                    }`}
+                  >
+                    {g.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Strictly crisp 4-column Bento grid */}
+            <div className="grid grid-cols-4 gap-2 sm:gap-3">
+              {displayedHomeCategories.map((category, idx) => {
                 const count = getCount(category.id);
                 return (
                   <button
@@ -228,18 +275,18 @@ export const HomePage: React.FC<HomePageProps> = ({
                     type="button"
                     onClick={() => handleOpenCategory(category.id)}
                     style={{ animationDelay: `${Math.min(idx * 20, 140)}ms` }}
-                    className="card-luxe animate-reveal-up h-full flex flex-col items-center justify-between p-2.5 sm:p-4 text-center relative overflow-hidden group hover:border-emerald-500/80 dark:hover:border-emerald-500/70 hover:-translate-y-0.5 active:scale-[0.96] cursor-pointer touch-manipulation select-none transition-all duration-200 ease-out"
+                    className="rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 h-full flex flex-col items-center justify-between p-2.5 sm:p-3.5 text-center relative overflow-hidden group hover:bg-white dark:hover:bg-slate-800 hover:border-emerald-500/80 hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.96] cursor-pointer touch-manipulation select-none transition-all duration-200 ease-out"
                   >
-                    <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-emerald-500/0 via-amber-400/80 to-emerald-500/0 opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
-                    <div className="mb-1.5 sm:mb-2.5 transition-transform duration-200 ease-out group-hover:scale-105">
+                    <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-emerald-500/0 via-amber-400/90 to-emerald-500/0 opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
+                    <div className="mb-1.5 sm:mb-2 transition-transform duration-200 ease-out group-hover:scale-105">
                       <CategoryIconBadge category={category} size="md" />
                     </div>
                     <div className="w-full min-w-0">
-                      <h3 className="font-display font-black text-[11px] sm:text-sm text-slate-900 dark:text-white line-clamp-1 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+                      <h3 className="font-display font-black text-[11px] sm:text-xs text-slate-900 dark:text-white line-clamp-1 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
                         {category.nameAr}
                       </h3>
                       <span className="hidden sm:inline-block text-[10px] font-bold text-emerald-700/85 dark:text-emerald-400/85 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full mt-1 tabular-nums border border-emerald-200/40 dark:border-emerald-800/40">
-                        {count > 0 ? `${count} جهة` : 'تصفح القسم'}
+                        {count > 0 ? `${count} جهة` : 'تصفح'}
                       </span>
                     </div>
                   </button>
@@ -494,6 +541,66 @@ export const HomePage: React.FC<HomePageProps> = ({
         onSelectCategory={handleOpenCategory}
         onOpenAddService={onOpenAddService}
       />
+
+      {/* 3. Signature Super-App Quick Services Dock */}
+      <section aria-label="الوصول السريع للخدمات الذكية" className="grid grid-cols-5 gap-1.5 sm:gap-3">
+        {[
+          {
+            page: 'trains' as const,
+            label: 'القطارات',
+            icon: TrainFront,
+            bg: 'from-emerald-600 to-teal-700',
+            ring: 'border-emerald-200/70 dark:border-emerald-800/60'
+          },
+          {
+            page: 'marketplace' as const,
+            label: 'السوق',
+            icon: Store,
+            bg: 'from-amber-500 to-orange-600',
+            ring: 'border-amber-200/70 dark:border-amber-800/60'
+          },
+          {
+            page: 'realestate' as const,
+            label: 'العقارات',
+            icon: Building,
+            bg: 'from-teal-600 to-emerald-700',
+            ring: 'border-teal-200/70 dark:border-teal-800/60'
+          },
+          {
+            page: 'jobs' as const,
+            label: 'الوظائف',
+            icon: Briefcase,
+            bg: 'from-sky-500 to-blue-700',
+            ring: 'border-sky-200/70 dark:border-sky-800/60'
+          },
+          {
+            page: 'orders' as const,
+            label: 'الطلبات',
+            icon: ShoppingBag,
+            bg: 'from-violet-600 to-indigo-700',
+            ring: 'border-violet-200/70 dark:border-violet-800/60'
+          }
+        ].map(item => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.page}
+              type="button"
+              onClick={() => navigateTo({ page: item.page })}
+              className={`rounded-2xl bg-white dark:bg-slate-900 border ${item.ring} p-2 sm:p-3 flex flex-col items-center justify-center gap-1.5 shadow-2xs hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer group`}
+            >
+              <span
+                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br ${item.bg} text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform`}
+              >
+                <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
+              </span>
+              <span className="font-display text-[10px] sm:text-xs font-black text-slate-800 dark:text-slate-100 truncate max-w-full">
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </section>
 
       {/* Real-time Admin Live Modules (home_top placement) */}
       <DynamicLiveModulesSection placement="home_top" />

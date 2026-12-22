@@ -254,6 +254,7 @@ service cloud.firestore {
              data.isActive is bool &&
              data.isVerified is bool &&
              data.order is number &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 400000)) &&
              (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
              (!('category' in data) || (data.category is string && data.category.size() <= 80)) &&
              (!('followers' in data) || (data.followers is string && data.followers.size() <= 60));

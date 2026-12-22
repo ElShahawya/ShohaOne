@@ -27,6 +27,10 @@ import {
   Briefcase,
   ShoppingBag,
   User,
+  TrainFront,
+  Wallet,
+  Info,
+  Layers,
   type LucideIcon
 } from 'lucide-react';
 import { useDirectory } from '../../context/DirectoryContext';
@@ -52,6 +56,7 @@ interface NavItem {
 const PRIMARY_NAV: NavItem[] = [
   { tab: 'home', label: 'الرئيسية', icon: Home, accent: 'text-slate-700 dark:text-slate-200' },
   { tab: 'categories', label: 'أقسام الخدمات', icon: LayoutGrid, accent: 'text-slate-700 dark:text-slate-200' },
+  { tab: 'trains', label: 'القطارات', icon: TrainFront, accent: 'text-emerald-700 dark:text-emerald-300' },
   { tab: 'marketplace', label: 'السوق', icon: Store, accent: 'text-amber-700 dark:text-amber-300' },
   { tab: 'realestate', label: 'العقارات', icon: Building, accent: 'text-emerald-700 dark:text-emerald-300' },
   { tab: 'jobs', label: 'الوظائف', icon: Briefcase, accent: 'text-sky-700 dark:text-sky-300' },
@@ -61,7 +66,6 @@ const PRIMARY_NAV: NavItem[] = [
   { tab: 'blood', label: 'بنك الدم', icon: Droplet, accent: 'text-rose-700 dark:text-rose-300' },
   { tab: 'charity', label: 'تواصل الخيرية', icon: Heart, accent: 'text-emerald-700 dark:text-emerald-300' },
   { tab: 'ads', label: 'عروض شها', icon: Megaphone, accent: 'text-amber-700 dark:text-amber-300' },
-  { tab: 'provider', label: 'بوابة مقدمي الخدمة', icon: Briefcase, accent: 'text-slate-700 dark:text-slate-200' },
   { tab: 'account', label: 'حسابي', icon: User, accent: 'text-slate-700 dark:text-slate-200' }
 ];
 
@@ -425,185 +429,205 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               )}
 
-              {/* Drawer navigation */}
-              <div className="space-y-1.5 p-4 text-[15px] font-bold">
-                {isInstallable && (
+              {/* Organized Drawer Navigation */}
+              <div className="space-y-4 p-4 text-sm font-bold">
+                {isInstallable &&
+                  typeof window !== 'undefined' &&
+                  !window.matchMedia?.('(display-mode: standalone)').matches &&
+                  !window.matchMedia?.('(display-mode: fullscreen)').matches &&
+                  !document.referrer.startsWith('android-app://') &&
+                  localStorage.getItem('shaha_pwa_installed') !== '1' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSidebarOpen(false);
+                        installApp();
+                      }}
+                      className="flex min-h-[52px] w-full items-center justify-between rounded-2xl bg-gradient-to-l from-[#062823] via-[#0d3e37] to-emerald-800 px-4 py-3 text-right font-black text-white shadow-md border border-emerald-500/30 cursor-pointer active:scale-[0.99] transition-all"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Smartphone className="h-5 w-5 text-amber-300" aria-hidden="true" />
+                        <span>تثبيت تطبيق شها ون</span>
+                      </span>
+                      <span className="rounded-lg bg-amber-400 text-slate-950 px-2 py-0.5 text-[10px] font-black">تثبيت</span>
+                    </button>
+                  )}
+
+                {/* Group 1: Core Navigation */}
+                <div className="space-y-1">
+                  <div className="px-2.5 pb-1 text-[11px] font-black text-emerald-700 dark:text-emerald-400">
+                    التنقل الأساسي
+                  </div>
+                  {[
+                    { tab: 'home', label: 'الرئيسية والبحث', icon: Home, color: 'text-emerald-700 dark:text-emerald-400' },
+                    { tab: 'categories', label: `أقسام الخدمات (${categories.length})`, icon: LayoutGrid, color: 'text-emerald-700 dark:text-emerald-400' },
+                    { tab: 'trains', label: 'مواعيد القطارات', icon: TrainFront, color: 'text-amber-600 dark:text-amber-400' },
+                    { tab: 'news', label: 'أخبار وتنويهات شها', icon: Newspaper, color: 'text-sky-600 dark:text-sky-400' }
+                  ].map(item => {
+                    const Icon = item.icon;
+                    const active = activeTab === item.tab;
+                    return (
+                      <button
+                        key={item.tab}
+                        type="button"
+                        onClick={() => handleNav(item.tab)}
+                        className={drawerItemClass(
+                          active,
+                          'bg-emerald-50 font-black text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200',
+                          'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800'
+                        )}
+                      >
+                        <span className="flex items-center gap-3">
+                          <Icon className={`h-5 w-5 ${item.color}`} aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </span>
+                        <ChevronLeft className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
                   <button
                     type="button"
-                    onClick={() => {
-                      setSidebarOpen(false);
-                      installApp();
-                    }}
-                    className="mb-2 flex min-h-[56px] w-full items-center justify-between rounded-2xl bg-gradient-to-r from-blue-700 to-emerald-600 px-4 py-3 text-right font-black text-white shadow-md transition-all hover:from-blue-800 hover:to-emerald-700"
+                    onClick={handleOpenFavorites}
+                    className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-right text-sm font-bold text-rose-700 transition-colors hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40 cursor-pointer"
                   >
-                    <span className="flex items-center gap-2.5">
-                      <Smartphone className="h-[22px] w-[22px] text-sky-100" aria-hidden="true" />
-                      <span>تثبيت تطبيق شها على هاتفك</span>
+                    <span className="flex items-center gap-3">
+                      <Heart className="h-5 w-5 fill-rose-500 text-rose-500" aria-hidden="true" />
+                      <span>المفضلة والمحفوظات</span>
                     </span>
-                    <span className="rounded-lg bg-white/20 px-2 py-0.5 text-[11px]">PWA</span>
+                    <ChevronLeft className="h-4 w-4 text-rose-400" aria-hidden="true" />
                   </button>
-                )}
-
-                <div className="px-3 py-1 text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  تصفح الدليل
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleNav('home')}
-                  className={drawerItemClass(
-                    activeTab === 'home',
-                    'bg-blue-50 font-black text-blue-800 dark:bg-blue-950/70 dark:text-blue-200',
-                    'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800'
-                  )}
-                >
-                  <span className="flex items-center gap-3">
-                    <Home className="h-[22px] w-[22px] text-blue-700 dark:text-blue-300" aria-hidden="true" />
-                    <span>الصفحة الرئيسية والبحث</span>
-                  </span>
-                  <ChevronLeft className="h-5 w-5 text-slate-400" aria-hidden="true" />
-                </button>
+                {/* Group 2: Commerce & Opportunities (Compact 2-Col Grid) */}
+                <div className="space-y-1.5 border-t border-slate-100 dark:border-slate-800 pt-3">
+                  <div className="px-2.5 text-[11px] font-black text-amber-700 dark:text-amber-400">
+                    السوق والفرص والعروض
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { tab: 'marketplace', label: 'سوق شها', icon: Store, color: 'text-amber-600 dark:text-amber-400' },
+                      { tab: 'realestate', label: 'العقارات', icon: Building, color: 'text-emerald-600 dark:text-emerald-400' },
+                      { tab: 'jobs', label: 'الوظائف', icon: Briefcase, color: 'text-sky-600 dark:text-sky-400' },
+                      { tab: 'orders', label: 'السلة والطلبات', icon: ShoppingBag, color: 'text-emerald-600 dark:text-emerald-400' },
+                      { tab: 'ads', label: 'عروض شها', icon: Megaphone, color: 'text-amber-600 dark:text-amber-400' }
+                    ].map(item => {
+                      const Icon = item.icon;
+                      const active = activeTab === item.tab;
+                      return (
+                        <button
+                          key={item.tab}
+                          type="button"
+                          onClick={() => handleNav(item.tab)}
+                          className={`flex items-center gap-2 rounded-2xl px-3 py-2.5 text-right text-xs font-black border transition-all cursor-pointer ${
+                            active
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                              : 'bg-slate-50/90 dark:bg-slate-800/70 border-slate-200/70 dark:border-slate-700/70 text-slate-800 dark:text-slate-100 hover:border-emerald-400'
+                          }`}
+                        >
+                          <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : item.color}`} aria-hidden="true" />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleNav('categories')}
-                  className={drawerItemClass(
-                    activeTab === 'categories',
-                    'bg-blue-50 font-black text-blue-800 dark:bg-blue-950/70 dark:text-blue-200',
-                    'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800'
-                  )}
-                >
-                  <span className="flex items-center gap-3">
-                    <LayoutGrid className="h-[22px] w-[22px] text-blue-700 dark:text-blue-300" aria-hidden="true" />
-                    <span>أقسام الخدمات ({categories.length})</span>
-                  </span>
-                  <ChevronLeft className="h-5 w-5 text-slate-400" aria-hidden="true" />
-                </button>
+                {/* Group 3: Emergency & Community */}
+                <div className="space-y-1 border-t border-slate-100 dark:border-slate-800 pt-3">
+                  <div className="px-2.5 pb-1 text-[11px] font-black text-rose-600 dark:text-rose-400">
+                    الطوارئ والعمل المجتمعي
+                  </div>
+                  {[
+                    { tab: 'emergency', label: 'طوارئ شها والنجدة', icon: PhoneCall, cls: 'text-red-700 dark:text-red-300', bg: 'bg-red-50 dark:bg-red-950/60' },
+                    { tab: 'blood', label: 'بنك متبرعي الدم بشها', icon: Droplet, cls: 'text-rose-700 dark:text-rose-300', bg: 'bg-rose-50 dark:bg-rose-950/60' },
+                    { tab: 'charity', label: 'مبادرات تواصل الخيرية', icon: Heart, cls: 'text-emerald-700 dark:text-emerald-300', bg: 'bg-emerald-50 dark:bg-emerald-950/60' }
+                  ].map(item => {
+                    const Icon = item.icon;
+                    const active = activeTab === item.tab;
+                    return (
+                      <button
+                        key={item.tab}
+                        type="button"
+                        onClick={() => handleNav(item.tab)}
+                        className={drawerItemClass(
+                          active,
+                          `${item.bg} font-black ${item.cls}`,
+                          `${item.cls} hover:bg-slate-50 dark:hover:bg-slate-800`
+                        )}
+                      >
+                        <span className="flex items-center gap-3">
+                          <Icon className="h-5 w-5" aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </span>
+                        <ChevronLeft className="h-4 w-4 opacity-50" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
 
-                <button
-                  type="button"
-                  onClick={handleOpenFavorites}
-                  className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-right text-[15px] font-bold text-rose-700 transition-colors hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40"
-                >
-                  <span className="flex items-center gap-3">
-                    <Heart className="h-[22px] w-[22px] fill-rose-600 text-rose-600" aria-hidden="true" />
-                    <span>المفضلة والمحفوظات</span>
-                  </span>
-                  <ChevronLeft className="h-5 w-5 text-rose-400" aria-hidden="true" />
-                </button>
+                {/* Group 4: Account, Workspace & Settings */}
+                <div className="space-y-1.5 border-t border-slate-100 dark:border-slate-800 pt-3">
+                  <div className="px-2.5 pb-1 text-[11px] font-black text-slate-500 dark:text-slate-400">
+                    حسابي ومساحة العمل
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { tab: 'account', label: 'حسابي', icon: User },
+                      { tab: 'workspace', label: 'مساحة العمل', icon: Layers },
+                      { tab: 'wallet', label: 'المحفظة', icon: Wallet },
+                      { tab: 'about', label: 'حول شها ون', icon: Info }
+                    ].map(item => {
+                      const Icon = item.icon;
+                      const active = activeTab === item.tab;
+                      return (
+                        <button
+                          key={item.tab}
+                          type="button"
+                          onClick={() => handleNav(item.tab)}
+                          className={`flex items-center gap-2 rounded-2xl px-3 py-2.5 text-right text-xs font-black border transition-all cursor-pointer ${
+                            active
+                              ? 'bg-slate-900 dark:bg-emerald-600 text-white border-transparent'
+                              : 'bg-slate-50/90 dark:bg-slate-800/70 border-slate-200/70 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:border-emerald-400'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleNav('news')}
-                  className={drawerItemClass(
-                    activeTab === 'news',
-                    'bg-emerald-50 font-black text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200',
-                    'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800'
-                  )}
-                >
-                  <span className="flex items-center gap-3">
-                    <Newspaper className="h-[22px] w-[22px] text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
-                    <span>أخبار وتنويهات شها</span>
-                  </span>
-                  <ChevronLeft className="h-5 w-5 text-emerald-500" aria-hidden="true" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={(e) => toggleTheme(e)}
+                    className="flex min-h-[46px] w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/70 px-4 py-2.5 text-right text-xs font-black text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      {theme === 'dark' ? (
+                        <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                      ) : (
+                        <Moon className="h-4 w-4 text-slate-700 dark:text-slate-200" aria-hidden="true" />
+                      )}
+                      <span>{theme === 'dark' ? 'التحويل للوضع النهاري' : 'التحويل للوضع الليلي'}</span>
+                    </span>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                      {theme === 'dark' ? 'ليلي' : 'نهاري'}
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => handleNav('emergency')}
-                  className={drawerItemClass(
-                    activeTab === 'emergency',
-                    'bg-red-50 font-black text-red-700 dark:bg-red-950/70 dark:text-red-200',
-                    'text-red-700 hover:bg-red-50/70 dark:text-red-300 dark:hover:bg-red-950/30'
-                  )}
-                >
-                  <span className="flex items-center gap-3">
-                    <PhoneCall className="h-[22px] w-[22px]" aria-hidden="true" />
-                    <span>طوارئ شها والنجدة</span>
-                  </span>
-                  <ChevronLeft className="h-5 w-5 text-red-400" aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleNav('blood')}
-                  className={drawerItemClass(
-                    activeTab === 'blood',
-                    'bg-rose-50 font-black text-rose-700 dark:bg-rose-950/70 dark:text-rose-200',
-                    'text-rose-700 hover:bg-rose-50/70 dark:text-rose-300 dark:hover:bg-rose-950/30'
-                  )}
-                >
-                  <span className="flex items-center gap-3">
-                    <Droplet className="h-[22px] w-[22px]" aria-hidden="true" />
-                    <span>بنك متبرعي الدم بشها</span>
-                  </span>
-                  <ChevronLeft className="h-5 w-5 text-rose-400" aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleNav('charity')}
-                  className={drawerItemClass(
-                    activeTab === 'charity',
-                    'bg-emerald-50 font-black text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200',
-                    'text-emerald-700 hover:bg-emerald-50/70 dark:text-emerald-300 dark:hover:bg-emerald-950/30'
-                  )}
-                >
-                  <span className="flex items-center gap-3">
-                    <Heart className="h-[22px] w-[22px]" aria-hidden="true" />
-                    <span>مبادرات تواصل الخيرية</span>
-                  </span>
-                  <ChevronLeft className="h-5 w-5 text-emerald-500" aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleNav('ads')}
-                  className={drawerItemClass(
-                    activeTab === 'ads',
-                    'bg-amber-50 font-black text-amber-800 dark:bg-amber-950/70 dark:text-amber-200',
-                    'text-amber-800 hover:bg-amber-50/70 dark:text-amber-300 dark:hover:bg-amber-950/30'
-                  )}
-                >
-                  <span className="flex items-center gap-3">
-                    <Megaphone className="h-[22px] w-[22px]" aria-hidden="true" />
-                    <span>عروض وتخفيضات شها</span>
-                  </span>
-                  <ChevronLeft className="h-5 w-5 text-amber-500" aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={(e) => toggleTheme(e)}
-                  className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/60 px-4 py-3 text-right text-[15px] font-bold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  <span className="flex items-center gap-3">
-                    {theme === 'dark' ? (
-                      <Sun className="h-[22px] w-[22px] text-amber-400" aria-hidden="true" />
-                    ) : (
-                      <Moon className="h-[22px] w-[22px] text-slate-700 dark:text-slate-200" aria-hidden="true" />
-                    )}
-                    <span>{theme === 'dark' ? 'التحويل للوضع النهاري' : 'التحويل للوضع الليلي'}</span>
-                  </span>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    {theme === 'dark' ? 'ليلي' : 'نهاري'}
-                  </span>
-                </button>
-
-                <div className="pt-2">
                   <button
                     type="button"
                     onClick={() => {
                       setSidebarOpen(false);
                       onOpenAddService();
                     }}
-                    className="flex min-h-[56px] w-full items-center justify-between rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-3 text-right text-[15px] font-black text-white shadow-sm transition-all hover:from-emerald-700 hover:to-teal-700"
+                    className="flex min-h-[50px] w-full items-center justify-between rounded-2xl bg-gradient-to-l from-emerald-600 to-teal-600 px-4 py-3 text-right text-sm font-black text-white shadow-sm transition-all hover:from-emerald-700 hover:to-teal-700 cursor-pointer"
                   >
                     <span className="flex items-center gap-2.5">
-                      <PlusCircle className="h-[22px] w-[22px]" aria-hidden="true" />
+                      <PlusCircle className="h-5 w-5" aria-hidden="true" />
                       <span>إضافة رقم أو خدمة جديدة</span>
                     </span>
-                    <span className="rounded-lg bg-white/20 px-2 py-0.5 text-xs">مجاناً</span>
+                    <span className="rounded-lg bg-white/20 px-2 py-0.5 text-[11px]">مجاناً</span>
                   </button>
                 </div>
 

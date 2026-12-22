@@ -56,7 +56,7 @@ export const ShahaFacebookPages: React.FC<ShahaFacebookPagesProps> = ({ onShowTo
       {/* Compact Inline Section Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-[#1877F2] text-white flex items-center justify-center font-black text-lg shadow-sm shadow-blue-500/25 shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#1877F2] to-blue-700 text-white flex items-center justify-center font-black text-lg shadow-sm shadow-blue-500/25 shrink-0">
             f
           </div>
           <div className="min-w-0">
@@ -64,7 +64,7 @@ export const ShahaFacebookPages: React.FC<ShahaFacebookPagesProps> = ({ onShowTo
               <h3 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight">
                 صفحات شها على فيسبوك
               </h3>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/50">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50">
                 <Radio className="w-2.5 h-2.5 text-emerald-500 animate-pulse" />
                 <span>معتمدة</span>
               </span>
@@ -88,14 +88,23 @@ export const ShahaFacebookPages: React.FC<ShahaFacebookPagesProps> = ({ onShowTo
           return (
             <article
               key={page.id}
-              className="w-[265px] sm:w-[290px] md:w-auto shrink-0 snap-start rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 hover:border-blue-400/80 dark:hover:border-blue-500/60 shadow-2xs transition-all flex flex-col justify-between gap-2.5"
+              className="w-[268px] sm:w-[295px] md:w-auto shrink-0 snap-start rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 hover:border-blue-400/80 dark:hover:border-blue-500/60 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
             >
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1877F2] to-blue-700 text-white flex items-center justify-center font-black text-lg shadow-xs shrink-0">
-                      f
-                    </div>
+                    {page.imageUrl ? (
+                      <img
+                        src={page.imageUrl}
+                        alt={page.name}
+                        loading="lazy"
+                        className="w-11 h-11 rounded-2xl object-cover border-2 border-blue-500/25 shadow-xs shrink-0"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#1877F2] to-blue-700 text-white flex items-center justify-center font-black text-xl shadow-xs shrink-0">
+                        f
+                      </div>
+                    )}
                     <div className="min-w-0">
                       <div className="flex items-center gap-1">
                         <h4
@@ -120,16 +129,18 @@ export const ShahaFacebookPages: React.FC<ShahaFacebookPagesProps> = ({ onShowTo
                   </div>
 
                   {page.followers && (
-                    <span className="text-[10px] font-black text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-full border border-blue-200/60 dark:border-blue-800/50 shrink-0 inline-flex items-center gap-1 tabular-nums">
+                    <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200/60 dark:border-emerald-800/50 shrink-0 inline-flex items-center gap-1 tabular-nums">
                       <Users className="w-2.5 h-2.5" />
                       <span>{page.followers}</span>
                     </span>
                   )}
                 </div>
 
-                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2 min-h-[2rem]">
-                  {page.description || 'ملتقى تواصل ومتابعة أخبار وخدمات ومناسبات أهالي قرية شها.'}
-                </p>
+                {page.description && (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+                    {page.description}
+                  </p>
+                )}
               </div>
 
               <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -137,7 +148,7 @@ export const ShahaFacebookPages: React.FC<ShahaFacebookPagesProps> = ({ onShowTo
                   href={/^https?:\/\//i.test(page.url) ? page.url : '#'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 h-9 px-3 rounded-xl bg-[#1877F2] hover:bg-blue-700 active:scale-[0.98] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                  className="flex-1 h-9 px-3 rounded-xl bg-[#1877F2] hover:bg-blue-700 active:scale-[0.98] text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer"
                 >
                   <span>زيارة الصفحة</span>
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" />

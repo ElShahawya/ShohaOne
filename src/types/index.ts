@@ -337,6 +337,7 @@ export interface CommunityFacebookPage {
   id: string;
   name: string;
   url: string;
+  imageUrl?: string;
   description: string;
   followers?: string;
   category?: string;
