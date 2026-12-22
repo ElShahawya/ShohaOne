@@ -24,11 +24,13 @@ import {
   Newspaper,
   Megaphone,
   SlidersHorizontal,
-  ShieldCheck
+  ShieldCheck,
+  TrainFront
 } from 'lucide-react';
 
 import { FeedAdCard } from '../components/ads/FeedAdCard';
 import { TopQuickActions } from '../components/home/TopQuickActions';
+import { DynamicLiveModulesSection } from '../components/home/DynamicLiveModulesSection';
 import { RecentlyViewedBar, recordRecentlyViewed } from '../components/common/RecentlyViewedBar';
 import { FavoritesBar } from '../components/common/FavoritesBar';
 import { MansouraEmergencySchedule } from '../components/emergency/MansouraEmergencySchedule';
@@ -429,7 +431,15 @@ export const HomePage: React.FC<HomePageProps> = ({
             />
 
             {/* Row 3: Quick Platform Discovery Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <button
+                type="button"
+                onClick={() => navigateTo({ page: 'trains' })}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-2xl bg-gradient-to-l from-emerald-50 to-amber-50/60 dark:from-emerald-950/60 dark:to-slate-900 border border-emerald-200/80 dark:border-emerald-800/60 hover:border-emerald-500 text-xs font-black text-emerald-900 dark:text-emerald-100 cursor-pointer active:scale-[0.98] transition-all"
+              >
+                <TrainFront className="w-4 h-4 text-emerald-700 dark:text-amber-400 shrink-0" />
+                <span className="truncate">مواعيد القطارات</span>
+              </button>
               <button
                 type="button"
                 onClick={() => navigateTo({ page: 'charity' })}
@@ -457,7 +467,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 onClick={() => setIsCustomizeOpen(true)}
-                className="flex items-center gap-2 px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all"
+                className="col-span-2 sm:col-span-1 flex items-center justify-center sm:justify-start gap-2 px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all"
               >
                 <SlidersHorizontal className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <span className="truncate">ترتيب الرئيسية</span>
@@ -484,6 +494,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         onSelectCategory={handleOpenCategory}
         onOpenAddService={onOpenAddService}
       />
+
+      {/* Real-time Admin Live Modules (home_top placement) */}
+      <DynamicLiveModulesSection placement="home_top" />
 
       {/* Live Homepage Search Results when user types */}
       {searchQuery.trim() && (
@@ -532,6 +545,9 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* Customizable Homepage Widgets */}
       {widgetOrder.map(widgetId => renderWidget(widgetId))}
+
+      {/* Real-time Admin Live Modules (home_middle placement) */}
+      <DynamicLiveModulesSection placement="home_middle" />
 
       {/* Customize Home Modal */}
       <CustomizeHomeModal isOpen={isCustomizeOpen} onClose={() => setIsCustomizeOpen(false)} />

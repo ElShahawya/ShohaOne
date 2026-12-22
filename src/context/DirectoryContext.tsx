@@ -10,7 +10,8 @@ import {
   deleteDoc,
   increment,
   query,
-  orderBy
+  orderBy,
+  where
 } from 'firebase/firestore';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { db, auth, loginWithGoogle, completeGoogleRedirect, loginWithEmailPassword, registerWithEmailPassword, logoutUser, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -973,7 +974,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           getDocs(collection(db, 'reviews')).catch(() => null),
           getDocs(collection(db, 'verification_badges')).catch(() => null),
           getDocs(collection(db, 'humanitarian_requests')).catch(() => null),
-          getDocs(collection(db, 'donors_directory')).catch(() => null),
+          getDocs(query(collection(db, 'donors_directory'), where('isPublic', '==', true))).catch(() => null),
           getDocs(collection(db, 'suggestions')).catch(() => null),
           getDocs(collection(db, 'platform_credits')).catch(() => null),
           getDocs(collection(db, 'mansoura_schedule')).catch(() => null)
@@ -1478,6 +1479,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const newReview: Review = {
       ...rev,
       id,
+      userId: auth?.currentUser?.uid || rev.userId,
       status: isAutoApproved ? 'approved' : 'pending',
       createdAt: new Date().toISOString()
     };

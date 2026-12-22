@@ -31,28 +31,26 @@ service cloud.firestore {
               incoming()[field] == existing().get(field, 0) + 1);
     }
 
-    function ownerEmail() {
-      return get(/databases/$(database)/documents/config/owner).data.email;
-    }
-
     function isOwner() {
       return isSignedIn() &&
              request.auth.token.email_verified == true &&
-             request.auth.token.email == ownerEmail();
+             exists(/databases/$(database)/documents/config/owner) &&
+             get(/databases/$(database)/documents/config/owner).data.get('email', '') == request.auth.token.email;
     }
 
     function isAdmin() {
       return isOwner() || (
         isSignedIn() &&
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isActive == true &&
-        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role in ['admin', 'moderator']
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('isActive', false) == true &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('role', '') in ['admin', 'moderator']
       );
     }
 
     // Validation helpers
     function isValidCategory(data) {
-      return data.id is string && data.id.size() <= 100 &&
+      return data.keys().size() <= 20 &&
+             data.id is string && data.id.size() <= 100 &&
              data.nameAr is string && data.nameAr.size() <= 100 &&
              data.icon is string && data.icon.size() <= 50 &&
              data.order is number &&
@@ -60,7 +58,8 @@ service cloud.firestore {
     }
 
     function isValidListing(data) {
-      return data.categoryId is string && data.categoryId.size() <= 50 &&
+      return data.keys().size() <= 50 &&
+             data.categoryId is string && data.categoryId.size() <= 50 &&
              data.name is string && data.name.size() <= 150 &&
              data.phone is string && data.phone.size() <= 30 &&
              data.address is string && data.address.size() <= 300 &&
@@ -68,103 +67,189 @@ service cloud.firestore {
     }
 
     function isValidBloodDonor(data) {
-      return data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+      return data.keys().hasOnly(['id', 'name', 'bloodGroup', 'phone', 'showPhonePublicly', 'area', 'isAvailable', 'consentGiven', 'lastDonatedDate', 'notes', 'userId', 'createdAt', 'updatedAt']) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
              data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] &&
              data.phone is string && data.phone.size() <= 30 &&
              data.isAvailable is bool &&
              data.consentGiven == true &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('showPhonePublicly' in data) || data.showPhonePublicly is bool) &&
+             (!('area' in data) || (data.area is string && data.area.size() <= 120)) &&
+             (!('lastDonatedDate' in data) || (data.lastDonatedDate is string && data.lastDonatedDate.size() <= 40)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40)) &&
              (!('userId' in data) || data.userId == request.auth.uid);
     }
 
     function isValidBloodRequest(data) {
-      return data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] &&
+      return data.keys().hasOnly(['id', 'patientName', 'bloodGroup', 'unitsNeeded', 'hospital', 'contactPhone', 'status', 'notes', 'createdAt']) &&
+             data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] &&
              data.hospital is string && data.hospital.size() <= 200 &&
              data.contactPhone is string && data.contactPhone.size() <= 30 &&
-             data.status in ['urgent', 'fulfilled', 'closed'];
+             data.status in ['urgent', 'fulfilled', 'closed'] &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('patientName' in data) || (data.patientName is string && data.patientName.size() <= 120)) &&
+             (!('unitsNeeded' in data) || (data.unitsNeeded is number && data.unitsNeeded >= 1 && data.unitsNeeded <= 50)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 600)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40));
     }
 
     function isValidServiceRequest(data) {
-      return data.applicantPhone is string && data.applicantPhone.size() <= 30 &&
+      return data.keys().hasOnly(['id', 'applicantName', 'applicantPhone', 'categoryId', 'subcategoryId', 'serviceName', 'specialty', 'phone', 'whatsapp', 'address', 'workingHours', 'notes', 'imageUrl', 'status', 'createdAt']) &&
+             data.applicantPhone is string && data.applicantPhone.size() <= 30 &&
              data.categoryId is string && data.categoryId.size() <= 50 &&
              data.serviceName is string && data.serviceName.size() <= 150 &&
              data.phone is string && data.phone.size() <= 30 &&
-             data.status == 'pending';
+             data.status == 'pending' &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('applicantName' in data) || (data.applicantName is string && data.applicantName.size() <= 120)) &&
+             (!('subcategoryId' in data) || (data.subcategoryId is string && data.subcategoryId.size() <= 60)) &&
+             (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 120)) &&
+             (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 30)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+             (!('workingHours' in data) || (data.workingHours is string && data.workingHours.size() <= 160)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 800)) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40));
     }
 
     function isValidReport(data) {
-      return data.listingId is string && data.listingId.size() <= 100 &&
+      return data.keys().hasOnly(['id', 'listingId', 'listingName', 'reportType', 'details', 'contactPhone', 'status', 'createdAt']) &&
+             data.listingId is string && data.listingId.size() <= 100 &&
              data.reportType is string && data.reportType.size() <= 50 &&
              data.details is string && data.details.size() <= 600 &&
-             data.status == 'pending';
+             data.status == 'pending' &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('listingName' in data) || (data.listingName is string && data.listingName.size() <= 150)) &&
+             (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 30)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40));
     }
 
     function isValidReview(data) {
-      return data.listingId is string && data.listingId.size() <= 100 &&
+      return data.keys().hasOnly(['id', 'listingId', 'userName', 'userId', 'rating', 'comment', 'status', 'createdAt']) &&
+             data.listingId is string && data.listingId.size() <= 100 &&
              data.userName is string && data.userName.size() <= 100 &&
+             data.userId is string && data.userId == request.auth.uid &&
              data.rating is number && data.rating >= 1 && data.rating <= 5 &&
-             data.comment is string && data.comment.size() <= 500;
+             data.comment is string && data.comment.size() <= 500 &&
+             data.status in ['pending', 'approved'] &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40));
     }
 
     function isValidEmergencyNumber(data) {
-      return data.titleAr is string && data.titleAr.size() <= 100 &&
+      return data.keys().hasOnly(['id', 'titleAr', 'phone', 'category', 'descriptionAr', 'order']) &&
+             data.titleAr is string && data.titleAr.size() <= 100 &&
              data.phone is string && data.phone.size() <= 30 &&
              data.category is string && data.category.size() <= 50 &&
-             data.order is number;
+             data.order is number &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('descriptionAr' in data) || (data.descriptionAr is string && data.descriptionAr.size() <= 400));
     }
 
     function isValidCharity(data) {
-      return data.title is string && data.title.size() <= 150 &&
+      return data.keys().hasOnly(['id', 'title', 'type', 'description', 'contactPerson', 'phone', 'address', 'privacyNotice', 'isActive', 'createdAt']) &&
+             data.title is string && data.title.size() <= 150 &&
              data.type is string && data.type.size() <= 50 &&
              data.description is string && data.description.size() <= 1000 &&
              data.phone is string && data.phone.size() <= 30 &&
-             data.isActive is bool;
+             data.isActive is bool &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('contactPerson' in data) || (data.contactPerson is string && data.contactPerson.size() <= 120)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+             (!('privacyNotice' in data) || (data.privacyNotice is string && data.privacyNotice.size() <= 500)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40));
     }
 
     function isValidAdminMessage(data) {
-      return data.senderName is string && data.senderName.size() <= 120 &&
+      return data.keys().hasOnly(['id', 'senderName', 'senderPhone', 'senderEmail', 'userId', 'topic', 'subject', 'message', 'status', 'createdAt', 'updatedAt', 'isRead']) &&
+             data.senderName is string && data.senderName.size() <= 120 &&
              data.senderPhone is string && data.senderPhone.size() <= 30 &&
              data.message is string && data.message.size() <= 2000 &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('senderEmail' in data) || (data.senderEmail is string && data.senderEmail.size() <= 160)) &&
+             (!('topic' in data) || (data.topic is string && data.topic.size() <= 40)) &&
+             (!('subject' in data) || (data.subject is string && data.subject.size() <= 200)) &&
+             (!('status' in data) || data.status == 'new') &&
+             (!('isRead' in data) || data.isRead == false) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40)) &&
              (!('userId' in data) || data.userId == request.auth.uid);
     }
 
     function isValidSuggestion(data) {
-      return data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+      return data.keys().hasOnly(['id', 'title', 'description', 'category', 'authorName', 'userId', 'status', 'upvotes', 'votedUsers', 'createdAt', 'updatedAt']) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
              data.description is string && data.description.size() <= 1000 &&
              data.get('upvotes', 0) == 0 &&
-             data.get('votedUsers', []) == [];
+             data.get('votedUsers', []) == [] &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('category' in data) || (data.category is string && data.category.size() <= 60)) &&
+             (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 120)) &&
+             (!('userId' in data) || data.userId == request.auth.uid) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
     }
 
     function isValidHumanitarian(data) {
-      return data.title is string && data.title.size() <= 200 &&
+      return data.keys().hasOnly(['id', 'title', 'requestType', 'category', 'beneficiaryName', 'contactPhone', 'areaOrVillage', 'description', 'donorDetails', 'amountNeeded', 'urgency', 'privacy', 'documents', 'status', 'isPubliclyVisible', 'applicantUserId', 'userId', 'createdAt', 'updatedAt']) &&
+             data.title is string && data.title.size() <= 200 &&
              data.category is string && data.category.size() <= 50 &&
              data.contactPhone is string && data.contactPhone.size() <= 30 &&
              data.description is string && data.description.size() <= 1000 &&
              data.urgency in ['critical', 'high', 'normal'] &&
-             (!('userId' in data) || data.userId == request.auth.uid);
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('requestType' in data) || (data.requestType is string && data.requestType.size() <= 30)) &&
+             (!('beneficiaryName' in data) || (data.beneficiaryName is string && data.beneficiaryName.size() <= 120)) &&
+             (!('areaOrVillage' in data) || (data.areaOrVillage is string && data.areaOrVillage.size() <= 120)) &&
+             (!('donorDetails' in data) || (data.donorDetails is string && data.donorDetails.size() <= 600)) &&
+             (!('amountNeeded' in data) || (data.amountNeeded is number && data.amountNeeded >= 0 && data.amountNeeded <= 10000000)) &&
+             (!('privacy' in data) || (data.privacy is string && data.privacy.size() <= 30)) &&
+             (!('documents' in data) || (data.documents is list && data.documents.size() <= 10)) &&
+             (!('isPubliclyVisible' in data) || data.isPubliclyVisible is bool) &&
+             (!('applicantUserId' in data) || data.applicantUserId == request.auth.uid) &&
+             (!('userId' in data) || data.userId == request.auth.uid) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
     }
 
     function isValidDonorEntry(data) {
-      return data.donorName is string && data.donorName.size() <= 120 &&
+      return data.keys().hasOnly(['id', 'donorName', 'donorType', 'donationCategory', 'donationDetails', 'area', 'isPublic', 'isAnonymous', 'status', 'safeContactMethod', 'phone', 'whatsapp', 'userId', 'createdAt', 'updatedAt']) &&
+             data.donorName is string && data.donorName.size() <= 120 &&
              data.donationCategory is string && data.donationCategory.size() <= 40 &&
              data.donationDetails is string && data.donationDetails.size() <= 1000 &&
              data.area is string && data.area.size() <= 120 &&
              data.isPublic is bool && data.isAnonymous is bool &&
              data.status in ['available', 'paused', 'fulfilled'] &&
-             (!('phone' in data) || (data.phone is string && data.phone.size() <= 30));
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('donorType' in data) || (data.donorType is string && data.donorType.size() <= 30)) &&
+             (!('safeContactMethod' in data) || (data.safeContactMethod is string && data.safeContactMethod.size() <= 30)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+             (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 30)) &&
+             (!('userId' in data) || data.userId == request.auth.uid) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
     }
 
     function isValidClaim(data) {
-      return data.listingId is string && data.listingId.size() <= 100 &&
+      return data.keys().hasOnly(['id', 'listingId', 'listingName', 'ownerName', 'contactPhone', 'proofNotes', 'applicantUserId', 'status', 'createdAt', 'updatedAt']) &&
+             data.listingId is string && data.listingId.size() <= 100 &&
              data.listingName is string && data.listingName.size() <= 150 &&
              data.ownerName is string && data.ownerName.size() <= 120 &&
              data.contactPhone is string && data.contactPhone.size() <= 30 &&
              data.proofNotes is string && data.proofNotes.size() <= 1500 &&
              data.applicantUserId is string && data.applicantUserId == request.auth.uid &&
-             data.status == 'pending';
+             data.status == 'pending' &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
     }
 
     function isValidCommunityPage(data) {
-      return data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+      return data.keys().size() <= 20 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
              data.url is string && data.url.size() >= 8 && data.url.size() <= 500 && data.url.matches('^https?://.*') &&
              data.isActive is bool &&
              data.isVerified is bool &&
@@ -252,6 +337,9 @@ service cloud.firestore {
              data.customerId is string && data.customerId == request.auth.uid &&
              data.items is list && data.items.size() >= 1 && data.items.size() <= 100 &&
              data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 10000000 &&
+             (!('deliveryFee' in data) || (data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 100000)) &&
+             (!('cashbackUsed' in data) || (data.cashbackUsed is number && data.cashbackUsed >= 0 && data.cashbackUsed <= 1000000)) &&
+             (!('cashbackEarned' in data) || (data.cashbackEarned is number && data.cashbackEarned >= 0 && data.cashbackEarned <= 1000000)) &&
              data.total is number && data.total >= 0 && data.total <= 10000000 &&
              data.createdAt is string && data.createdAt.size() <= 40 &&
              data.updatedAt is string && data.updatedAt.size() <= 40 &&
@@ -263,9 +351,12 @@ service cloud.firestore {
              data.doctorListingId is string && isValidId(data.doctorListingId) &&
              exists(/databases/$(database)/documents/listings/$(data.doctorListingId)) &&
              (!('doctorOwnerId' in data) || data.doctorOwnerId == get(/databases/$(database)/documents/listings/$(data.doctorListingId)).data.get('ownerUserId', '')) &&
+             (!('doctorName' in data) || (data.doctorName is string && data.doctorName.size() <= 150)) &&
              data.patientName is string && data.patientName.size() <= 120 &&
              data.patientPhone is string && data.patientPhone.size() <= 30 &&
              data.date is string && data.date.size() <= 30 &&
+             (!('timeSlot' in data) || (data.timeSlot is string && data.timeSlot.size() <= 40)) &&
+             (!('queueNumber' in data) || (data.queueNumber is number && data.queueNumber >= 1 && data.queueNumber <= 1000)) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
              data.patientId is string && data.patientId == request.auth.uid &&
              data.createdAt is string && data.createdAt.size() <= 40 &&
@@ -312,7 +403,11 @@ service cloud.firestore {
       return data.keys().hasOnly(['ownerId', 'activityType', 'activityLocked', 'businessName', 'customActivityName', 'setupWelcomeDismissed', 'items', 'clients', 'records', 'ledger', 'debts', 'suppliers', 'staff', 'updatedAt']) &&
              data.ownerId == request.auth.uid &&
              data.activityType is string && data.activityType.size() <= 40 &&
+             (!('activityLocked' in data) || data.activityLocked is bool) &&
              (!('businessName' in data) || (data.businessName is string && data.businessName.size() <= 150)) &&
+             (!('customActivityName' in data) || (data.customActivityName is string && data.customActivityName.size() <= 120)) &&
+             (!('setupWelcomeDismissed' in data) || data.setupWelcomeDismissed is bool) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40)) &&
              (!('items' in data) || (data.items is list && data.items.size() <= 500)) &&
              (!('clients' in data) || (data.clients is list && data.clients.size() <= 500)) &&
              (!('records' in data) || (data.records is list && data.records.size() <= 500)) &&
@@ -446,7 +541,7 @@ service cloud.firestore {
     }
 
     match /donors_directory/{donorId} {
-      allow read: if true;
+      allow read: if isAdmin() || existing().get('isPublic', false) == true;
       allow create: if isSignedIn() && isValidId(donorId) && isValidDonorEntry(incoming());
       allow update, delete: if isAdmin() && isValidId(donorId);
     }
@@ -490,7 +585,16 @@ service cloud.firestore {
 
     match /notifications/{notificationId} {
       allow read: if true;
-      allow create, update, delete: if isAdmin() && isValidId(notificationId);
+      allow create, update: if isAdmin() && isValidId(notificationId) &&
+        incoming().keys().hasOnly(['id', 'title', 'body', 'category', 'targetPage', 'senderName', 'createdAt']) &&
+        (!('id' in incoming()) || (incoming().id is string && incoming().id == notificationId)) &&
+        incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160 &&
+        incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 1000 &&
+        incoming().category in ['urgent', 'general', 'news', 'emergency', 'trains', 'offers', 'system'] &&
+        incoming().createdAt is string && incoming().createdAt.size() <= 40 &&
+        (!('targetPage' in incoming()) || (incoming().targetPage is string && incoming().targetPage.size() <= 40)) &&
+        (!('senderName' in incoming()) || (incoming().senderName is string && incoming().senderName.size() <= 100));
+      allow delete: if isAdmin() && isValidId(notificationId);
     }
 
     match /village_news/{newsId} {
@@ -540,12 +644,18 @@ service cloud.firestore {
          incoming().answers.size() <= 100 &&
          incoming().answers.hasAll(existing().answers) &&
          incoming().answers[existing().answers.size()] is map &&
+         incoming().answers[existing().answers.size()].keys().hasOnly(['id', 'authorId', 'authorName', 'body', 'upvotes', 'isOfficial', 'createdAt']) &&
+         (!('id' in incoming().answers[existing().answers.size()]) || (incoming().answers[existing().answers.size()].id is string && incoming().answers[existing().answers.size()].id.size() <= 128)) &&
          incoming().answers[existing().answers.size()].get('authorId', '') == request.auth.uid &&
+         incoming().answers[existing().answers.size()].get('authorName', '') is string &&
+         incoming().answers[existing().answers.size()].get('authorName', '').size() <= 120 &&
          incoming().answers[existing().answers.size()].get('upvotes', -1) == 0 &&
          incoming().answers[existing().answers.size()].get('isOfficial', false) == false &&
          incoming().answers[existing().answers.size()].get('body', '') is string &&
          incoming().answers[existing().answers.size()].get('body', '').size() >= 1 &&
-         incoming().answers[existing().answers.size()].get('body', '').size() <= 1000)
+         incoming().answers[existing().answers.size()].get('body', '').size() <= 1000 &&
+         incoming().answers[existing().answers.size()].get('createdAt', '') is string &&
+         incoming().answers[existing().answers.size()].get('createdAt', '').size() <= 40)
       );
       allow delete: if isAdmin() || (isSignedIn() && existing().authorId == request.auth.uid);
     }
@@ -689,6 +799,49 @@ service cloud.firestore {
         incoming().userId == existing().userId &&
         isValidPushSubscription(incoming());
       allow delete: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+    }
+
+    // Real-time Admin-managed Train Schedules (public read, admin-only validated write)
+    match /train_schedules/{trainId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(trainId) &&
+        incoming().keys().hasOnly(['id', 'trainNumber', 'trainType', 'fromStation', 'toStation', 'departureTime', 'arrivalTime', 'days', 'status', 'delayMinutes', 'notes', 'isActive', 'updatedAt']) &&
+        (!('id' in incoming()) || (incoming().id is string && incoming().id == trainId)) &&
+        incoming().trainNumber is string && incoming().trainNumber.size() >= 1 && incoming().trainNumber.size() <= 30 &&
+        incoming().trainType is string && incoming().trainType.size() <= 40 &&
+        incoming().fromStation is string && incoming().fromStation.size() >= 1 && incoming().fromStation.size() <= 100 &&
+        incoming().toStation is string && incoming().toStation.size() >= 1 && incoming().toStation.size() <= 100 &&
+        incoming().departureTime is string && incoming().departureTime.size() <= 20 &&
+        incoming().days is string && incoming().days.size() <= 80 &&
+        incoming().status in ['on_time', 'delayed', 'cancelled'] &&
+        incoming().isActive is bool &&
+        incoming().updatedAt is string && incoming().updatedAt.size() <= 40 &&
+        (!('arrivalTime' in incoming()) || (incoming().arrivalTime is string && incoming().arrivalTime.size() <= 20)) &&
+        (!('delayMinutes' in incoming()) || (incoming().delayMinutes is number && incoming().delayMinutes >= 0 && incoming().delayMinutes <= 1440)) &&
+        (!('notes' in incoming()) || (incoming().notes is string && incoming().notes.size() <= 500));
+      allow delete: if isAdmin() && isValidId(trainId);
+    }
+
+    // Real-time Admin-managed Dynamic Live Modules (public read, admin-only validated write)
+    match /dynamic_modules/{moduleId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(moduleId) &&
+        incoming().keys().hasOnly(['id', 'title', 'subtitle', 'body', 'moduleType', 'placement', 'accent', 'badgeText', 'actionUrl', 'actionPage', 'items', 'order', 'isActive', 'updatedAt']) &&
+        (!('id' in incoming()) || (incoming().id is string && incoming().id == moduleId)) &&
+        incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160 &&
+        incoming().subtitle is string && incoming().subtitle.size() <= 240 &&
+        incoming().moduleType in ['quick_shortcut', 'info_card', 'schedule_list', 'external_link', 'urgent_alert'] &&
+        incoming().placement in ['home_top', 'home_middle', 'categories'] &&
+        incoming().accent in ['emerald', 'amber', 'rose', 'sky', 'violet'] &&
+        incoming().order is number &&
+        incoming().isActive is bool &&
+        incoming().updatedAt is string && incoming().updatedAt.size() <= 40 &&
+        (!('body' in incoming()) || (incoming().body is string && incoming().body.size() <= 2000)) &&
+        (!('badgeText' in incoming()) || (incoming().badgeText is string && incoming().badgeText.size() <= 40)) &&
+        (!('actionPage' in incoming()) || (incoming().actionPage is string && incoming().actionPage.size() <= 40)) &&
+        (!('actionUrl' in incoming()) || (incoming().actionUrl is string && incoming().actionUrl.size() <= 500 && (incoming().actionUrl == '' || incoming().actionUrl.matches('^https?://.*')))) &&
+        (!('items' in incoming()) || (incoming().items is list && incoming().items.size() <= 50));
+      allow delete: if isAdmin() && isValidId(moduleId);
     }
 
     // Strictly private, owner-isolated workspaces with explicit schema & subcollection allowlists

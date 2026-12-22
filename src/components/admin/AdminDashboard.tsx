@@ -55,7 +55,8 @@ import {
   Lightbulb,
   FileSpreadsheet,
   Newspaper,
-  FileText
+  FileText,
+  TrainFront
 } from 'lucide-react';
 import { useDirectory } from '../../context/DirectoryContext';
 import { apiUrl } from '../../lib/net';
@@ -67,6 +68,7 @@ import {
 } from '../../utils/shahaBackup';
 import { ListingCard } from '../listings/ListingCard';
 import { NewsAdmin } from './NewsAdmin';
+import { LiveOperationsAdminTab } from './LiveOperationsAdminTab';
 import { SiteTextsAdmin } from './SiteTextsAdmin';
 import {
   Listing,
@@ -306,7 +308,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   } = useDirectory();
 
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'overview' | 'listings' | 'requests' | 'reports' | 'categories' | 'ads' | 'news' | 'texts' | 'emergency' | 'blood' | 'charity' | 'badges' | 'aid' | 'messages' | 'community_pages' | 'reviews' | 'users' | 'admins' | 'audit' | 'settings' | 'claims' | 'suggestions' | 'quality' | 'import' | 'flags' | 'platform_credits' | 'mansoura_schedule'
+    'overview' | 'live_ops' | 'listings' | 'requests' | 'reports' | 'categories' | 'ads' | 'news' | 'texts' | 'emergency' | 'blood' | 'charity' | 'badges' | 'aid' | 'messages' | 'community_pages' | 'reviews' | 'users' | 'admins' | 'audit' | 'settings' | 'claims' | 'suggestions' | 'quality' | 'import' | 'flags' | 'platform_credits' | 'mansoura_schedule'
   >('overview');
 
   const [tabGroupFilter, setTabGroupFilter] = useState<'all' | 'directory' | 'moderation' | 'community' | 'system'>('all');
@@ -944,6 +946,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="flex items-center gap-2 w-max">
               {[
                 { id: 'overview', label: 'الإحصائيات والقيادة', icon: BarChart3, permission: 'manage_overview' as AdminPermission, group: 'all' },
+                { id: 'live_ops', label: 'القطارات والإضافات الفورية', icon: TrainFront, highlight: true, permission: 'manage_overview' as AdminPermission, group: 'all' },
                 { id: 'listings', label: `الأرقام والخدمات (${listings.length})`, icon: ListPlus, permission: 'manage_listings' as AdminPermission, group: 'directory' },
                 { id: 'categories', label: `الأقسام (${categories.length})`, icon: FolderTree, permission: 'manage_categories' as AdminPermission, group: 'directory' },
                 { id: 'ads', label: `الإعلانات والبانرات (${advertisements.length})`, icon: Megaphone, highlight: true, permission: 'manage_ads' as AdminPermission, group: 'directory' },
@@ -3734,6 +3737,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </CustomModal>
             )}
           </div>
+        )}
+
+        {/* ================= LIVE TRAINS, MODULES & INSTANT BROADCASTS TAB ================= */}
+        {activeAdminTab === 'live_ops' && (
+          <LiveOperationsAdminTab onSuccessToast={onSuccessToast} />
         )}
 
         {/* ================= VILLAGE NEWS TAB ================= */}

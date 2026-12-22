@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useDirectory } from '../context/DirectoryContext';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { CategoryIconBadge } from '../components/common/CategoryIcon';
+import { DynamicLiveModulesSection } from '../components/home/DynamicLiveModulesSection';
 import { navigateTo, goBack } from '../utils/navigation';
 import { matchesQuery } from '../utils/search';
 import { recordCategoryInterest, sortCategoriesSmartly } from '../utils/categoryInterest';
@@ -192,6 +193,9 @@ export const CategoriesPage: React.FC = () => {
           })}
         </div>
       </section>
+
+      {/* Admin Live Modules for Categories Page */}
+      <DynamicLiveModulesSection placement="categories" />
 
       {/* 3. Most Used / Personalized Top 4 Bento Showcase (when viewing All without search) */}
       {!isSearchingOrFiltered && topCategories.length > 0 && (

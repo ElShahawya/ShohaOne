@@ -4,11 +4,13 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { DirectoryProvider, useDirectory } from './context/DirectoryContext';
 import { CommunityHubProvider } from './context/CommunityHubContext';
 import { WorkspaceProvider } from './context/WorkspaceContext';
+import { LiveUpdatesProvider, useLiveUpdates } from './context/LiveUpdatesContext';
 import { enableGlobalHorizontalWheelScroll } from './utils/horizontalScroll';
 import { initSecurityShield } from './utils/securityShield';
 import { Header } from './components/layout/Header';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { Footer } from './components/layout/Footer';
+import { LiveBroadcastBanner } from './components/common/LiveBroadcastBanner';
 
 // Pages are code-split so the first paint only loads what the visitor needs.
 const HomePage = lazy(() => import('./pages/HomePage').then(m => ({ default: m.HomePage })));
@@ -29,6 +31,7 @@ const WalletPage = lazy(() => import('./pages/WalletPage').then(m => ({ default:
 const AccountPage = lazy(() => import('./pages/AccountPage').then(m => ({ default: m.AccountPage })));
 const ProviderDashboardPage = lazy(() => import('./pages/ProviderDashboardPage').then(m => ({ default: m.ProviderDashboardPage })));
 const WorkspacePage = lazy(() => import('./pages/WorkspacePage').then(m => ({ default: m.WorkspacePage })));
+const TrainsPage = lazy(() => import('./pages/TrainsPage').then(m => ({ default: m.TrainsPage })));
 const ChatPage = lazy(() => import('./pages/ChatPage').then(m => ({ default: m.ChatPage })));
 
 // Admin & modals are loaded on demand.
@@ -73,6 +76,7 @@ function DirectoryMain() {
   }, []);
 
   // Route State synchronized with Browser URL (History API)
+  const { refreshLiveUpdates } = useLiveUpdates();
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(() => parseCurrentRoute());
 
   // Modals state
@@ -424,11 +428,14 @@ function DirectoryMain() {
         />
       </div>
 
-      {/* Main Pages Container with Innovative Pull-To-Refresh */}
+      {/* Real-time Admin Instant Broadcast Banner */}
+      <LiveBroadcastBanner />
+
+      {/* Main Pages Container with Native Spring Pull-To-Refresh */}
       <PullToRefresh
         onRefresh={async () => {
-          await refreshData();
-          addToast('تم تحديث دليل وبيانات شها بنجاح!', 'info');
+          await Promise.all([refreshData(), refreshLiveUpdates()]);
+          addToast('تم تحديث دليل شها ومواعيد القطارات والتحديثات الفورية بنجاح!', 'info');
         }}
       >
         <main
@@ -647,6 +654,13 @@ function DirectoryMain() {
             <WorkspacePage onShowToast={addToast} />
           </ErrorBoundary>
         )}
+
+        {/* Page 20: LIVE TRAIN SCHEDULES */}
+        {currentRoute.page === 'trains' && (
+          <ErrorBoundary moduleName="مواعيد القطارات">
+            <TrainsPage />
+          </ErrorBoundary>
+        )}
           </motion.div>
         </AnimatePresence>
         </Suspense>
@@ -785,9 +799,11 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <DirectoryProvider>
         <CommunityHubProvider>
-          <WorkspaceProvider>
-            <DirectoryMain />
-          </WorkspaceProvider>
+          <LiveUpdatesProvider>
+            <WorkspaceProvider>
+              <DirectoryMain />
+            </WorkspaceProvider>
+          </LiveUpdatesProvider>
         </CommunityHubProvider>
       </DirectoryProvider>
     </MotionConfig>
