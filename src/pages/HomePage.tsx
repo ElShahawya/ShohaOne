@@ -1,8 +1,6 @@
-import React, { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useDirectory } from '../context/DirectoryContext';
 import { useCommunityHub, DEFAULT_HOME_WIDGETS } from '../context/CommunityHubContext';
-import { useLiveUpdates } from '../context/LiveUpdatesContext';
-import { useSadaqah } from '../context/SadaqahContext';
 import { HeroSearch } from '../components/home/HeroSearch';
 import { EmergencyBanner } from '../components/home/EmergencyBanner';
 import { TodayInShahaCard } from '../components/home/TodayInShahaCard';
@@ -12,7 +10,6 @@ import { CustomizeHomeModal } from '../components/home/CustomizeHomeModal';
 import { ListingCard } from '../components/listings/ListingCard';
 import { CategoryIconBadge } from '../components/common/CategoryIcon';
 import { navigateTo } from '../utils/navigation';
-import { scoreSearchMatch, matchesPhone } from '../utils/search';
 import { recordCategoryInterest, sortCategoriesSmartly } from '../utils/categoryInterest';
 import { Listing } from '../types';
 import {
@@ -21,7 +18,6 @@ import {
   PhoneCall,
   Droplet,
   Layers,
-  X,
   HeartHandshake,
   SlidersHorizontal,
   ShieldCheck,
@@ -81,14 +77,11 @@ export const HomePage: React.FC<HomePageProps> = ({
   onCopyPhone,
   onShowToast
 }) => {
-  const { categories, listings, advertisements, bloodRequests, emergencyNumbers, villageNews, isAdActiveNow } = useDirectory();
-  const { preferences, marketplaceItems, realEstateListings, jobPosts } = useCommunityHub();
-  const { trains } = useLiveUpdates();
-  const { memorials } = useSadaqah();
+  const { categories, listings, advertisements, bloodRequests, isAdActiveNow } = useDirectory();
+  const { preferences } = useCommunityHub();
   const urgentBloodCount = useMemo(() => bloodRequests.filter(r => r.status === 'urgent').length, [bloodRequests]);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchTab, setSearchTab] = useState<'all' | 'services' | 'urgent_trains' | 'market' | 'community'>('all');
   const [secondaryReady, setSecondaryReady] = useState(false);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   const [homeCatGroup, setHomeCatGroup] = useState<'smart' | 'health' | 'commerce' | 'education_pro' | 'community'>('smart');
@@ -98,8 +91,6 @@ export const HomePage: React.FC<HomePageProps> = ({
       setSecondaryReady(true);
     }, 150);
   }, []);
-
-  const deferredQuery = useDeferredValue(searchQuery);
 
   const handleSelectWithHistory = (listing: Listing) => {
     recordRecentlyViewed(listing);
@@ -111,91 +102,6 @@ export const HomePage: React.FC<HomePageProps> = ({
     recordCategoryInterest(catId, 2);
     navigateTo({ page: 'category', categoryId: catId });
   };
-
-  // Unified Arabic-normalized, diacritic-insensitive, synonym & typo-tolerant live homepage search
-  const unifiedSearch = useMemo(() => {
-    const q = deferredQuery.trim();
-    if (!q) {
-      return {
-        categories: [] as typeof categories,
-        listings: [] as Listing[],
-        emergency: [] as typeof emergencyNumbers,
-        trains: [] as typeof trains,
-        memorials: [] as typeof memorials,
-        news: [] as typeof villageNews,
-        market: [] as typeof marketplaceItems,
-        realestate: [] as typeof realEstateListings,
-        jobs: [] as typeof jobPosts,
-        total: 0
-      };
-    }
-
-    const matchedCategories = categories
-      .filter(c => c.isActive !== false)
-      .map(c => ({ c, s: scoreSearchMatch([c.nameAr, c.descriptionAr, ...(c.subcategories || [])], q) }))
-      .filter(x => x.s > 0)
-      .sort((a, b) => b.s - a.s)
-      .map(x => x.c);
-
-    const matchedListings = listings
-      .filter(l => l.status !== 'hidden')
-      .map(l => {
-        const textScore = scoreSearchMatch([l.name, l.titleOrSpecialty, l.subcategoryId, l.address, l.description], q);
-        const phoneHit = matchesPhone(l.phone, q) || matchesPhone(l.whatsapp, q);
-        const s = Math.max(textScore, phoneHit ? 95 : 0) + (l.isVerified ? 4 : 0);
-        return { l, s };
-      })
-      .filter(x => x.s > 0)
-      .sort((a, b) => b.s - a.s)
-      .map(x => x.l);
-
-    const matchedEmergency = emergencyNumbers.filter(
-      em => scoreSearchMatch([em.titleAr, em.descriptionAr, 'طوارئ اسعاف نجده مطافي'], q) > 0 || matchesPhone(em.phone, q)
-    );
-
-    const matchedTrains = trains.filter(
-      t => t.isActive && scoreSearchMatch([`قطار ${t.trainNumber}`, t.fromStation, t.toStation, t.trainType, t.notes, 'قطارات محطه'], q) > 0
-    );
-
-    const matchedMemorials = memorials.filter(
-      m => m.status === 'approved' && scoreSearchMatch([m.fullName, m.relationNote, m.bio, 'صدقه جاريه متوفي دعاء'], q) > 0
-    );
-
-    const matchedNews = villageNews.filter(n => scoreSearchMatch([n.title, n.summary, n.content], q) > 0).slice(0, 4);
-    const matchedMarket = marketplaceItems
-      .filter(m => m.status === 'active' && scoreSearchMatch([m.title, m.description], q) > 0)
-      .slice(0, 4);
-    const matchedRealEstate = realEstateListings
-      .filter(r => r.status === 'active' && scoreSearchMatch([r.title, r.location, r.description], q) > 0)
-      .slice(0, 4);
-    const matchedJobs = jobPosts
-      .filter(j => j.status === 'active' && scoreSearchMatch([j.title, j.companyOrPerson, j.requirements], q) > 0)
-      .slice(0, 4);
-
-    const total =
-      matchedCategories.length +
-      matchedListings.length +
-      matchedEmergency.length +
-      matchedTrains.length +
-      matchedMemorials.length +
-      matchedNews.length +
-      matchedMarket.length +
-      matchedRealEstate.length +
-      matchedJobs.length;
-
-    return {
-      categories: matchedCategories,
-      listings: matchedListings,
-      emergency: matchedEmergency,
-      trains: matchedTrains,
-      memorials: matchedMemorials,
-      news: matchedNews,
-      market: matchedMarket,
-      realestate: matchedRealEstate,
-      jobs: matchedJobs,
-      total
-    };
-  }, [deferredQuery, categories, listings, emergencyNumbers, trains, memorials, villageNews, marketplaceItems, realEstateListings, jobPosts]);
 
   const featuredListings = useMemo(
     () =>
@@ -672,228 +578,6 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* Real-time Admin Live Modules (home_top placement) */}
       <DynamicLiveModulesSection placement="home_top" />
-
-      {/* Live Unified Homepage Search Results when user types */}
-      {searchQuery.trim() && (
-        <section className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 border border-emerald-200 dark:border-emerald-900/60 shadow-xl space-y-4 animate-fade-in">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <h2 className="font-display text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
-              <span>نتائج البحث الشامل لـ «{searchQuery}»</span>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold tabular-nums">
-                {unifiedSearch.total} نتيجة
-              </span>
-            </h2>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setSearchTab('all');
-              }}
-              className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-            >
-              <span>مسح البحث</span>
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {/* Search Type Filter Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 max-w-full overscroll-x-contain">
-            {[
-              { id: 'all' as const, label: `الكل (${unifiedSearch.total})` },
-              {
-                id: 'services' as const,
-                label: `الخدمات والأقسام (${unifiedSearch.listings.length + unifiedSearch.categories.length})`
-              },
-              {
-                id: 'urgent_trains' as const,
-                label: `طوارئ وقطارات (${unifiedSearch.emergency.length + unifiedSearch.trains.length})`
-              },
-              {
-                id: 'market' as const,
-                label: `سوق وعقار ووظائف (${unifiedSearch.market.length + unifiedSearch.realestate.length + unifiedSearch.jobs.length})`
-              },
-              {
-                id: 'community' as const,
-                label: `أخبار وصدقة جارية (${unifiedSearch.news.length + unifiedSearch.memorials.length})`
-              }
-            ].map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSearchTab(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  searchTab === tab.id
-                    ? 'bg-emerald-700 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {unifiedSearch.total > 0 ? (
-            <div className="space-y-5">
-              {/* Matching Categories */}
-              {(searchTab === 'all' || searchTab === 'services') && unifiedSearch.categories.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-xs font-black text-emerald-700 dark:text-emerald-400">الأقسام المطابقة</div>
-                  <div className="flex flex-wrap gap-2">
-                    {unifiedSearch.categories.slice(0, 6).map(cat => (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => handleOpenCategory(cat.id)}
-                        className="inline-flex items-center gap-2 px-3 py-2 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-800/60 hover:border-emerald-500 text-xs font-black text-emerald-900 dark:text-emerald-200 cursor-pointer"
-                      >
-                        <CategoryIconBadge category={cat} size="sm" />
-                        <span>{cat.nameAr}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Matching Emergency & Trains */}
-              {(searchTab === 'all' || searchTab === 'urgent_trains') &&
-                (unifiedSearch.emergency.length > 0 || unifiedSearch.trains.length > 0) && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {unifiedSearch.emergency.slice(0, 4).map(em => (
-                      <a
-                        key={em.id}
-                        href={`tel:${em.phone}`}
-                        className="rounded-2xl bg-rose-50/80 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 p-3 flex items-center justify-between gap-2 hover:border-rose-500 transition-colors"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-black text-rose-900 dark:text-rose-200 truncate">{em.titleAr}</div>
-                          <div className="text-[11px] text-rose-700/80 dark:text-rose-300/80 truncate">{em.descriptionAr}</div>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-xl bg-rose-600 text-white font-mono text-xs font-black shrink-0" dir="ltr">
-                          {em.phone}
-                        </span>
-                      </a>
-                    ))}
-                    {unifiedSearch.trains.slice(0, 4).map(t => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => navigateTo({ page: 'trains' })}
-                        className="rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 p-3 flex items-center justify-between gap-2 text-right hover:border-emerald-500 cursor-pointer transition-colors"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-black text-slate-900 dark:text-white truncate">
-                            قطار {t.trainNumber} ({t.fromStation} ← {t.toStation})
-                          </div>
-                          <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold">
-                            قيام {t.departureTime} • {t.trainType}
-                          </div>
-                        </div>
-                        <TrainFront className="w-4 h-4 text-emerald-700 dark:text-amber-300 shrink-0" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-              {/* Matching Listings */}
-              {(searchTab === 'all' || searchTab === 'services') && unifiedSearch.listings.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-xs font-black text-slate-700 dark:text-slate-300">
-                    الأرقام والخدمات ({unifiedSearch.listings.length})
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {unifiedSearch.listings.slice(0, 12).map(listing => (
-                      <ListingCard
-                        key={listing.id}
-                        listing={listing}
-                        onOpenDetails={handleSelectWithHistory}
-                        onCopyPhone={onCopyPhone}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Matching Market, Real Estate & Jobs */}
-              {(searchTab === 'all' || searchTab === 'market') &&
-                (unifiedSearch.market.length > 0 || unifiedSearch.realestate.length > 0 || unifiedSearch.jobs.length > 0) && (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {unifiedSearch.market.map(m => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => navigateTo({ page: 'marketplace' })}
-                        className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-right hover:border-amber-400 cursor-pointer"
-                      >
-                        <div className="text-[10px] font-black text-amber-600">سوق شها</div>
-                        <div className="text-xs font-black text-slate-900 dark:text-white truncate">{m.title}</div>
-                      </button>
-                    ))}
-                    {unifiedSearch.realestate.map(r => (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => navigateTo({ page: 'realestate' })}
-                        className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-right hover:border-emerald-400 cursor-pointer"
-                      >
-                        <div className="text-[10px] font-black text-emerald-600">عقارات شها</div>
-                        <div className="text-xs font-black text-slate-900 dark:text-white truncate">{r.title}</div>
-                      </button>
-                    ))}
-                    {unifiedSearch.jobs.map(j => (
-                      <button
-                        key={j.id}
-                        type="button"
-                        onClick={() => navigateTo({ page: 'jobs' })}
-                        className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-right hover:border-sky-400 cursor-pointer"
-                      >
-                        <div className="text-[10px] font-black text-sky-600">وظائف شها</div>
-                        <div className="text-xs font-black text-slate-900 dark:text-white truncate">{j.title}</div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-              {/* Matching News & Sadaqah Memorials */}
-              {(searchTab === 'all' || searchTab === 'community') &&
-                (unifiedSearch.news.length > 0 || unifiedSearch.memorials.length > 0) && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {unifiedSearch.memorials.slice(0, 4).map(mem => (
-                      <button
-                        key={mem.id}
-                        type="button"
-                        onClick={() => navigateTo({ page: 'sadaqah', memorialId: mem.id })}
-                        className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 p-3 text-right hover:border-emerald-500 cursor-pointer"
-                      >
-                        <div className="text-[10px] font-black text-emerald-700 dark:text-amber-300">صدقة جارية</div>
-                        <div className="text-xs font-black text-slate-900 dark:text-white truncate">{mem.fullName}</div>
-                      </button>
-                    ))}
-                    {unifiedSearch.news.map(n => (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={() => navigateTo({ page: 'news', articleId: n.id })}
-                        className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-right hover:border-amber-400 cursor-pointer"
-                      >
-                        <div className="text-[10px] font-black text-amber-600">أخبار شها</div>
-                        <div className="text-xs font-black text-slate-900 dark:text-white truncate">{n.title}</div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-            </div>
-          ) : (
-            <div className="py-8 text-center space-y-2">
-              <p className="text-slate-600 dark:text-slate-300 text-xs font-bold">
-                لا توجد نتائج مطابقة لـ «{searchQuery}» حالياً.
-              </p>
-              <p className="text-[11px] text-slate-400">
-                جرب البحث بكلمة أقصر مثل: دكتور، صيدلية، قطار، إسعاف، أو صدقة جارية.
-              </p>
-            </div>
-          )}
-        </section>
-      )}
 
       {/* Bookmarked Favorites & Recently Viewed */}
       <div id="favorites-section" className="scroll-mt-28">
