@@ -12,13 +12,17 @@ import {
   Building,
   Briefcase,
   HelpCircle,
-  Droplet
+  Droplet,
+  TrainFront,
+  Heart
 } from 'lucide-react';
 import { useDirectory } from '../../context/DirectoryContext';
 import { useCommunityHub } from '../../context/CommunityHubContext';
+import { useLiveUpdates } from '../../context/LiveUpdatesContext';
+import { useSadaqah } from '../../context/SadaqahContext';
 import { Listing } from '../../types';
 import { navigateTo } from '../../utils/navigation';
-import { matchesQuery, matchesPhone } from '../../utils/search';
+import { matchesQuery, matchesPhone, scoreSearchMatch } from '../../utils/search';
 import { IconicVerifiedBadge } from './IconicVerifiedBadge';
 
 interface SpotlightSearchModalProps {
@@ -54,6 +58,9 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
     questions
   } = useCommunityHub();
 
+  const { trains } = useLiveUpdates();
+  const { memorials } = useSadaqah();
+
   const [query, setQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<SearchTab>('all');
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -80,25 +87,30 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
   const filteredCategories = useMemo(() => {
     if (!trimmed) return [];
     return categories
-      .filter(c => c.isActive !== false && (matchesQuery(c.nameAr, trimmed) || matchesQuery(c.descriptionAr, trimmed)))
-      .slice(0, 4);
+      .filter(c => c.isActive !== false)
+      .map(c => ({ c, s: scoreSearchMatch([c.nameAr, c.descriptionAr, ...(c.subcategories || [])], trimmed) }))
+      .filter(x => x.s > 0)
+      .sort((a, b) => b.s - a.s)
+      .slice(0, 4)
+      .map(x => x.c);
   }, [categories, trimmed]);
 
   const filteredListings = useMemo(() => {
     if (!trimmed) return listings.filter(l => l.status !== 'hidden').slice(0, 5);
     return listings
-      .filter(l => {
-        if (l.status === 'hidden') return false;
-        return (
-          matchesQuery(l.name, trimmed) ||
-          matchesQuery(l.titleOrSpecialty, trimmed) ||
-          matchesPhone(l.phone, trimmed) ||
-          matchesQuery(l.address, trimmed) ||
-          matchesQuery(l.description, trimmed) ||
-          matchesQuery(l.subcategoryId, trimmed)
-        );
+      .filter(l => l.status !== 'hidden')
+      .map(l => {
+        const s =
+          Math.max(
+            scoreSearchMatch([l.name, l.titleOrSpecialty, l.subcategoryId, l.address, l.description], trimmed),
+            matchesPhone(l.phone, trimmed) || matchesPhone(l.whatsapp, trimmed) ? 95 : 0
+          ) + (l.isVerified ? 4 : 0);
+        return { l, s };
       })
-      .slice(0, 8);
+      .filter(x => x.s > 0)
+      .sort((a, b) => b.s - a.s)
+      .slice(0, 8)
+      .map(x => x.l);
   }, [listings, trimmed]);
 
   const filteredNews = useMemo(() => {
@@ -150,6 +162,20 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
     );
   }, [bloodRequests, trimmed]);
 
+  const filteredTrains = useMemo(() => {
+    if (!trimmed) return [];
+    return trains
+      .filter(t => t.isActive && scoreSearchMatch([`قطار ${t.trainNumber}`, t.fromStation, t.toStation, t.trainType, 'قطارات محطه'], trimmed) > 0)
+      .slice(0, 4);
+  }, [trains, trimmed]);
+
+  const filteredMemorials = useMemo(() => {
+    if (!trimmed) return [];
+    return memorials
+      .filter(m => m.status === 'approved' && scoreSearchMatch([m.fullName, m.relationNote, m.bio, 'صدقه جاريه متوفي دعاء'], trimmed) > 0)
+      .slice(0, 4);
+  }, [memorials, trimmed]);
+
   const filteredQuestions = useMemo(() => {
     if (!trimmed) return [];
     return questions
@@ -176,8 +202,8 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
     (showListings ? filteredListings.length + filteredCategories.length : 0) +
     (showNewsAds ? filteredNews.length + filteredAds.length : 0) +
     (showMarketJobs ? filteredMarket.length + filteredRealEstate.length + filteredJobs.length : 0) +
-    (showEmergencyBlood ? filteredEmergency.length + filteredBlood.length : 0) +
-    (showCommunity ? filteredQuestions.length + filteredPages.length : 0);
+    (showEmergencyBlood ? filteredEmergency.length + filteredBlood.length + filteredTrains.length : 0) +
+    (showCommunity ? filteredQuestions.length + filteredPages.length + filteredMemorials.length : 0);
 
   const tabs: { id: SearchTab; label: string }[] = [
     { id: 'all', label: 'الكل' },
@@ -455,9 +481,53 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
             </div>
           )}
 
-          {showCommunity && (filteredQuestions.length > 0 || filteredPages.length > 0) && (
+          {showEmergencyBlood && filteredTrains.length > 0 && (
             <div className="space-y-2">
-              <div className="text-[11px] font-black text-slate-500 px-1">اسأل القرية والصفحات المجتمعية</div>
+              <div className="text-[11px] font-black text-emerald-700 dark:text-emerald-400 px-1">مواعيد القطارات</div>
+              {filteredTrains.map(t => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    navigateTo({ page: 'trains' });
+                    onClose();
+                  }}
+                  className="w-full p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800 flex items-center justify-between text-right gap-2 cursor-pointer"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <TrainFront className="w-4 h-4 text-emerald-700 dark:text-amber-300 shrink-0" />
+                    <span className="text-xs font-bold truncate">
+                      قطار {t.trainNumber} ({t.fromStation} ← {t.toStation})
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 shrink-0">
+                    قيام {t.departureTime}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {showCommunity && (filteredQuestions.length > 0 || filteredPages.length > 0 || filteredMemorials.length > 0) && (
+            <div className="space-y-2">
+              <div className="text-[11px] font-black text-slate-500 px-1">المجتمع والصدقة الجارية</div>
+              {filteredMemorials.map(mem => (
+                <button
+                  key={mem.id}
+                  type="button"
+                  onClick={() => {
+                    navigateTo({ page: 'sadaqah', memorialId: mem.id });
+                    onClose();
+                  }}
+                  className="w-full p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800 flex items-center justify-between text-right gap-2 cursor-pointer"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Heart className="w-4 h-4 text-emerald-700 dark:text-amber-300 shrink-0" />
+                    <span className="text-xs font-bold truncate">{mem.fullName}</span>
+                  </div>
+                  <span className="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold shrink-0">صدقة جارية</span>
+                </button>
+              ))}
               {filteredQuestions.map(q => (
                 <button
                   key={q.id}
