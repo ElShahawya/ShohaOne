@@ -21,8 +21,6 @@ import {
   Layers,
   X,
   HeartHandshake,
-  Newspaper,
-  Megaphone,
   SlidersHorizontal,
   ShieldCheck,
   TrainFront,
@@ -477,47 +475,34 @@ export const HomePage: React.FC<HomePageProps> = ({
               onOpenReport={() => (onOpenReport ? onOpenReport() : undefined)}
             />
 
-            {/* Row 3: Quick Platform Discovery Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              <button
-                type="button"
-                onClick={() => navigateTo({ page: 'trains' })}
-                className="flex items-center gap-2 px-3 py-2.5 rounded-2xl bg-gradient-to-l from-emerald-50 to-amber-50/60 dark:from-emerald-950/60 dark:to-slate-900 border border-emerald-200/80 dark:border-emerald-800/60 hover:border-emerald-500 text-xs font-black text-emerald-900 dark:text-emerald-100 cursor-pointer active:scale-[0.98] transition-all"
-              >
-                <TrainFront className="w-4 h-4 text-emerald-700 dark:text-amber-400 shrink-0" />
-                <span className="truncate">مواعيد القطارات</span>
-              </button>
+            {/* Row 3: Non-duplicate Community & Customize Duo */}
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => navigateTo({ page: 'charity' })}
-                className="flex items-center gap-2 px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all"
+                className="flex items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200/70 dark:border-emerald-900/50 hover:border-emerald-500 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all shadow-2xs"
               >
-                <HeartHandshake className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="truncate">المبادرات الخيرية</span>
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="w-7 h-7 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <HeartHandshake className="w-4 h-4" />
+                  </span>
+                  <span className="truncate">المبادرات الخيرية</span>
+                </span>
+                <ArrowLeft className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               </button>
-              <button
-                type="button"
-                onClick={() => navigateTo({ page: 'news' })}
-                className="flex items-center gap-2 px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-amber-400 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all"
-              >
-                <Newspaper className="w-4 h-4 text-amber-600 shrink-0" />
-                <span className="truncate">أخبار شها</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo({ page: 'ads' })}
-                className="flex items-center gap-2 px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-sky-400 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all"
-              >
-                <Megaphone className="w-4 h-4 text-sky-600 shrink-0" />
-                <span className="truncate">العروض والإعلانات</span>
-              </button>
+
               <button
                 type="button"
                 onClick={() => setIsCustomizeOpen(true)}
-                className="col-span-2 sm:col-span-1 flex items-center justify-center sm:justify-start gap-2 px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all"
+                className="flex items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-amber-900/50 hover:border-amber-500 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all shadow-2xs"
               >
-                <SlidersHorizontal className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                <span className="truncate">ترتيب الرئيسية</span>
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="w-7 h-7 rounded-xl bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <SlidersHorizontal className="w-4 h-4" />
+                  </span>
+                  <span className="truncate">ترتيب الرئيسية</span>
+                </span>
+                <ArrowLeft className="w-3.5 h-3.5 text-amber-600 shrink-0" />
               </button>
             </div>
           </section>
@@ -542,43 +527,38 @@ export const HomePage: React.FC<HomePageProps> = ({
         onOpenAddService={onOpenAddService}
       />
 
-      {/* 3. Signature Super-App Quick Services Dock */}
+      {/* 3. Signature Super-App Quick Services Dock (Unique shortcuts, zero duplication) */}
       <section aria-label="الوصول السريع للخدمات الذكية" className="grid grid-cols-5 gap-1.5 sm:gap-3">
         {[
           {
             page: 'trains' as const,
             label: 'القطارات',
             icon: TrainFront,
-            bg: 'from-emerald-600 to-teal-700',
-            ring: 'border-emerald-200/70 dark:border-emerald-800/60'
+            iconBg: 'bg-emerald-950 dark:bg-emerald-900 text-amber-300 border border-emerald-700/50'
           },
           {
             page: 'marketplace' as const,
             label: 'السوق',
             icon: Store,
-            bg: 'from-amber-500 to-orange-600',
-            ring: 'border-amber-200/70 dark:border-amber-800/60'
+            iconBg: 'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60'
           },
           {
             page: 'realestate' as const,
             label: 'العقارات',
             icon: Building,
-            bg: 'from-teal-600 to-emerald-700',
-            ring: 'border-teal-200/70 dark:border-teal-800/60'
+            iconBg: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60'
           },
           {
             page: 'jobs' as const,
             label: 'الوظائف',
             icon: Briefcase,
-            bg: 'from-sky-500 to-blue-700',
-            ring: 'border-sky-200/70 dark:border-sky-800/60'
+            iconBg: 'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/60'
           },
           {
             page: 'orders' as const,
             label: 'الطلبات',
             icon: ShoppingBag,
-            bg: 'from-violet-600 to-indigo-700',
-            ring: 'border-violet-200/70 dark:border-violet-800/60'
+            iconBg: 'bg-slate-100 dark:bg-slate-800 text-emerald-800 dark:text-amber-300 border border-slate-200/80 dark:border-slate-700'
           }
         ].map(item => {
           const Icon = item.icon;
@@ -587,14 +567,14 @@ export const HomePage: React.FC<HomePageProps> = ({
               key={item.page}
               type="button"
               onClick={() => navigateTo({ page: item.page })}
-              className={`rounded-2xl bg-white dark:bg-slate-900 border ${item.ring} p-2 sm:p-3 flex flex-col items-center justify-center gap-1.5 shadow-2xs hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer group`}
+              className="rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800 p-2 sm:p-3 flex flex-col items-center justify-center gap-1.5 shadow-2xs hover:border-emerald-500/80 hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer group"
             >
               <span
-                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br ${item.bg} text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform`}
+                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform ${item.iconBg}`}
               >
                 <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
               </span>
-              <span className="font-display text-[10px] sm:text-xs font-black text-slate-800 dark:text-slate-100 truncate max-w-full">
+              <span className="font-display text-[10px] sm:text-xs font-black text-slate-800 dark:text-slate-100 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 truncate max-w-full transition-colors">
                 {item.label}
               </span>
             </button>

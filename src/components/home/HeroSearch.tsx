@@ -82,22 +82,23 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
     { label: 'صيدليات', id: 'pharmacies', icon: Pill },
     { label: 'مدرسين', id: 'teachers', icon: GraduationCap },
     { label: 'صنايعية', id: 'craftsmen', icon: Wrench },
-    { label: 'سواقين', id: 'transport', icon: Car },
+    { label: 'سواقين', id: 'drivers', icon: Car },
     { label: 'مطاعم', id: 'restaurants', icon: ShoppingBag }
   ];
 
   return (
-    <div className="relative px-4 sm:px-8 pt-5 pb-5 sm:pt-7 sm:pb-7 text-center isolate overflow-hidden rounded-3xl sm:rounded-[2rem] border border-emerald-500/25 bg-gradient-to-br from-[#062823] via-[#0d3b34] to-[#11191d] text-white shadow-xl shadow-emerald-950/15 animate-reveal-up">
+    <div className="relative px-4 sm:px-8 pt-5 pb-5 sm:pt-7 sm:pb-7 text-center isolate overflow-hidden rounded-3xl sm:rounded-[2rem] border border-emerald-400/25 bg-gradient-to-br from-[#05231e] via-[#0b3830] to-[#0f1d1b] text-white shadow-xl shadow-emerald-950/20 animate-reveal-up">
       <div
         className="absolute inset-0 -z-10 pointer-events-none"
         style={{
           background:
-            'radial-gradient(circle at 85% 18%, rgba(245, 158, 11, 0.2) 0%, transparent 44%), radial-gradient(circle at 12% 85%, rgba(16, 185, 129, 0.22) 0%, transparent 48%)'
+            'radial-gradient(circle at 86% 16%, rgba(245, 158, 11, 0.22) 0%, transparent 44%), radial-gradient(circle at 12% 88%, rgba(16, 185, 129, 0.24) 0%, transparent 48%)'
         }}
       />
-      <div className="absolute inset-0 -z-20 brand-pattern opacity-[0.08] pointer-events-none" />
+      <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-amber-400/75 to-transparent pointer-events-none" />
+      <div className="absolute inset-0 -z-20 brand-pattern opacity-[0.07] pointer-events-none" />
 
-      <div className="relative inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-emerald-100 text-[11px] sm:text-xs font-bold mb-3">
+      <div className="relative inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-amber-300/25 backdrop-blur-md text-emerald-50 text-[11px] sm:text-xs font-bold mb-3">
         <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0 animate-pulse" />
         <span>SHAHA ONE | شها ون — المنصة المجتمعية الشاملة</span>
       </div>
@@ -109,7 +110,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
         </span>
       </h1>
 
-      <p className="text-xs sm:text-sm text-emerald-100/80 max-w-xl mx-auto mb-5 font-medium leading-relaxed">
+      <p className="text-xs sm:text-sm text-emerald-100/85 max-w-xl mx-auto mb-5 font-medium leading-relaxed">
         أطباء، صيدليات، محلات، سوق، عقارات، وظائف، أخبار وطوارئ القرية بتجربة سريعة بضغطة واحدة
       </p>
 
