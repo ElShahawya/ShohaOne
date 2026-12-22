@@ -50,6 +50,17 @@ import {
   PlatformCredit,
   EmergencyHospitalSchedule
 } from '../types';
+import { INITIAL_CATEGORIES } from '../data/initialData';
+
+// Official Egyptian national emergency reference numbers (never fabricated local numbers)
+const NATIONAL_EMERGENCY_DEFAULTS: EmergencyNumber[] = [
+  { id: 'em-1', titleAr: 'الإسعاف', phone: '123', category: 'medical', descriptionAr: 'طوارئ الإسعاف المركزي على مدار 24 ساعة', order: 1 },
+  { id: 'em-2', titleAr: 'شرطة النجدة', phone: '122', category: 'security', descriptionAr: 'بلاغات الطوارئ الأمنية والنجدة السريعة', order: 2 },
+  { id: 'em-3', titleAr: 'المطافئ والحماية المدنية', phone: '180', category: 'security', descriptionAr: 'طوارئ الإطفاء والإنقاذ السريع', order: 3 },
+  { id: 'em-4', titleAr: 'طوارئ الكهرباء', phone: '121', category: 'utilities', descriptionAr: 'بلاغات أعطال وانقطاع الكهرباء', order: 4 },
+  { id: 'em-5', titleAr: 'طوارئ المياه والصرف', phone: '125', category: 'utilities', descriptionAr: 'بلاغات أعطال مياه الشرب والصرف الصحي', order: 5 },
+  { id: 'em-6', titleAr: 'طوارئ الغاز الطبيعي', phone: '129', category: 'utilities', descriptionAr: 'بلاغات تسريب الغاز الطبيعي 24 ساعة', order: 6 }
+];
 
 export interface AdminSession {
   token: string;
@@ -262,9 +273,10 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }
 
-  const [categories, setCategories] = useState<Category[]>(() =>
-    readCache('shaha_categories_cache', [])
-  );
+  const [categories, setCategories] = useState<Category[]>(() => {
+    const cached = readCache<Category[]>('shaha_categories_cache', []);
+    return cached.length > 0 ? cached : INITIAL_CATEGORIES;
+  });
 
   const [listings, setListings] = useState<Listing[]>(() =>
     readCache('shaha_listings_cache', [])
@@ -278,9 +290,10 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     readCache('shaha_blood_requests_cache', [])
   );
 
-  const [emergencyNumbers, setEmergencyNumbers] = useState<EmergencyNumber[]>(() =>
-    readCache('shaha_emergency_cache', [])
-  );
+  const [emergencyNumbers, setEmergencyNumbers] = useState<EmergencyNumber[]>(() => {
+    const cached = readCache<EmergencyNumber[]>('shaha_emergency_cache', []);
+    return cached.length > 0 ? cached : NATIONAL_EMERGENCY_DEFAULTS;
+  });
 
   const [charities, setCharities] = useState<CharityInitiative[]>(() =>
     readCache('shaha_charities_cache', [])

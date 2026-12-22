@@ -92,6 +92,9 @@ export async function initFirebaseConfig(): Promise<void> {
       throw new Error(`Failed to load Firebase config: HTTP ${res.status}`);
     }
     const remote = (await res.json()) as Record<string, string>;
+    if (!remote.apiKey || !remote.projectId) {
+      return;
+    }
     try {
       localStorage.setItem('shaha_fb_cfg_v1', JSON.stringify(remote));
     } catch {}

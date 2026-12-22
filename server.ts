@@ -1430,6 +1430,66 @@ app.delete('/api/listings/:id', requireAdmin, requirePermission('manage_listings
   return res.json({ success: true });
 });
 
+// Public Firebase client config endpoint (reads from env or firebase-applet-config.json)
+app.get('/api/firebase-config', (_req, res) => {
+  try {
+    let cfg: Record<string, string> = {};
+    const cfgPath = path.join(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8'));
+    }
+    const payload = {
+      apiKey: process.env.VITE_FIREBASE_API_KEY || cfg.apiKey || '',
+      authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN || cfg.authDomain || '',
+      projectId: process.env.VITE_FIREBASE_PROJECT_ID || cfg.projectId || firebaseProjectId || '',
+      storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || cfg.storageBucket || '',
+      messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || cfg.messagingSenderId || '',
+      appId: process.env.VITE_FIREBASE_APP_ID || cfg.appId || '',
+      databaseId: process.env.VITE_FIREBASE_DATABASE_ID || cfg.firestoreDatabaseId || ''
+    };
+    return res.json(payload);
+  } catch {
+    return res.json({ apiKey: '', projectId: firebaseProjectId || '' });
+  }
+});
+
+// Site texts (dynamic CMS labels) — in-memory/file backed
+let siteTextsStore: Record<string, string> = {};
+app.get('/api/site-texts', (_req, res) => {
+  return res.json({ texts: siteTextsStore });
+});
+app.post('/api/site-texts', requireAdmin, requirePermission('manage_texts'), (req, res) => {
+  const incoming = req.body?.texts;
+  if (!incoming || typeof incoming !== 'object') {
+    return res.status(400).json({ error: 'بيانات النصوص غير صالحة' });
+  }
+  siteTextsStore = { ...siteTextsStore, ...incoming };
+  return res.json({ success: true, texts: siteTextsStore });
+});
+
+// Community Facebook pages endpoints
+let communityPagesStore: any[] = [];
+app.get('/api/community-pages', (_req, res) => {
+  return res.json({ pages: communityPagesStore });
+});
+app.post('/api/community-pages/save', requireAdmin, requirePermission('manage_community_pages'), (req, res) => {
+  const page = req.body?.page || req.body;
+  if (!page || typeof page !== 'object' || !page.name || !page.url) {
+    return res.status(400).json({ error: 'بيانات الصفحة المجتمعية غير مكتملة' });
+  }
+  const id = page.id || `page_${Date.now()}`;
+  const normalized = { ...page, id, updatedAt: new Date().toISOString() };
+  const idx = communityPagesStore.findIndex(p => p.id === id);
+  if (idx >= 0) communityPagesStore[idx] = normalized;
+  else communityPagesStore.push(normalized);
+  return res.json({ success: true, page: normalized });
+});
+app.delete('/api/community-pages/:id', requireAdmin, requirePermission('manage_community_pages'), (req, res) => {
+  const id = req.params.id;
+  communityPagesStore = communityPagesStore.filter(p => p.id !== id);
+  return res.json({ success: true });
+});
+
 // Unknown API routes must not fall through to the SPA HTML response.
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'المسار المطلوب غير موجود' });

@@ -20,7 +20,7 @@ export const Footer: React.FC<FooterProps> = ({
   const siteTexts = useSiteTexts();
 
   return (
-    <footer className="relative overflow-hidden bg-slate-950 text-slate-300 pt-16 pb-12 border-t border-slate-800">
+    <footer className="relative overflow-hidden bg-slate-950 text-slate-300 pt-14 pb-32 md:pb-16 border-t border-slate-800">
       <div className="absolute inset-0 brand-pattern opacity-40 pointer-events-none" aria-hidden="true" />
       <div className="absolute -top-32 left-1/3 w-80 h-80 rounded-full bg-blue-600/10 blur-3xl pointer-events-none" aria-hidden="true" />
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

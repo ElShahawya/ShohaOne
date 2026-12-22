@@ -27,7 +27,9 @@ export const BloodBankSection: React.FC<BloodBankSectionProps> = ({ onSuccessToa
     bloodDonors,
     bloodRequests,
     registerBloodDonor,
-    submitBloodRequest
+    submitBloodRequest,
+    sendAdminMessage,
+    currentUser
   } = useDirectory();
 
   const [selectedBloodGroup, setSelectedBloodGroup] = useState<string>('all');
@@ -38,16 +40,19 @@ export const BloodBankSection: React.FC<BloodBankSectionProps> = ({ onSuccessToa
   const [donorName, setDonorName] = useState('');
   const [donorGroup, setDonorGroup] = useState<'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-'>('O+');
   const [donorPhone, setDonorPhone] = useState('');
+  const [showPhonePublicly, setShowPhonePublicly] = useState(false);
+  const [lastDonatedDate, setLastDonatedDate] = useState('');
   const [donorArea, setDonorArea] = useState('قرية شها');
   const [donorNotes, setDonorNotes] = useState('');
   const [consentGiven, setConsentGiven] = useState(true);
   const [isRegistering, setIsRegistering] = useState(false);
+  const [requestingDonorId, setRequestingDonorId] = useState<string | null>(null);
 
   // Emergency Request State
   const [patientName, setPatientName] = useState('');
   const [reqBloodGroup, setReqBloodGroup] = useState('O+');
   const [unitsNeeded, setUnitsNeeded] = useState(2);
-  const [hospital, setHospital] = useState('مستشفى المنصورة الدولي للطوارئ');
+  const [hospital, setHospital] = useState('مستشفى طوارئ جامعة المنصورة');
   const [reqPhone, setReqPhone] = useState('');
   const [reqNotes, setReqNotes] = useState('');
   const [isRequesting, setIsRequesting] = useState(false);
@@ -63,6 +68,19 @@ export const BloodBankSection: React.FC<BloodBankSectionProps> = ({ onSuccessToa
 
   const urgentRequests = bloodRequests.filter(r => r.status === 'urgent');
 
+  const handleRequestDonorViaAdmin = async (donor: BloodDonor) => {
+    setRequestingDonorId(donor.id);
+    await sendAdminMessage({
+      senderName: currentUser?.displayName || 'طلب تواصل بنك الدم',
+      senderPhone: reqPhone || 'عبر منصة شها ون',
+      topic: 'help_request',
+      subject: `طلب تنسيق تبرع بالدم — فصيلة ${donor.bloodGroup}`,
+      message: `يرجى التنسيق مع المتبرع (${donor.name} - فصيلة ${donor.bloodGroup} - منطقة ${donor.area || 'شها'}) لحالة طارئة مع الحفاظ على خصوصية رقم المتبرع.`
+    });
+    setRequestingDonorId(null);
+    onSuccessToast('تم إرسال طلب التنسيق للإدارة بنجاح — ستتواصل الإدارة مع المتبرع فوراً حفاظاً على خصوصية رقمه.');
+  };
+
   const handleRegisterDonor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!donorName.trim() || !donorPhone.trim() || !consentGiven) return;
@@ -72,6 +90,8 @@ export const BloodBankSection: React.FC<BloodBankSectionProps> = ({ onSuccessToa
       name: donorName.trim(),
       bloodGroup: donorGroup,
       phone: donorPhone.trim(),
+      showPhonePublicly,
+      lastDonatedDate: lastDonatedDate || undefined,
       area: donorArea.trim() || 'شها',
       isAvailable: true,
       consentGiven: true,
@@ -80,10 +100,16 @@ export const BloodBankSection: React.FC<BloodBankSectionProps> = ({ onSuccessToa
     setIsRegistering(false);
 
     if (success) {
-      onSuccessToast('بارك الله فيك! تم تسجيلك في بنك متبرعي الدم بشها.');
+      onSuccessToast(
+        showPhonePublicly
+          ? 'بارك الله فيك! تم تسجيلك في بنك متبرعي الدم بشها.'
+          : 'بارك الله فيك! تم تسجيلك في بنك الدم مع إخفاء رقم هاتفك افتراضياً (التواصل عبر الإدارة فقط).'
+      );
       setShowRegisterDonorModal(false);
       setDonorName('');
       setDonorPhone('');
+      setLastDonatedDate('');
+      setShowPhonePublicly(false);
       setDonorNotes('');
     }
   };
@@ -252,6 +278,12 @@ export const BloodBankSection: React.FC<BloodBankSectionProps> = ({ onSuccessToa
                     <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                     <span>المنطقة: {donor.area || 'شها'}</span>
                   </div>
+                  {donor.lastDonatedDate && (
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>آخر تبرع: {donor.lastDonatedDate}</span>
+                    </div>
+                  )}
                   {donor.notes && (
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">
                       ملاحظة: {donor.notes}
@@ -261,14 +293,30 @@ export const BloodBankSection: React.FC<BloodBankSectionProps> = ({ onSuccessToa
               </div>
 
               <div className="card-footer-strip">
-                <a
-                  href={`tel:${donor.phone}`}
-                  className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm shadow-emerald-600/20 active:scale-95 transition-all"
-                >
-                  <Phone className="w-4 h-4 shrink-0" />
-                  <span>اتصال بالمتبرع</span>
-                  <span dir="ltr" className="tabular-nums opacity-95">({donor.phone})</span>
-                </a>
+                {donor.showPhonePublicly ? (
+                  <a
+                    href={`tel:${donor.phone}`}
+                    className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm shadow-emerald-600/20 active:scale-95 transition-all"
+                  >
+                    <Phone className="w-4 h-4 shrink-0" />
+                    <span>اتصال بالمتبرع</span>
+                    <span dir="ltr" className="tabular-nums opacity-95">({donor.phone})</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={requestingDonorId === donor.id}
+                    onClick={() => handleRequestDonorViaAdmin(donor)}
+                    className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-slate-900 dark:bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all cursor-pointer"
+                  >
+                    <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-300" />
+                    <span>
+                      {requestingDonorId === donor.id
+                        ? 'جارٍ إرسال الطلب للإدارة...'
+                        : 'تواصل عبر الإدارة (الرقم محمي)'}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -368,6 +416,30 @@ export const BloodBankSection: React.FC<BloodBankSectionProps> = ({ onSuccessToa
                   className="w-full px-3 py-2.5 rounded-xl text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  تاريخ آخر تبرع (اختياري)
+                </label>
+                <input
+                  type="date"
+                  value={lastDonatedDate}
+                  onChange={(e) => setLastDonatedDate(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showPhonePublicly}
+                  onChange={(e) => setShowPhonePublicly(e.target.checked)}
+                  className="mt-0.5 rounded accent-emerald-600"
+                />
+                <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 leading-relaxed">
+                  السماح بإظهار رقم هاتفي مباشرة في دليل المتبرعين (افتراضياً يكون الرقم مخفياً ويكون التواصل عن طريق الإدارة فقط لحماية خصوصيتك).
+                </span>
+              </label>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">

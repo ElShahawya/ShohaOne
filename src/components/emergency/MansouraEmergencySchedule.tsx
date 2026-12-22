@@ -347,11 +347,11 @@ export const MansouraEmergencySchedule: React.FC<MansouraEmergencyScheduleProps>
               </span>
             </div>
 
-            <h3 className="font-display text-lg sm:text-xl font-black text-amber-300 flex items-center gap-2.5">
+            <h3 className="font-display text-base sm:text-xl font-black text-amber-300 flex items-center gap-2.5 w-full min-w-0">
               <span className="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center shrink-0">
                 <Building2 className="w-5 h-5 text-rose-400" />
               </span>
-              <span className="truncate">{todayEntry.hospitalName}</span>
+              <span className="min-w-0 flex-1 leading-snug break-words">{todayEntry.hospitalName}</span>
             </h3>
 
             <div className="flex items-center gap-2 flex-wrap pt-0.5">

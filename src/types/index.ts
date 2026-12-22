@@ -173,6 +173,7 @@ export interface BloodDonor {
   name: string;
   bloodGroup: 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
   phone: string;
+  showPhonePublicly?: boolean;
   area: string;
   isAvailable: boolean;
   consentGiven: boolean;

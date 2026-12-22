@@ -9,6 +9,7 @@ export interface NativeTopBarProps {
   subtitle?: string;
   backLabel?: string;
   backRoute?: AppRoute;
+  onBack?: () => void;
   category?: Category | { id?: string; icon?: string; nameAr?: string };
   badgeText?: string;
   badgeVariant?: 'blue' | 'emerald' | 'amber' | 'rose' | 'slate';
@@ -23,6 +24,7 @@ export const NativeTopBar: React.FC<NativeTopBarProps> = ({
   subtitle,
   backLabel = 'رجوع',
   backRoute = { page: 'home' },
+  onBack,
   category,
   badgeText,
   badgeVariant = 'blue',
@@ -32,6 +34,10 @@ export const NativeTopBar: React.FC<NativeTopBarProps> = ({
   className = ''
 }) => {
   const handleBack = () => {
+    if (onBack) {
+      onBack();
+      return;
+    }
     goBack(backRoute);
   };
 

@@ -9,6 +9,13 @@ export type AppRoute =
   | { page: 'about' }
   | { page: 'ads' }
   | { page: 'news'; category?: string; articleId?: string }
+  | { page: 'marketplace' }
+  | { page: 'realestate' }
+  | { page: 'jobs' }
+  | { page: 'orders' }
+  | { page: 'wallet' }
+  | { page: 'account'; tab?: 'profile' | 'notifications' | 'settings' }
+  | { page: 'provider' }
   | { page: 'admin' };
 
 export interface FilterState {
@@ -54,6 +61,16 @@ export function parseCurrentRoute(): AppRoute {
     const articleId = params.get('article') || params.get('id') || undefined;
     return { page: 'news', category, articleId };
   }
+  if (page === 'marketplace') return { page: 'marketplace' };
+  if (page === 'realestate') return { page: 'realestate' };
+  if (page === 'jobs') return { page: 'jobs' };
+  if (page === 'orders') return { page: 'orders' };
+  if (page === 'wallet') return { page: 'wallet' };
+  if (page === 'account') {
+    const tab = (params.get('tab') as 'profile' | 'notifications' | 'settings' | null) || undefined;
+    return { page: 'account', tab };
+  }
+  if (page === 'provider') return { page: 'provider' };
   if (page === 'admin') return { page: 'admin' };
 
   return { page: 'home' };
@@ -96,6 +113,24 @@ export function buildRouteUrl(route: AppRoute): string {
       if (route.articleId) p.set('article', route.articleId);
       return `${window.location.pathname}?${p.toString()}`;
     }
+    case 'marketplace':
+      return `${window.location.pathname}?page=marketplace`;
+    case 'realestate':
+      return `${window.location.pathname}?page=realestate`;
+    case 'jobs':
+      return `${window.location.pathname}?page=jobs`;
+    case 'orders':
+      return `${window.location.pathname}?page=orders`;
+    case 'wallet':
+      return `${window.location.pathname}?page=wallet`;
+    case 'account': {
+      const p = new URLSearchParams();
+      p.set('page', 'account');
+      if (route.tab) p.set('tab', route.tab);
+      return `${window.location.pathname}?${p.toString()}`;
+    }
+    case 'provider':
+      return `${window.location.pathname}?page=provider`;
     case 'admin':
       return `${window.location.pathname}?page=admin`;
     default:

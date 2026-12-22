@@ -22,6 +22,11 @@ import {
   Search,
   Newspaper,
   Loader2,
+  Store,
+  Building,
+  Briefcase,
+  ShoppingBag,
+  User,
   type LucideIcon
 } from 'lucide-react';
 import { useDirectory } from '../../context/DirectoryContext';
@@ -47,11 +52,17 @@ interface NavItem {
 const PRIMARY_NAV: NavItem[] = [
   { tab: 'home', label: 'الرئيسية', icon: Home, accent: 'text-slate-700 dark:text-slate-200' },
   { tab: 'categories', label: 'أقسام الخدمات', icon: LayoutGrid, accent: 'text-slate-700 dark:text-slate-200' },
+  { tab: 'marketplace', label: 'السوق', icon: Store, accent: 'text-amber-700 dark:text-amber-300' },
+  { tab: 'realestate', label: 'العقارات', icon: Building, accent: 'text-emerald-700 dark:text-emerald-300' },
+  { tab: 'jobs', label: 'الوظائف', icon: Briefcase, accent: 'text-sky-700 dark:text-sky-300' },
+  { tab: 'orders', label: 'الطلبات', icon: ShoppingBag, accent: 'text-emerald-700 dark:text-emerald-300' },
   { tab: 'news', label: 'أخبار شها', icon: Newspaper, accent: 'text-emerald-700 dark:text-emerald-300' },
   { tab: 'emergency', label: 'طوارئ شها', icon: PhoneCall, accent: 'text-red-700 dark:text-red-300' },
   { tab: 'blood', label: 'بنك الدم', icon: Droplet, accent: 'text-rose-700 dark:text-rose-300' },
   { tab: 'charity', label: 'تواصل الخيرية', icon: Heart, accent: 'text-emerald-700 dark:text-emerald-300' },
-  { tab: 'ads', label: 'عروض شها', icon: Megaphone, accent: 'text-amber-700 dark:text-amber-300' }
+  { tab: 'ads', label: 'عروض شها', icon: Megaphone, accent: 'text-amber-700 dark:text-amber-300' },
+  { tab: 'provider', label: 'بوابة مقدمي الخدمة', icon: Briefcase, accent: 'text-slate-700 dark:text-slate-200' },
+  { tab: 'account', label: 'حسابي', icon: User, accent: 'text-slate-700 dark:text-slate-200' }
 ];
 
 export const Header: React.FC<HeaderProps> = ({

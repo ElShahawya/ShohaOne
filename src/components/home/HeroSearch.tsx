@@ -151,8 +151,8 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                 handleSearchSubmit();
               }
             }}
-            placeholder="ابحث عن دكتور، مدرس، صيدلية، سباك، محل بقالة، أو رقم تليفون..."
-            className="w-full py-3.5 sm:py-4.5 px-2 bg-transparent text-slate-900 dark:text-white placeholder:text-slate-400 text-xs sm:text-base font-semibold focus:outline-none"
+            placeholder="ابحث عن طبيب، صيدلية، مدرس، محل، أو رقم..."
+            className="w-full min-w-0 py-3.5 sm:py-4.5 px-2 bg-transparent text-slate-900 dark:text-white placeholder:text-slate-400 text-xs sm:text-base font-semibold focus:outline-none truncate"
             dir="rtl"
             autoComplete="off"
             autoCorrect="off"

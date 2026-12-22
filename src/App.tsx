@@ -2,6 +2,7 @@
 import React, { lazy, Suspense, useState, useEffect } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { DirectoryProvider, useDirectory } from './context/DirectoryContext';
+import { CommunityHubProvider } from './context/CommunityHubContext';
 import { enableGlobalHorizontalWheelScroll } from './utils/horizontalScroll';
 import { initSecurityShield } from './utils/securityShield';
 import { Header } from './components/layout/Header';
@@ -19,6 +20,13 @@ const BloodBankPage = lazy(() => import('./pages/BloodBankPage').then(m => ({ de
 const CharityPage = lazy(() => import('./pages/CharityPage').then(m => ({ default: m.CharityPage })));
 const OffersAdsPage = lazy(() => import('./pages/OffersAdsPage').then(m => ({ default: m.OffersAdsPage })));
 const NewsPage = lazy(() => import('./pages/NewsPage').then(m => ({ default: m.NewsPage })));
+const MarketplacePage = lazy(() => import('./pages/MarketplacePage').then(m => ({ default: m.MarketplacePage })));
+const RealEstatePage = lazy(() => import('./pages/RealEstatePage').then(m => ({ default: m.RealEstatePage })));
+const JobsPage = lazy(() => import('./pages/JobsPage').then(m => ({ default: m.JobsPage })));
+const OrdersPage = lazy(() => import('./pages/OrdersPage').then(m => ({ default: m.OrdersPage })));
+const WalletPage = lazy(() => import('./pages/WalletPage').then(m => ({ default: m.WalletPage })));
+const AccountPage = lazy(() => import('./pages/AccountPage').then(m => ({ default: m.AccountPage })));
+const ProviderDashboardPage = lazy(() => import('./pages/ProviderDashboardPage').then(m => ({ default: m.ProviderDashboardPage })));
 
 // Admin & modals are loaded on demand.
 const AdminLoginModal = lazy(() => import('./components/admin/AdminLoginModal').then(m => ({ default: m.AdminLoginModal })));
@@ -29,10 +37,10 @@ const AdPopupModal = lazy(() => import('./components/ads/AdPopupModal').then(m =
 const FloatingAdWidget = lazy(() => import('./components/ads/FloatingAdWidget').then(m => ({ default: m.FloatingAdWidget })));
 const ContactAdminModal = lazy(() => import('./components/contact/ContactAdminModal').then(m => ({ default: m.ContactAdminModal })));
 const SpotlightSearchModal = lazy(() => import('./components/common/SpotlightSearchModal').then(m => ({ default: m.SpotlightSearchModal })));
+const ShahaAssistantWidget = lazy(() => import('./components/assistant/ShahaAssistantWidget').then(m => ({ default: m.ShahaAssistantWidget })));
 
 import { ToastContainer, ToastMessage } from './components/common/Toast';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { TopAnnouncementBar } from './components/ads/TopAnnouncementBar';
 import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
 import { ScrollToTopButton } from './components/common/ScrollToTopButton';
 import { ListingGridSkeleton, ListingDetailSkeleton } from './components/common/SkeletonLoaders';
@@ -73,6 +81,7 @@ function DirectoryMain() {
   const [isContactAdminOpen, setIsContactAdminOpen] = useState(false);
   const [contactAdminTopic, setContactAdminTopic] = useState<AdminMessageTopic>('inquiry');
   const [contactAdminSubject, setContactAdminSubject] = useState('');
+  const [assistantOpenTrigger, setAssistantOpenTrigger] = useState(false);
 
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
@@ -325,6 +334,13 @@ function DirectoryMain() {
     else if (tab === 'blood') navigateTo({ page: 'blood' });
     else if (tab === 'charity') navigateTo({ page: 'charity' });
     else if (tab === 'ads' || tab === 'offers') navigateTo({ page: 'ads' });
+    else if (tab === 'marketplace') navigateTo({ page: 'marketplace' });
+    else if (tab === 'realestate') navigateTo({ page: 'realestate' });
+    else if (tab === 'jobs') navigateTo({ page: 'jobs' });
+    else if (tab === 'orders') navigateTo({ page: 'orders' });
+    else if (tab === 'wallet') navigateTo({ page: 'wallet' });
+    else if (tab === 'account') navigateTo({ page: 'account' });
+    else if (tab === 'provider') navigateTo({ page: 'provider' });
     else if (tab === 'about') navigateTo({ page: 'about' });
     else if (tab === 'admin') navigateTo({ page: 'admin' });
   };
@@ -381,10 +397,7 @@ function DirectoryMain() {
         </div>
       )}
 
-      {/* Top Promotional & Urgent Announcements Bar */}
-      <TopAnnouncementBar />
-
-      {/* Global Header */}
+      {/* Global Header (No promotional ads at top of page per platform policy) */}
       <Header
         onOpenAddService={() => {
           setDefaultAddCatId(undefined);
@@ -437,6 +450,7 @@ function DirectoryMain() {
                 setIsAddServiceOpen(true);
               }}
               onOpenReport={() => setIsReportOpen(true)}
+              onOpenAssistant={() => setAssistantOpenTrigger(true)}
               onCopyPhone={handleCopyPhone}
               onShowToast={addToast}
             />
@@ -535,6 +549,55 @@ function DirectoryMain() {
               initialCategory={currentRoute.category}
               initialArticleId={currentRoute.articleId}
             />
+          </ErrorBoundary>
+        )}
+
+        {/* Page 11: MARKETPLACE */}
+        {currentRoute.page === 'marketplace' && (
+          <ErrorBoundary moduleName="سوق شها">
+            <MarketplacePage onShowToast={addToast} />
+          </ErrorBoundary>
+        )}
+
+        {/* Page 12: REAL ESTATE */}
+        {currentRoute.page === 'realestate' && (
+          <ErrorBoundary moduleName="عقارات شها">
+            <RealEstatePage onShowToast={addToast} />
+          </ErrorBoundary>
+        )}
+
+        {/* Page 13: JOBS */}
+        {currentRoute.page === 'jobs' && (
+          <ErrorBoundary moduleName="وظائف شها">
+            <JobsPage onShowToast={addToast} />
+          </ErrorBoundary>
+        )}
+
+        {/* Page 14: ORDERS, MULTI-STORE CART & CASHBACK */}
+        {currentRoute.page === 'orders' && (
+          <ErrorBoundary moduleName="السلة والطلبات والكاش باك">
+            <OrdersPage onShowToast={addToast} />
+          </ErrorBoundary>
+        )}
+
+        {/* Page 15: PERSONAL BUDGET WALLET */}
+        {currentRoute.page === 'wallet' && (
+          <ErrorBoundary moduleName="المحفظة الشخصية">
+            <WalletPage />
+          </ErrorBoundary>
+        )}
+
+        {/* Page 16: USER ACCOUNT, NOTIFICATIONS & SETTINGS */}
+        {currentRoute.page === 'account' && (
+          <ErrorBoundary moduleName="حسابي والإعدادات">
+            <AccountPage initialTab={currentRoute.tab} onShowToast={addToast} />
+          </ErrorBoundary>
+        )}
+
+        {/* Page 17: PROVIDER DASHBOARD & SPECIALIZED WORKFLOWS */}
+        {currentRoute.page === 'provider' && (
+          <ErrorBoundary moduleName="بوابة مقدمي الخدمات">
+            <ProviderDashboardPage onShowToast={addToast} />
           </ErrorBoundary>
         )}
           </motion.div>
@@ -638,6 +701,14 @@ function DirectoryMain() {
       {/* Smooth Scroll-to-Top Floating Action */}
       <ScrollToTopButton />
 
+      {/* Grounded Floating Smart Assistant (Text + Voice) */}
+      <Suspense fallback={null}>
+        <ShahaAssistantWidget
+          externalOpen={assistantOpenTrigger}
+          onExternalOpenHandled={() => setAssistantOpenTrigger(false)}
+        />
+      </Suspense>
+
       {/* Mobile Floating Bottom Navigation */}
       <MobileBottomNav
         activeTab={activeTabKey}
@@ -656,7 +727,9 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <DirectoryProvider>
-        <DirectoryMain />
+        <CommunityHubProvider>
+          <DirectoryMain />
+        </CommunityHubProvider>
       </DirectoryProvider>
     </MotionConfig>
   );
