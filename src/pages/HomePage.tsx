@@ -11,6 +11,7 @@ import { ListingCard } from '../components/listings/ListingCard';
 import { CategoryIconBadge } from '../components/common/CategoryIcon';
 import { navigateTo } from '../utils/navigation';
 import { matchesQuery, matchesPhone } from '../utils/search';
+import { recordCategoryInterest, sortCategoriesSmartly } from '../utils/categoryInterest';
 import { Listing } from '../types';
 import {
   Sparkles,
@@ -19,9 +20,7 @@ import {
   PhoneCall,
   Droplet,
   Layers,
-  X,
-  ChevronDown,
-  ChevronUp
+  X
 } from 'lucide-react';
 
 import { FeedAdCard } from '../components/ads/FeedAdCard';
@@ -69,7 +68,6 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [secondaryReady, setSecondaryReady] = useState(false);
-  const [showAllCategories, setShowAllCategories] = useState(false);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
 
   useEffect(() => {
@@ -82,7 +80,13 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const handleSelectWithHistory = (listing: Listing) => {
     recordRecentlyViewed(listing);
+    if (listing.categoryId) recordCategoryInterest(listing.categoryId, 1);
     onSelectListing(listing);
+  };
+
+  const handleOpenCategory = (catId: string) => {
+    recordCategoryInterest(catId, 2);
+    navigateTo({ page: 'category', categoryId: catId });
   };
 
   // Smart Arabic-normalized & synonym-aware live homepage search
@@ -115,13 +119,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   );
 
   const activeCategories = useMemo(
-    () => categories.filter(c => c.isActive !== false).sort((a, b) => (a.order || 0) - (b.order || 0)),
+    () => categories.filter(c => c.isActive !== false),
     [categories]
-  );
-
-  const visibleCategories = useMemo(
-    () => (showAllCategories ? activeCategories : activeCategories.slice(0, 8)),
-    [activeCategories, showAllCategories]
   );
 
   const categoryCounts = useMemo(() => {
@@ -133,6 +132,14 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
     return counts;
   }, [listings]);
+
+  // Smart 2-row ranking: User personal interest -> Most popular -> Featured
+  const { sorted: rankedCategories, isPersonalized } = useMemo(
+    () => sortCategoriesSmartly(activeCategories, categoryCounts),
+    [activeCategories, categoryCounts]
+  );
+
+  const topTwoRowsCategories = useMemo(() => rankedCategories.slice(0, 8), [rankedCategories]);
 
   const getCount = (catId: string) => categoryCounts[catId] || 0;
 
@@ -175,21 +182,21 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       case 'categories':
         return (
-          <section key={id} className="space-y-4 animate-reveal-up" style={{ animationDelay: '50ms' }}>
+          <section key={id} className="space-y-3.5 animate-reveal-up" style={{ animationDelay: '40ms' }}>
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-200/60 dark:border-emerald-900/50 shadow-2xs">
                   <Layers className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="font-display text-lg sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
-                    <span>أقسام خدمات شها</span>
-                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300">
-                      {activeCategories.length}
+                  <h2 className="font-display text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
+                    <span>أهم أقسام شها</span>
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/50">
+                      {isPersonalized ? 'حسب اهتمامك' : 'الأكثر طلباً'}
                     </span>
                   </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                    تصفح الأطباء، الصيدليات، المعلمين، الحرفيين، وكافة خدمات القرية
+                  <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    أهم صفّين من الأقسام وتتكيف تلقائياً مع الأقسام التي تستخدمها أكثر
                   </p>
                 </div>
               </div>
@@ -197,62 +204,41 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 onClick={() => navigateTo({ page: 'categories' })}
-                className="text-xs sm:text-sm font-black text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 flex items-center gap-1 shrink-0 group cursor-pointer bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 px-3.5 py-2 rounded-2xl border border-emerald-200/50 dark:border-emerald-900/40 transition-all"
+                className="text-xs font-black text-white bg-emerald-700 hover:bg-emerald-800 flex items-center gap-1.5 shrink-0 group cursor-pointer px-3.5 py-2 rounded-2xl shadow-sm active:scale-95 transition-all"
               >
-                <span>جميع الأقسام</span>
+                <span>إظهار الكل ({activeCategories.length})</span>
                 <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3.5">
-              {visibleCategories.map((category, idx) => {
+            {/* Strictly 2 crisp rows: 4 columns × 2 rows on mobile & desktop */}
+            <div className="grid grid-cols-4 gap-2 sm:gap-3.5">
+              {topTwoRowsCategories.map((category, idx) => {
                 const count = getCount(category.id);
                 return (
                   <button
                     key={category.id}
                     type="button"
-                    onClick={() => navigateTo({ page: 'category', categoryId: category.id })}
+                    onClick={() => handleOpenCategory(category.id)}
                     style={{ animationDelay: `${Math.min(idx * 20, 140)}ms` }}
-                    className="card-luxe animate-reveal-up h-full flex flex-col items-center justify-between p-3.5 sm:p-4 text-center relative overflow-hidden group hover:border-emerald-500/80 dark:hover:border-emerald-500/70 hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer touch-manipulation select-none transition-all duration-200 ease-out"
+                    className="card-luxe animate-reveal-up h-full flex flex-col items-center justify-between p-2.5 sm:p-4 text-center relative overflow-hidden group hover:border-emerald-500/80 dark:hover:border-emerald-500/70 hover:-translate-y-0.5 active:scale-[0.96] cursor-pointer touch-manipulation select-none transition-all duration-200 ease-out"
                   >
-                    <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-emerald-500/0 via-emerald-500/70 to-teal-400/0 opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
-                    <div className="mb-2.5 transition-transform duration-200 ease-out group-hover:scale-105">
+                    <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-emerald-500/0 via-amber-400/80 to-emerald-500/0 opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
+                    <div className="mb-1.5 sm:mb-2.5 transition-transform duration-200 ease-out group-hover:scale-105">
                       <CategoryIconBadge category={category} size="md" />
                     </div>
-                    <div className="w-full">
-                      <h3 className="card-title text-xs sm:text-sm text-slate-900 dark:text-white line-clamp-1 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+                    <div className="w-full min-w-0">
+                      <h3 className="font-display font-black text-[11px] sm:text-sm text-slate-900 dark:text-white line-clamp-1 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
                         {category.nameAr}
                       </h3>
-                      <span className="inline-block text-[10px] sm:text-[11px] font-bold text-emerald-700/85 dark:text-emerald-400/85 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full mt-1 tabular-nums border border-emerald-200/40 dark:border-emerald-800/40">
-                        {count > 0 ? `${count} جهة مسجلة` : 'متاح للتسجيل'}
+                      <span className="hidden sm:inline-block text-[10px] font-bold text-emerald-700/85 dark:text-emerald-400/85 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full mt-1 tabular-nums border border-emerald-200/40 dark:border-emerald-800/40">
+                        {count > 0 ? `${count} جهة` : 'تصفح القسم'}
                       </span>
                     </div>
                   </button>
                 );
               })}
             </div>
-
-            {activeCategories.length > 8 && (
-              <div className="text-center pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowAllCategories(prev => !prev)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-400 text-xs font-black text-slate-700 dark:text-slate-200 shadow-2xs transition-all cursor-pointer"
-                >
-                  {showAllCategories ? (
-                    <>
-                      <span>عرض الأقسام المختصرة</span>
-                      <ChevronUp className="w-4 h-4 text-emerald-600" />
-                    </>
-                  ) : (
-                    <>
-                      <span>عرض كل الأقسام ({activeCategories.length} قسم)</span>
-                      <ChevronDown className="w-4 h-4 text-emerald-600" />
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
           </section>
         );
 
@@ -420,9 +406,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onSelectListing={handleSelectWithHistory}
-        onSelectCategory={catId => {
-          navigateTo({ page: 'category', categoryId: catId });
-        }}
+        onSelectCategory={handleOpenCategory}
         onOpenAddService={onOpenAddService}
       />
 

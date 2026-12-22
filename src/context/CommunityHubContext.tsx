@@ -232,12 +232,12 @@ export interface UserPreferences {
 
 export const DEFAULT_HOME_WIDGETS = [
   'today_in_shaha',
+  'categories',
   'hospital_schedule',
   'open_now',
-  'categories',
   'featured_listings',
-  'ask_village',
   'village_news',
+  'ask_village',
   'ads_and_offers',
   'community_pages',
   'quick_cards'
@@ -245,12 +245,12 @@ export const DEFAULT_HOME_WIDGETS = [
 
 export const HOME_WIDGET_LABELS: Record<string, string> = {
   today_in_shaha: 'كارت النهارده في شها ومواقيت الصلاة',
+  categories: 'أقسام خدمات شها (صفّان ذكيّان)',
   hospital_schedule: 'المستشفى المستلم اليوم (الطوارئ)',
-  open_now: 'مين مفتوح دلوقتي',
-  categories: 'أقسام خدمات شها',
+  open_now: 'مين فتح دلوقتي',
   featured_listings: 'أبرز الأرقام والخدمات الموثقة',
-  ask_village: 'اسأل القرية (نقاشات الأهالي)',
   village_news: 'آخر أخبار وتنويهات شها',
+  ask_village: 'اسأل القرية (نقاشات الأهالي)',
   ads_and_offers: 'العروض والإعلانات المحلية',
   community_pages: 'صفحات شها المجتمعية',
   quick_cards: 'بنك الدم والطوارئ وإضافة خدمة'

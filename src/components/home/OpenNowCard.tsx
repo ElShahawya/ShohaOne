@@ -37,14 +37,14 @@ export const OpenNowCard: React.FC<OpenNowCardProps> = ({
           </div>
           <div className="min-w-0">
             <h2 className="font-display text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-              <span>مين مفتوح دلوقتي</span>
+              <span>مين فتح دلوقتي</span>
               <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 {openListings.length}
               </span>
             </h2>
             <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-              الخدمات والمحلات والصيدليات المتاحة حالياً في شها
+              المحلات والصيدليات والعيادات الفاتحة حالياً في شها
             </p>
           </div>
         </div>

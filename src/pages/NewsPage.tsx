@@ -21,8 +21,10 @@ import {
 } from 'lucide-react';
 import { useDirectory } from '../context/DirectoryContext';
 import { VillageNews, NewsCategory } from '../types';
-import { updateSeoMeta, navigateTo } from '../utils/navigation';
+import { updateSeoMeta, navigateTo, goBack } from '../utils/navigation';
+import { matchesQuery } from '../utils/search';
 import { HorizontalScrollStrip } from '../components/common/HorizontalScrollStrip';
+import { NativeTopBar } from '../components/common/NativeTopBar';
 
 interface NewsPageProps {
   initialCategory?: string;
@@ -111,7 +113,15 @@ export const NewsPage: React.FC<NewsPageProps> = ({
   };
 
   return (
-    <div className="space-y-8 animate-fade-in">
+    <div className="space-y-6 animate-fade-in pb-6">
+      <NativeTopBar
+        title="أخبار وإعلانات شها الهامة"
+        subtitle="تغطية لحظة بلحظة لمستجدات القرية"
+        backLabel="رجوع"
+        onBack={() => goBack({ page: 'home' })}
+        badgeText={`${villageNews.length} خبر`}
+        badgeVariant="emerald"
+      />
       <section className="page-hero p-6 sm:p-10">
         <div className="relative z-10 space-y-4 max-w-3xl">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 text-emerald-200 text-xs font-bold border border-white/15 backdrop-blur-md">
