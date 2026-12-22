@@ -49,7 +49,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
     walletEntries,
     clearAllUserLocalData
   } = useCommunityHub();
-  const { onboarding, openOnboarding, activityConfig } = useWorkspace();
+  const { onboarding, openOnboarding, activityConfig, resetLocalWorkspaceAndOnboarding } = useWorkspace();
 
   const [tab, setTab] = useState<'profile' | 'activity' | 'notifications' | 'settings'>(initialTab);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -86,11 +86,12 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
 
   const handleDeleteData = async () => {
     clearAllUserLocalData();
+    resetLocalWorkspaceAndOnboarding();
     if (currentUser) {
       await signOut().catch(() => {});
     }
     setConfirmDelete(false);
-    onShowToast?.('تم حذف بياناتك المحلية وتسجيل الخروج بنجاح.', 'info');
+    onShowToast?.('تم حذف بياناتك المحلية ومساحة العمل وتسجيل الخروج بنجاح.', 'info');
   };
 
   return (

@@ -3,15 +3,33 @@ import { useDirectory } from './DirectoryContext';
 import { recordCategoryInterest } from '../utils/categoryInterest';
 import { apiUrl } from '../lib/net';
 
-// ── Activity Types Registry (extensible for future business types) ───
+// ── 13 Professional Activity Types Registry (extensible) ─────────────
 export type UserRoleType =
   | 'citizen'
   | 'shop'
   | 'pharmacy'
   | 'doctor'
+  | 'lab'
   | 'teacher'
-  | 'service_provider'
+  | 'stationery'
+  | 'lawyer'
+  | 'workshop'
+  | 'transport'
+  | 'contractor'
+  | 'beauty'
   | 'other';
+
+export type WorkspaceTabId =
+  | 'overview'
+  | 'items'
+  | 'records'
+  | 'clients'
+  | 'accounts'
+  | 'debts'
+  | 'alerts'
+  | 'suppliers'
+  | 'staff'
+  | 'reports';
 
 export interface ActivityTypeConfig {
   id: UserRoleType;
@@ -20,8 +38,29 @@ export interface ActivityTypeConfig {
   descriptionAr: string;
   hasWorkspace: boolean;
   workspaceTitleAr: string;
-  tabs: { id: string; labelAr: string }[];
-  quickAddLabelAr: string;
+  tabs: { id: WorkspaceTabId; labelAr: string }[];
+  entityLabels: {
+    item: string;
+    itemsPlural: string;
+    client: string;
+    clientsPlural: string;
+    record: string;
+    recordsPlural: string;
+  };
+  features: {
+    inventory?: boolean;
+    barcode?: boolean;
+    expiry?: boolean;
+    queue?: boolean;
+    prescriptions?: boolean;
+    labSamples?: boolean;
+    attendanceAndExams?: boolean;
+    guardians?: boolean;
+    suppliers?: boolean;
+    staff?: boolean;
+    medicalPrivacy?: boolean;
+    progressTracking?: boolean;
+  };
   recommendedCategories: string[];
 }
 
@@ -34,127 +73,388 @@ export const WORKSPACE_ACTIVITY_REGISTRY: Record<UserRoleType, ActivityTypeConfi
     hasWorkspace: false,
     workspaceTitleAr: 'مساحة العمل الشخصية',
     tabs: [
-      { id: 'items', labelAr: 'الخدمات والبنود' },
-      { id: 'clients', labelAr: 'جهات الاتصال' },
-      { id: 'records', labelAr: 'الطلبات والمواعيد' }
+      { id: 'overview', labelAr: 'نظرة عامة' },
+      { id: 'items', labelAr: 'العناصر' },
+      { id: 'records', labelAr: 'العمليات' },
+      { id: 'accounts', labelAr: 'الحسابات' },
+      { id: 'debts', labelAr: 'الديون' }
     ],
-    quickAddLabelAr: 'إضافة أول بند',
+    entityLabels: {
+      item: 'بند',
+      itemsPlural: 'البنود',
+      client: 'جهة تعامل',
+      clientsPlural: 'جهات التعامل',
+      record: 'عملية',
+      recordsPlural: 'العمليات'
+    },
+    features: {},
     recommendedCategories: ['doctors', 'pharmacies', 'groceries', 'restaurants']
   },
   shop: {
     id: 'shop',
-    labelAr: 'صاحب محل / مطعم / بقالة',
-    shortLabelAr: 'صاحب محل',
-    descriptionAr: 'إدارة المنتجات، المخزون، الباركود، الطلبات، العملاء، والمبيعات',
+    labelAr: 'محل تجاري / مطعم / بقالة',
+    shortLabelAr: 'محل / مطعم',
+    descriptionAr: 'المنتجات والمخزون والباركود والمبيعات والمشتريات والموردين والعملاء والديون والأرباح',
     hasWorkspace: true,
-    workspaceTitleAr: 'مساحة عمل المحل',
+    workspaceTitleAr: 'نظام إدارة المحل والمبيعات',
     tabs: [
+      { id: 'overview', labelAr: 'لوحة الأداء' },
       { id: 'items', labelAr: 'المنتجات والمخزون' },
-      { id: 'records', labelAr: 'الطلبات والمبيعات' },
+      { id: 'records', labelAr: 'المبيعات والطلبات' },
+      { id: 'accounts', labelAr: 'الحسابات اليومية' },
+      { id: 'debts', labelAr: 'الديون والآجل' },
       { id: 'clients', labelAr: 'العملاء' },
-      { id: 'reports', labelAr: 'التقارير' }
+      { id: 'suppliers', labelAr: 'الموردين' },
+      { id: 'staff', labelAr: 'الموظفين' },
+      { id: 'reports', labelAr: 'التقارير والأرباح' }
     ],
-    quickAddLabelAr: 'إضافة أول منتج',
+    entityLabels: {
+      item: 'منتج',
+      itemsPlural: 'المنتجات والمخزون',
+      client: 'عميل',
+      clientsPlural: 'العملاء',
+      record: 'فاتورة / طلب',
+      recordsPlural: 'المبيعات والطلبات'
+    },
+    features: { inventory: true, barcode: true, suppliers: true, staff: true },
     recommendedCategories: ['groceries', 'restaurants', 'delivery']
   },
   pharmacy: {
     id: 'pharmacy',
     labelAr: 'صيدلية',
     shortLabelAr: 'صيدلية',
-    descriptionAr: 'إدارة الأصناف، المخزون، تواريخ الصلاحية، التنبيهات، والوصفات الواردة',
+    descriptionAr: 'الأدوية والباركود والمخزون والصلاحية والتنبيهات والموردين والمبيعات والوصفات والديون',
     hasWorkspace: true,
-    workspaceTitleAr: 'مساحة عمل الصيدلية',
+    workspaceTitleAr: 'نظام إدارة الصيدلية',
     tabs: [
-      { id: 'items', labelAr: 'الأصناف والمخزون' },
-      { id: 'alerts', labelAr: 'تنبيهات الصلاحية والنواقص' },
-      { id: 'records', labelAr: 'الوصفات الواردة' },
-      { id: 'clients', labelAr: 'العملاء' }
+      { id: 'overview', labelAr: 'لوحة الصيدلية' },
+      { id: 'items', labelAr: 'الأدوية والمخزون' },
+      { id: 'alerts', labelAr: 'الصلاحية والنواقص' },
+      { id: 'records', labelAr: 'المبيعات والوصفات' },
+      { id: 'accounts', labelAr: 'الحسابات اليومية' },
+      { id: 'debts', labelAr: 'الديون والآجل' },
+      { id: 'suppliers', labelAr: 'الموردين والشركات' },
+      { id: 'clients', labelAr: 'العملاء' },
+      { id: 'staff', labelAr: 'الصيادلة والموظفين' },
+      { id: 'reports', labelAr: 'التقارير' }
     ],
-    quickAddLabelAr: 'إضافة أول صنف دوائي',
+    entityLabels: {
+      item: 'صنف دوائي',
+      itemsPlural: 'الأدوية والأصناف',
+      client: 'عميل / مريض',
+      clientsPlural: 'العملاء',
+      record: 'وصفة / مبيعة',
+      recordsPlural: 'المبيعات والوصفات'
+    },
+    features: { inventory: true, barcode: true, expiry: true, prescriptions: true, suppliers: true, staff: true, medicalPrivacy: true },
     recommendedCategories: ['pharmacies', 'doctors', 'laboratories']
   },
   doctor: {
     id: 'doctor',
-    labelAr: 'طبيب / عيادة',
+    labelAr: 'طبيب / عيادة طبية',
     shortLabelAr: 'طبيب / عيادة',
-    descriptionAr: 'تنظيم المواعيد، الحجوزات، أرقام الطابور، والوصفات الطبية',
+    descriptionAr: 'المرضى والمواعيد والحجوزات والطابور وسجلات الزيارات والوصفات والحسابات بخصوصية طبية كاملة',
     hasWorkspace: true,
-    workspaceTitleAr: 'مساحة عمل العيادة',
+    workspaceTitleAr: 'نظام إدارة العيادة الطبية',
     tabs: [
-      { id: 'records', labelAr: 'المواعيد والطابور' },
+      { id: 'overview', labelAr: 'لوحة العيادة' },
+      { id: 'records', labelAr: 'الحجوزات والطابور' },
       { id: 'clients', labelAr: 'ملفات المرضى' },
-      { id: 'prescriptions', labelAr: 'الوصفات الطبية' }
+      { id: 'items', labelAr: 'الكشوفات والخدمات' },
+      { id: 'accounts', labelAr: 'إيرادات ومصروفات' },
+      { id: 'debts', labelAr: 'المستحقات والديون' },
+      { id: 'staff', labelAr: 'التمريض والسكرتارية' },
+      { id: 'reports', labelAr: 'التقارير الطبية والمالية' }
     ],
-    quickAddLabelAr: 'إضافة أول موعد / حجز',
+    entityLabels: {
+      item: 'خدمة / نوع كشف',
+      itemsPlural: 'الكشوفات والخدمات',
+      client: 'مريض',
+      clientsPlural: 'ملفات المرضى',
+      record: 'كشف / موعد / وصفة',
+      recordsPlural: 'الحجوزات والزيارات والوصفات'
+    },
+    features: { queue: true, prescriptions: true, staff: true, medicalPrivacy: true },
     recommendedCategories: ['doctors', 'pharmacies', 'laboratories']
+  },
+  lab: {
+    id: 'lab',
+    labelAr: 'معمل تحاليل / مركز أشعة',
+    shortLabelAr: 'معمل تحاليل',
+    descriptionAr: 'تسجيل المرضى، أنواع التحاليل، طلبات التحاليل والعينات، النتائج والتقارير، والمدفوعات بخصوصية كاملة',
+    hasWorkspace: true,
+    workspaceTitleAr: 'نظام إدارة المعمل الطبي',
+    tabs: [
+      { id: 'overview', labelAr: 'لوحة المعمل' },
+      { id: 'records', labelAr: 'العينات والنتائج' },
+      { id: 'items', labelAr: 'دليل التحاليل والأسعار' },
+      { id: 'clients', labelAr: 'المرضى' },
+      { id: 'accounts', labelAr: 'الحسابات اليومية' },
+      { id: 'debts', labelAr: 'المتبقي والمستحقات' },
+      { id: 'staff', labelAr: 'الفنيين والكيميائيين' },
+      { id: 'reports', labelAr: 'التقارير' }
+    ],
+    entityLabels: {
+      item: 'تحليل / فحص',
+      itemsPlural: 'دليل التحاليل والأسعار',
+      client: 'مريض',
+      clientsPlural: 'سجل المرضى',
+      record: 'طلب تحليل / عينة',
+      recordsPlural: 'طلبات التحاليل والعينات والنتائج'
+    },
+    features: { labSamples: true, staff: true, medicalPrivacy: true },
+    recommendedCategories: ['laboratories', 'doctors', 'pharmacies']
   },
   teacher: {
     id: 'teacher',
-    labelAr: 'مدرس / مركز تعليمي',
-    shortLabelAr: 'مدرس',
-    descriptionAr: 'إدارة الطلاب، المجموعات، جداول الحصص، والمتابعة',
+    labelAr: 'مدرس / مدرسة / مركز تعليمي',
+    shortLabelAr: 'مدرس / مركز تعليمي',
+    descriptionAr: 'الطلاب وأولياء الأمور والمجموعات والمواد والجداول والحضور والغياب والمصروفات والأقساط والامتحانات والدرجات',
     hasWorkspace: true,
-    workspaceTitleAr: 'مساحة عمل المدرس',
+    workspaceTitleAr: 'نظام إدارة التدريس والطلاب',
     tabs: [
+      { id: 'overview', labelAr: 'لوحة المدرس' },
       { id: 'items', labelAr: 'المجموعات والجداول' },
-      { id: 'clients', labelAr: 'الطلاب' },
-      { id: 'records', labelAr: 'الحصص والمواعيد' }
+      { id: 'clients', labelAr: 'الطلاب وأولياء الأمور' },
+      { id: 'records', labelAr: 'الحضور والامتحانات والواجبات' },
+      { id: 'debts', labelAr: 'المصروفات والأقساط والمتأخرات' },
+      { id: 'accounts', labelAr: 'الإيرادات والمصروفات' },
+      { id: 'reports', labelAr: 'التقارير' }
     ],
-    quickAddLabelAr: 'إضافة أول مجموعة دراسية',
+    entityLabels: {
+      item: 'مجموعة / مادة',
+      itemsPlural: 'المجموعات الدراسية والجداول',
+      client: 'طالب',
+      clientsPlural: 'الطلاب وأولياء الأمور',
+      record: 'حضور / امتحان / واجب',
+      recordsPlural: 'الحضور والامتحانات والواجبات'
+    },
+    features: { attendanceAndExams: true, guardians: true },
     recommendedCategories: ['teachers', 'schools', 'stationery']
   },
-  service_provider: {
-    id: 'service_provider',
-    labelAr: 'مقدم خدمة / حرفة / نقل',
-    shortLabelAr: 'مقدم خدمة',
-    descriptionAr: 'إدارة الخدمات، العملاء، الطلبات الواردة، والمواعيد',
+  stationery: {
+    id: 'stationery',
+    labelAr: 'مكتبة / مركز طباعة وتصوير',
+    shortLabelAr: 'مكتبة / طباعة',
+    descriptionAr: 'أدوات مكتبية ومخزون، طلبات الطباعة والتصوير والأبحاث، العملاء، الديون، والحسابات اليومية',
     hasWorkspace: true,
-    workspaceTitleAr: 'مساحة عمل مقدم الخدمة',
+    workspaceTitleAr: 'نظام إدارة المكتبة والطباعة',
     tabs: [
-      { id: 'items', labelAr: 'الخدمات والأسعار' },
-      { id: 'records', labelAr: 'الطلبات والمواعيد' },
-      { id: 'clients', labelAr: 'العملاء' }
+      { id: 'overview', labelAr: 'لوحة المكتبة' },
+      { id: 'items', labelAr: 'الأصناف والمخزون' },
+      { id: 'records', labelAr: 'طلبات الطباعة والمبيعات' },
+      { id: 'accounts', labelAr: 'الحسابات اليومية' },
+      { id: 'debts', labelAr: 'الديون والآجل' },
+      { id: 'clients', labelAr: 'العملاء والمدرسين' },
+      { id: 'suppliers', labelAr: 'الموردين' },
+      { id: 'reports', labelAr: 'التقارير' }
     ],
-    quickAddLabelAr: 'إضافة أول خدمة',
-    recommendedCategories: ['craftsmen', 'transport', 'delivery']
+    entityLabels: {
+      item: 'صنف / مذكرة',
+      itemsPlural: 'الأصناف والمخزون',
+      client: 'عميل',
+      clientsPlural: 'العملاء',
+      record: 'طلب طباعة / فاتورة',
+      recordsPlural: 'طلبات الطباعة والمبيعات'
+    },
+    features: { inventory: true, barcode: true, suppliers: true },
+    recommendedCategories: ['stationery', 'teachers', 'schools']
+  },
+  lawyer: {
+    id: 'lawyer',
+    labelAr: 'محامي / مكتب قانوني',
+    shortLabelAr: 'مكتب محاماة',
+    descriptionAr: 'القضايا والملفات القانونية، مواعيد الجلسات، الموكلين، الأتعاب والأقساط، والمصروفات الإدارية',
+    hasWorkspace: true,
+    workspaceTitleAr: 'نظام إدارة المكتب القانوني',
+    tabs: [
+      { id: 'overview', labelAr: 'لوحة المكتب' },
+      { id: 'items', labelAr: 'القضايا والملفات' },
+      { id: 'records', labelAr: 'الجلسات والمواعيد' },
+      { id: 'clients', labelAr: 'الموكلين' },
+      { id: 'debts', labelAr: 'الأتعاب والأقساط' },
+      { id: 'accounts', labelAr: 'الحسابات والمصروفات' },
+      { id: 'staff', labelAr: 'المحامين المساعدين' },
+      { id: 'reports', labelAr: 'التقارير' }
+    ],
+    entityLabels: {
+      item: 'قضية / ملف',
+      itemsPlural: 'القضايا والملفات',
+      client: 'موكل',
+      clientsPlural: 'الموكلين',
+      record: 'جلسة / إجراء قانوني',
+      recordsPlural: 'الجلسات والمواعيد'
+    },
+    features: { staff: true, progressTracking: true },
+    recommendedCategories: ['lawyers']
+  },
+  workshop: {
+    id: 'workshop',
+    labelAr: 'ورشة / حرفي / مركز صيانة',
+    shortLabelAr: 'ورشة / صيانة',
+    descriptionAr: 'أوامر الشغل والصيانة، قطع الغيار والمخزون، العملاء، المقايسات والمدفوعات الجزئية والديون والحسابات',
+    hasWorkspace: true,
+    workspaceTitleAr: 'نظام إدارة الورشة والصيانة',
+    tabs: [
+      { id: 'overview', labelAr: 'لوحة الورشة' },
+      { id: 'records', labelAr: 'أوامر الشغل والصيانة' },
+      { id: 'items', labelAr: 'قطع الغيار والمخزون' },
+      { id: 'clients', labelAr: 'العملاء' },
+      { id: 'debts', labelAr: 'الديون والمتبقي' },
+      { id: 'accounts', labelAr: 'الحسابات اليومية' },
+      { id: 'suppliers', labelAr: 'الموردين' },
+      { id: 'staff', labelAr: 'الفنيين' },
+      { id: 'reports', labelAr: 'التقارير' }
+    ],
+    entityLabels: {
+      item: 'قطعة غيار / خدمة',
+      itemsPlural: 'قطع الغيار والخدمات',
+      client: 'عميل',
+      clientsPlural: 'العملاء',
+      record: 'أمر شغل / صيانة',
+      recordsPlural: 'أوامر الشغل والصيانة'
+    },
+    features: { inventory: true, suppliers: true, staff: true, progressTracking: true },
+    recommendedCategories: ['craftsmen', 'transport']
+  },
+  transport: {
+    id: 'transport',
+    labelAr: 'شركة نقل / توصيل / سائق',
+    shortLabelAr: 'نقل وتوصيل',
+    descriptionAr: 'الرحلات وطلبات التوصيل، المركبات والسائقين، العملاء، التحصيل والديون، ومصروفات الوقود والصيانة',
+    hasWorkspace: true,
+    workspaceTitleAr: 'نظام إدارة النقل والتوصيل',
+    tabs: [
+      { id: 'overview', labelAr: 'لوحة التشغيل' },
+      { id: 'records', labelAr: 'الرحلات والتوصيلات' },
+      { id: 'items', labelAr: 'المركبات وخطوط السير' },
+      { id: 'clients', labelAr: 'العملاء والمتاجر' },
+      { id: 'accounts', labelAr: 'الإيرادات والوقود والصيانة' },
+      { id: 'debts', labelAr: 'التحصيل والديون' },
+      { id: 'staff', labelAr: 'السائقين والمناديب' },
+      { id: 'reports', labelAr: 'التقارير' }
+    ],
+    entityLabels: {
+      item: 'مركبة / خط سير',
+      itemsPlural: 'المركبات والخطوط',
+      client: 'عميل / متجر',
+      clientsPlural: 'العملاء والمتاجر',
+      record: 'رحلة / توصيلة',
+      recordsPlural: 'الرحلات والتوصيلات'
+    },
+    features: { staff: true },
+    recommendedCategories: ['transport', 'delivery']
+  },
+  contractor: {
+    id: 'contractor',
+    labelAr: 'مقاول / مكتب هندسي / تشطيبات',
+    shortLabelAr: 'مقاولات وهندسة',
+    descriptionAr: 'المشاريع والمواقع ونسب الإنجاز، الخامات والموردين، العمال، المستخلصات والمدفوعات الجزئية والحسابات',
+    hasWorkspace: true,
+    workspaceTitleAr: 'نظام إدارة المشاريع والمقاولات',
+    tabs: [
+      { id: 'overview', labelAr: 'لوحة المشاريع' },
+      { id: 'items', labelAr: 'المشاريع والمواقع' },
+      { id: 'records', labelAr: 'المستخلصات والمهام' },
+      { id: 'clients', labelAr: 'العملاء والعمال' },
+      { id: 'suppliers', labelAr: 'موردي الخامات' },
+      { id: 'debts', labelAr: 'الدفعات والمتبقي' },
+      { id: 'accounts', labelAr: 'الإيرادات والمصروفات' },
+      { id: 'reports', labelAr: 'التقارير' }
+    ],
+    entityLabels: {
+      item: 'مشروع / موقع',
+      itemsPlural: 'المشاريع والمواقع',
+      client: 'عميل / عامل',
+      clientsPlural: 'العملاء والعمال',
+      record: 'مستخلص / مهمة',
+      recordsPlural: 'المستخلصات والمهام'
+    },
+    features: { suppliers: true, progressTracking: true, staff: true },
+    recommendedCategories: ['craftsmen']
+  },
+  beauty: {
+    id: 'beauty',
+    labelAr: 'مركز تجميل / حلاقة / خدمات شخصية',
+    shortLabelAr: 'تجميل وخدمات',
+    descriptionAr: 'الخدمات والباقات، الحجوزات والمواعيد، المستلزمات، العملاء، الحسابات اليومية وطاقم العمل',
+    hasWorkspace: true,
+    workspaceTitleAr: 'نظام إدارة مركز التجميل والخدمات',
+    tabs: [
+      { id: 'overview', labelAr: 'لوحة المركز' },
+      { id: 'records', labelAr: 'الحجوزات والمواعيد' },
+      { id: 'items', labelAr: 'الخدمات والباقات والمستلزمات' },
+      { id: 'clients', labelAr: 'العملاء' },
+      { id: 'accounts', labelAr: 'الإيرادات والمصروفات' },
+      { id: 'debts', labelAr: 'الآجل والمدفوعات' },
+      { id: 'staff', labelAr: 'طاقم العمل' },
+      { id: 'reports', labelAr: 'التقارير' }
+    ],
+    entityLabels: {
+      item: 'خدمة / باقة / مستلزم',
+      itemsPlural: 'الخدمات والمستلزمات',
+      client: 'عميل',
+      clientsPlural: 'العملاء',
+      record: 'حجز / موعد',
+      recordsPlural: 'الحجوزات والمواعيد'
+    },
+    features: { inventory: true, staff: true },
+    recommendedCategories: ['craftsmen']
   },
   other: {
     id: 'other',
-    labelAr: 'نشاط آخر',
+    labelAr: 'مهنة أو نشاط محلي آخر',
     shortLabelAr: 'نشاط خاص',
-    descriptionAr: 'مساحة عمل مرنة لإدارة أعمالك وعملائك ومواعيدك الخاصة',
+    descriptionAr: 'نظام إداري متكامل مرن لإدارة الخدمات والعملاء والحسابات اليومية والديون والتقارير',
     hasWorkspace: true,
-    workspaceTitleAr: 'مساحة العمل الخاصة',
+    workspaceTitleAr: 'نظام إدارة النشاط الخاص',
     tabs: [
-      { id: 'items', labelAr: 'العناصر والخدمات' },
-      { id: 'records', labelAr: 'المواعيد والعمليات' },
-      { id: 'clients', labelAr: 'العملاء' }
+      { id: 'overview', labelAr: 'لوحة الأداء' },
+      { id: 'items', labelAr: 'الخدمات والعناصر' },
+      { id: 'records', labelAr: 'العمليات والمواعيد' },
+      { id: 'clients', labelAr: 'العملاء' },
+      { id: 'accounts', labelAr: 'الحسابات اليومية' },
+      { id: 'debts', labelAr: 'الديون والمستحقات' },
+      { id: 'staff', labelAr: 'فريق العمل' },
+      { id: 'reports', labelAr: 'التقارير' }
     ],
-    quickAddLabelAr: 'إضافة أول عنصر',
+    entityLabels: {
+      item: 'خدمة / بند',
+      itemsPlural: 'الخدمات والعناصر',
+      client: 'عميل',
+      clientsPlural: 'العملاء',
+      record: 'عملية / موعد',
+      recordsPlural: 'العمليات والمواعيد'
+    },
+    features: { inventory: true, staff: true },
     recommendedCategories: ['doctors', 'pharmacies', 'groceries']
   }
 };
 
-// ── Onboarding & User Profile Preferences ────────────────────────────
+// ── Onboarding State ─────────────────────────────────────────────────
 export interface OnboardingState {
   completed: boolean;
   role: UserRoleType;
   customActivityName?: string;
-  interests: string[]; // category IDs or hub IDs ('news', 'blood', 'marketplace', etc.)
+  interests: string[];
   completedAt?: string;
 }
 
-// ── Isolated Workspace Entities (starts 100% empty — ZERO fake data) ─
+// ── ERP Entities (100% Empty on First Use — ZERO Fake Data) ──────────
 export interface WorkspaceItem {
   id: string;
   name: string;
   category?: string;
+  costPrice?: number;
   price?: number;
   stock?: number;
   lowStockThreshold?: number;
   barcode?: string;
-  expiryDate?: string; // for pharmacy
-  scheduleText?: string; // for teacher groups / service duration
+  expiryDate?: string;
+  supplierName?: string;
+  scheduleText?: string; // Teacher group schedule / Court name / Vehicle plate
+  normalRange?: string; // Lab test reference range
+  progressPercent?: number; // Contractor / Lawyer case progress
   notes?: string;
   updatedAt: string;
 }
@@ -163,15 +463,21 @@ export interface WorkspaceClient {
   id: string;
   name: string;
   phone?: string;
-  groupOrTag?: string; // e.g. grade/group for teacher, patient tag for doctor
+  guardianName?: string;
+  guardianPhone?: string;
+  fileCode?: string;
+  groupOrTag?: string;
   notes?: string;
   createdAt: string;
   updatedAt: string;
 }
 
+export type LabSampleStage = 'registered' | 'collected' | 'testing' | 'ready' | 'delivered';
+export type AttendanceState = 'present' | 'absent' | 'late';
+
 export interface WorkspaceRecord {
   id: string;
-  kind: 'order' | 'appointment' | 'prescription' | 'session' | 'sale';
+  kind: 'order' | 'appointment' | 'prescription' | 'lab_test' | 'attendance' | 'exam' | 'homework' | 'work_order' | 'session' | 'trip' | 'extract';
   title: string;
   clientName?: string;
   clientPhone?: string;
@@ -179,28 +485,98 @@ export interface WorkspaceRecord {
   timeSlot?: string;
   queueNumber?: number;
   amount?: number;
+  paidAmount?: number;
   status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
-  details?: string;
+  sampleStage?: LabSampleStage;
+  resultSummary?: string;
+  attendanceStatus?: AttendanceState;
+  score?: number;
+  maxScore?: number;
   targetPharmacy?: string;
+  details?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface WorkspaceLedgerEntry {
+  id: string;
+  type: 'income' | 'expense';
+  category: string;
+  title: string;
+  amount: number;
+  paymentMethod: 'cash' | 'transfer' | 'installment';
+  date: string;
+  relatedParty?: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface DebtPaymentEntry {
+  id: string;
+  amount: number;
+  date: string;
+  note?: string;
+}
+
+export interface WorkspaceDebt {
+  id: string;
+  direction: 'receivable' | 'payable'; // لنا عند عميل / علينا لمورد
+  partyName: string;
+  partyPhone?: string;
+  title: string;
+  totalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  dueDate?: string;
+  payments: DebtPaymentEntry[];
+  status: 'open' | 'partial' | 'paid';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkspaceSupplier {
+  id: string;
+  name: string;
+  phone?: string;
+  category?: string;
+  notes?: string;
+  totalPurchased: number;
+  createdAt: string;
+}
+
+export type StaffPermission = 'inventory' | 'clients' | 'records' | 'accounts' | 'debts' | 'reports';
+
+export interface WorkspaceStaffMember {
+  id: string;
+  name: string;
+  roleTitle: string;
+  phone?: string;
+  permissions: StaffPermission[];
+  isActive: boolean;
+  createdAt: string;
 }
 
 export interface WorkspaceData {
   ownerId: string;
   activityType: UserRoleType;
+  activityLocked: boolean;
+  customActivityName?: string;
   businessName: string;
   setupWelcomeDismissed: boolean;
   items: WorkspaceItem[];
   clients: WorkspaceClient[];
   records: WorkspaceRecord[];
+  ledger: WorkspaceLedgerEntry[];
+  debts: WorkspaceDebt[];
+  suppliers: WorkspaceSupplier[];
+  staff: WorkspaceStaffMember[];
   updatedAt: string;
 }
 
 export interface WorkspaceSyncOp {
   opId: string;
   ownerId: string;
-  entity: 'meta' | 'item' | 'client' | 'record';
+  entity: 'meta' | 'item' | 'client' | 'record' | 'ledger' | 'debt' | 'supplier' | 'staff';
   action: 'upsert' | 'delete';
   payload: unknown;
   timestamp: string;
@@ -225,16 +601,38 @@ function getOrCreateGuestId(): string {
   }
 }
 
-function emptyWorkspace(ownerId: string, activityType: UserRoleType = 'shop'): WorkspaceData {
+function emptyWorkspace(ownerId: string, activityType: UserRoleType = 'citizen', locked = false): WorkspaceData {
   return {
     ownerId,
     activityType,
+    activityLocked: locked,
     businessName: '',
     setupWelcomeDismissed: false,
     items: [],
     clients: [],
     records: [],
+    ledger: [],
+    debts: [],
+    suppliers: [],
+    staff: [],
     updatedAt: new Date().toISOString()
+  };
+}
+
+function hydrateWorkspace(raw: Partial<WorkspaceData> | null, ownerId: string, fallbackRole: UserRoleType): WorkspaceData {
+  const base = emptyWorkspace(ownerId, fallbackRole, fallbackRole !== 'citizen');
+  if (!raw) return base;
+  return {
+    ...base,
+    ...raw,
+    ownerId,
+    items: Array.isArray(raw.items) ? raw.items : [],
+    clients: Array.isArray(raw.clients) ? raw.clients : [],
+    records: Array.isArray(raw.records) ? raw.records : [],
+    ledger: Array.isArray(raw.ledger) ? raw.ledger : [],
+    debts: Array.isArray(raw.debts) ? raw.debts : [],
+    suppliers: Array.isArray(raw.suppliers) ? raw.suppliers : [],
+    staff: Array.isArray(raw.staff) ? raw.staff : []
   };
 }
 
@@ -252,35 +650,52 @@ function writeJson(key: string, val: unknown): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(key, JSON.stringify(val));
-  } catch {
-    // Ignore quota errors
-  }
+  } catch {}
 }
 
 interface WorkspaceContextType {
-  // Onboarding & Personalization
   onboarding: OnboardingState;
   showOnboardingModal: boolean;
   openOnboarding: () => void;
   closeOnboarding: () => void;
   completeOnboarding: (data: Omit<OnboardingState, 'completed' | 'completedAt'>) => void;
-  updateRoleAndInterests: (patch: Partial<Pick<OnboardingState, 'role' | 'interests' | 'customActivityName'>>) => void;
+  updateInterests: (interests: string[]) => void;
 
-  // Isolated Workspace
   workspace: WorkspaceData;
   activityConfig: ActivityTypeConfig;
   syncStatus: SyncStatus;
   pendingOpsCount: number;
   lastSyncedAt: string | null;
-  updateWorkspaceMeta: (patch: Partial<Pick<WorkspaceData, 'businessName' | 'activityType' | 'setupWelcomeDismissed'>>) => void;
+
+  // One-time activation ONLY if user started as citizen without a locked activity
+  activateInitialWorkspaceActivity: (activityType: UserRoleType, businessName?: string, customActivityName?: string) => void;
+  updateWorkspaceMeta: (patch: Partial<Pick<WorkspaceData, 'businessName' | 'setupWelcomeDismissed'>>) => void;
+
   upsertWorkspaceItem: (item: Omit<WorkspaceItem, 'id' | 'updatedAt'> & { id?: string }) => WorkspaceItem;
   deleteWorkspaceItem: (id: string) => void;
+
   upsertWorkspaceClient: (client: Omit<WorkspaceClient, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => WorkspaceClient;
   deleteWorkspaceClient: (id: string) => void;
+
   upsertWorkspaceRecord: (rec: Omit<WorkspaceRecord, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => WorkspaceRecord;
   deleteWorkspaceRecord: (id: string) => void;
+
+  addLedgerEntry: (entry: Omit<WorkspaceLedgerEntry, 'id' | 'createdAt'>) => WorkspaceLedgerEntry;
+  deleteLedgerEntry: (id: string) => void;
+
+  addDebt: (debt: Omit<WorkspaceDebt, 'id' | 'paidAmount' | 'remainingAmount' | 'payments' | 'status' | 'createdAt' | 'updatedAt'> & { initialPaid?: number }) => WorkspaceDebt;
+  recordDebtPayment: (debtId: string, amount: number, note?: string) => void;
+  deleteDebt: (id: string) => void;
+
+  addSupplier: (sup: Omit<WorkspaceSupplier, 'id' | 'createdAt'>) => WorkspaceSupplier;
+  deleteSupplier: (id: string) => void;
+
+  upsertStaffMember: (member: Omit<WorkspaceStaffMember, 'id' | 'createdAt'> & { id?: string }) => WorkspaceStaffMember;
+  deleteStaffMember: (id: string) => void;
+
   syncNow: () => Promise<boolean>;
   exportOwnWorkspaceJson: () => string;
+  resetLocalWorkspaceAndOnboarding: () => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextType | null>(null);
@@ -305,10 +720,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const wsStorageKey = `shaha_workspace_data_v1_${ownerId}`;
   const queueStorageKey = `shaha_workspace_queue_v1_${ownerId}`;
 
-  const [workspace, setWorkspace] = useState<WorkspaceData>(() => {
-    const saved = readJson<WorkspaceData | null>(wsStorageKey, null);
-    return saved || emptyWorkspace(ownerId, onboarding.role === 'citizen' ? 'service_provider' : onboarding.role);
-  });
+  const [workspace, setWorkspace] = useState<WorkspaceData>(() =>
+    hydrateWorkspace(readJson<Partial<WorkspaceData> | null>(wsStorageKey, null), ownerId, onboarding.role)
+  );
 
   const [pendingOps, setPendingOps] = useState<WorkspaceSyncOp[]>(() =>
     readJson<WorkspaceSyncOp[]>(queueStorageKey, [])
@@ -318,7 +732,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
-  // Guest -> Authenticated Account seamless migration (preserves preferences & local workspace without re-onboarding)
+  // Guest -> Authenticated Account migration
   useEffect(() => {
     const prevOwner = prevOwnerRef.current;
     if (prevOwner === ownerId) return;
@@ -326,13 +740,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const targetKey = `shaha_workspace_data_v1_${ownerId}`;
     const targetQueueKey = `shaha_workspace_queue_v1_${ownerId}`;
-    const existingAccountWs = readJson<WorkspaceData | null>(targetKey, null);
+    const existingAccountWs = readJson<Partial<WorkspaceData> | null>(targetKey, null);
 
     if (prevOwner.startsWith('guest_') && currentUser?.uid) {
-      const guestWs = readJson<WorkspaceData | null>(`shaha_workspace_data_v1_${prevOwner}`, null);
+      const guestWs = readJson<Partial<WorkspaceData> | null>(`shaha_workspace_data_v1_${prevOwner}`, null);
       const guestQueue = readJson<WorkspaceSyncOp[]>(`shaha_workspace_queue_v1_${prevOwner}`, []);
       if (!existingAccountWs && guestWs) {
-        const migrated: WorkspaceData = { ...guestWs, ownerId: currentUser.uid };
+        const migrated = hydrateWorkspace(guestWs, currentUser.uid, onboarding.role);
         writeJson(targetKey, migrated);
         setWorkspace(migrated);
         if (guestQueue.length > 0) {
@@ -345,7 +759,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     }
 
-    const loaded = existingAccountWs || emptyWorkspace(ownerId, onboarding.role === 'citizen' ? 'service_provider' : onboarding.role);
+    const loaded = hydrateWorkspace(existingAccountWs, ownerId, onboarding.role);
     setWorkspace(loaded);
     const loadedQueue = readJson<WorkspaceSyncOp[]>(targetQueueKey, []);
     setPendingOps(loadedQueue);
@@ -363,7 +777,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         timestamp: new Date().toISOString()
       };
       setPendingOps(prev => {
-        // Deduplicate rapid repeated updates to the same entity ID
         const payloadId = (payload as { id?: string })?.id;
         const filtered = payloadId
           ? prev.filter(p => !(p.entity === entity && (p.payload as { id?: string })?.id === payloadId))
@@ -377,15 +790,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [ownerId, queueStorageKey, currentUser]
   );
 
-  // Honest server sync — NEVER reports 'synced' unless the server actually responds 200 OK
+  const persistWorkspace = useCallback(
+    (next: WorkspaceData) => {
+      setWorkspace(next);
+      writeJson(wsStorageKey, next);
+    },
+    [wsStorageKey]
+  );
+
   const syncNow = useCallback(async (): Promise<boolean> => {
     if (!isOnline || !currentUser) {
       setSyncStatus(pendingOps.length > 0 && currentUser ? 'pending_sync' : 'local_only');
       return false;
     }
-    if (pendingOps.length === 0) {
-      return true;
-    }
+    if (pendingOps.length === 0) return true;
 
     setSyncStatus('syncing');
     try {
@@ -396,17 +814,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`
         },
-        body: JSON.stringify({
-          workspace,
-          operations: pendingOps
-        })
+        body: JSON.stringify({ workspace, operations: pendingOps })
       });
-
       if (!res.ok) {
         setSyncStatus('pending_sync');
         return false;
       }
-
       const data = await res.json();
       if (data?.success) {
         setPendingOps([]);
@@ -423,28 +836,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [isOnline, currentUser, pendingOps, workspace, queueStorageKey]);
 
-  // Auto-sync queued operations when back online and signed in
   useEffect(() => {
     if (isOnline && currentUser && pendingOps.length > 0) {
-      const timer = window.setTimeout(() => {
-        void syncNow();
-      }, 1500);
+      const timer = window.setTimeout(() => void syncNow(), 1500);
       return () => window.clearTimeout(timer);
     }
   }, [isOnline, currentUser, pendingOps.length, syncNow]);
 
-  const persistWorkspace = useCallback(
-    (next: WorkspaceData) => {
-      setWorkspace(next);
-      writeJson(wsStorageKey, next);
-    },
-    [wsStorageKey]
-  );
-
   const completeOnboarding = useCallback(
     (data: Omit<OnboardingState, 'completed' | 'completedAt'>) => {
+      // If activity was already locked earlier, preserve the locked role
+      const resolvedRole = workspace.activityLocked ? workspace.activityType : data.role;
       const next: OnboardingState = {
         ...data,
+        role: resolvedRole,
         completed: true,
         completedAt: new Date().toISOString()
       };
@@ -452,49 +857,60 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       writeJson(ONBOARDING_KEY, next);
       setShowOnboardingModal(false);
 
-      // Seed category interest ranking from chosen interests & role
-      const roleDefaults = WORKSPACE_ACTIVITY_REGISTRY[data.role]?.recommendedCategories || [];
+      const roleDefaults = WORKSPACE_ACTIVITY_REGISTRY[resolvedRole]?.recommendedCategories || [];
       data.interests.forEach(catId => recordCategoryInterest(catId, 4));
       roleDefaults.forEach(catId => recordCategoryInterest(catId, 1));
 
-      // Align empty workspace activity type with chosen role
-      if (data.role !== 'citizen' && workspace.items.length === 0 && workspace.records.length === 0) {
+      if (!workspace.activityLocked && resolvedRole !== 'citizen') {
         const updatedWs: WorkspaceData = {
           ...workspace,
-          activityType: data.role,
+          activityType: resolvedRole,
+          activityLocked: true,
+          customActivityName: data.customActivityName,
           updatedAt: new Date().toISOString()
         };
         persistWorkspace(updatedWs);
-      }
-    },
-    [workspace, persistWorkspace]
-  );
-
-  const updateRoleAndInterests = useCallback(
-    (patch: Partial<Pick<OnboardingState, 'role' | 'interests' | 'customActivityName'>>) => {
-      setOnboarding(prev => {
-        const next: OnboardingState = { ...prev, ...patch };
-        writeJson(ONBOARDING_KEY, next);
-        if (patch.interests) {
-          patch.interests.forEach(catId => recordCategoryInterest(catId, 3));
-        }
-        return next;
-      });
-      if (patch.role && patch.role !== 'citizen') {
-        const updatedWs: WorkspaceData = {
-          ...workspace,
-          activityType: patch.role,
-          updatedAt: new Date().toISOString()
-        };
-        persistWorkspace(updatedWs);
-        enqueueOp('meta', 'upsert', { activityType: patch.role });
+        enqueueOp('meta', 'upsert', { activityType: resolvedRole, activityLocked: true });
       }
     },
     [workspace, persistWorkspace, enqueueOp]
   );
 
+  const updateInterests = useCallback((interests: string[]) => {
+    setOnboarding(prev => {
+      const next: OnboardingState = { ...prev, interests };
+      writeJson(ONBOARDING_KEY, next);
+      interests.forEach(catId => recordCategoryInterest(catId, 3));
+      return next;
+    });
+  }, []);
+
+  // One-time initial activation ONLY when a citizen activates their workspace for the first time
+  const activateInitialWorkspaceActivity = useCallback(
+    (activityType: UserRoleType, businessName?: string, customActivityName?: string) => {
+      if (workspace.activityLocked || activityType === 'citizen') return;
+      const now = new Date().toISOString();
+      const updatedWs: WorkspaceData = {
+        ...workspace,
+        activityType,
+        activityLocked: true,
+        businessName: businessName?.trim() || workspace.businessName,
+        customActivityName: customActivityName?.trim() || undefined,
+        updatedAt: now
+      };
+      persistWorkspace(updatedWs);
+      setOnboarding(prev => {
+        const next: OnboardingState = { ...prev, role: activityType, customActivityName };
+        writeJson(ONBOARDING_KEY, next);
+        return next;
+      });
+      enqueueOp('meta', 'upsert', { activityType, activityLocked: true, businessName });
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
   const updateWorkspaceMeta = useCallback(
-    (patch: Partial<Pick<WorkspaceData, 'businessName' | 'activityType' | 'setupWelcomeDismissed'>>) => {
+    (patch: Partial<Pick<WorkspaceData, 'businessName' | 'setupWelcomeDismissed'>>) => {
       const next: WorkspaceData = {
         ...workspace,
         ...patch,
@@ -527,11 +943,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const deleteWorkspaceItem = useCallback(
     (id: string) => {
       const now = new Date().toISOString();
-      persistWorkspace({
-        ...workspace,
-        items: workspace.items.filter(i => i.id !== id),
-        updatedAt: now
-      });
+      persistWorkspace({ ...workspace, items: workspace.items.filter(i => i.id !== id), updatedAt: now });
       enqueueOp('item', 'delete', { id });
     },
     [workspace, persistWorkspace, enqueueOp]
@@ -560,11 +972,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const deleteWorkspaceClient = useCallback(
     (id: string) => {
       const now = new Date().toISOString();
-      persistWorkspace({
-        ...workspace,
-        clients: workspace.clients.filter(c => c.id !== id),
-        updatedAt: now
-      });
+      persistWorkspace({ ...workspace, clients: workspace.clients.filter(c => c.id !== id), updatedAt: now });
       enqueueOp('client', 'delete', { id });
     },
     [workspace, persistWorkspace, enqueueOp]
@@ -598,12 +1006,200 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const deleteWorkspaceRecord = useCallback(
     (id: string) => {
       const now = new Date().toISOString();
+      persistWorkspace({ ...workspace, records: workspace.records.filter(r => r.id !== id), updatedAt: now });
+      enqueueOp('record', 'delete', { id });
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const addLedgerEntry = useCallback(
+    (entry: Omit<WorkspaceLedgerEntry, 'id' | 'createdAt'>): WorkspaceLedgerEntry => {
+      const now = new Date().toISOString();
+      const full: WorkspaceLedgerEntry = {
+        ...entry,
+        id: `wsl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: now
+      };
+      persistWorkspace({ ...workspace, ledger: [full, ...workspace.ledger], updatedAt: now });
+      enqueueOp('ledger', 'upsert', full);
+      return full;
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const deleteLedgerEntry = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      persistWorkspace({ ...workspace, ledger: workspace.ledger.filter(l => l.id !== id), updatedAt: now });
+      enqueueOp('ledger', 'delete', { id });
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const addDebt = useCallback(
+    (
+      debt: Omit<WorkspaceDebt, 'id' | 'paidAmount' | 'remainingAmount' | 'payments' | 'status' | 'createdAt' | 'updatedAt'> & {
+        initialPaid?: number;
+      }
+    ): WorkspaceDebt => {
+      const now = new Date().toISOString();
+      const total = Math.max(0, Number(debt.totalAmount) || 0);
+      const paid = Math.min(total, Math.max(0, Number(debt.initialPaid) || 0));
+      const remaining = Math.max(0, Math.round((total - paid) * 100) / 100);
+      const payments: DebtPaymentEntry[] =
+        paid > 0 ? [{ id: `pay_${Date.now()}`, amount: paid, date: now.slice(0, 10), note: 'دفعة مقدمة' }] : [];
+      const status: WorkspaceDebt['status'] = remaining === 0 ? 'paid' : paid > 0 ? 'partial' : 'open';
+
+      const entry: WorkspaceDebt = {
+        id: `wsd_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        direction: debt.direction,
+        partyName: debt.partyName,
+        partyPhone: debt.partyPhone,
+        title: debt.title,
+        totalAmount: total,
+        paidAmount: paid,
+        remainingAmount: remaining,
+        dueDate: debt.dueDate,
+        payments,
+        status,
+        createdAt: now,
+        updatedAt: now
+      };
+
+      const nextLedger = [...workspace.ledger];
+      if (paid > 0) {
+        nextLedger.unshift({
+          id: `wsl_${Date.now()}_init`,
+          type: debt.direction === 'receivable' ? 'income' : 'expense',
+          category: debt.direction === 'receivable' ? 'تحصيل دفعة مقدمة' : 'سداد مورد',
+          title: `${debt.title} — ${debt.partyName}`,
+          amount: paid,
+          paymentMethod: 'installment',
+          date: now.slice(0, 10),
+          relatedParty: debt.partyName,
+          createdAt: now
+        });
+      }
+
       persistWorkspace({
         ...workspace,
-        records: workspace.records.filter(r => r.id !== id),
+        debts: [entry, ...workspace.debts],
+        ledger: nextLedger,
         updatedAt: now
       });
-      enqueueOp('record', 'delete', { id });
+      enqueueOp('debt', 'upsert', entry);
+      return entry;
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const recordDebtPayment = useCallback(
+    (debtId: string, amount: number, note?: string) => {
+      const target = workspace.debts.find(d => d.id === debtId);
+      if (!target || amount <= 0) return;
+      const now = new Date().toISOString();
+      const applied = Math.min(target.remainingAmount, amount);
+      if (applied <= 0) return;
+
+      const payEntry: DebtPaymentEntry = {
+        id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        amount: applied,
+        date: now.slice(0, 10),
+        note: note?.trim() || 'دفعة جزئية'
+      };
+      const newPaid = Math.round((target.paidAmount + applied) * 100) / 100;
+      const newRemaining = Math.max(0, Math.round((target.totalAmount - newPaid) * 100) / 100);
+      const updatedDebt: WorkspaceDebt = {
+        ...target,
+        paidAmount: newPaid,
+        remainingAmount: newRemaining,
+        payments: [payEntry, ...target.payments],
+        status: newRemaining === 0 ? 'paid' : 'partial',
+        updatedAt: now
+      };
+
+      const autoLedger: WorkspaceLedgerEntry = {
+        id: `wsl_${Date.now()}_debt`,
+        type: target.direction === 'receivable' ? 'income' : 'expense',
+        category: target.direction === 'receivable' ? 'تحصيل دين / قسط' : 'سداد دين / مورد',
+        title: `دفعة لـ ${target.partyName} (${target.title})`,
+        amount: applied,
+        paymentMethod: 'installment',
+        date: now.slice(0, 10),
+        relatedParty: target.partyName,
+        notes: payEntry.note,
+        createdAt: now
+      };
+
+      persistWorkspace({
+        ...workspace,
+        debts: workspace.debts.map(d => (d.id === debtId ? updatedDebt : d)),
+        ledger: [autoLedger, ...workspace.ledger],
+        updatedAt: now
+      });
+      enqueueOp('debt', 'upsert', updatedDebt);
+      enqueueOp('ledger', 'upsert', autoLedger);
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const deleteDebt = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      persistWorkspace({ ...workspace, debts: workspace.debts.filter(d => d.id !== id), updatedAt: now });
+      enqueueOp('debt', 'delete', { id });
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const addSupplier = useCallback(
+    (sup: Omit<WorkspaceSupplier, 'id' | 'createdAt'>): WorkspaceSupplier => {
+      const now = new Date().toISOString();
+      const entry: WorkspaceSupplier = {
+        ...sup,
+        id: `wss_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: now
+      };
+      persistWorkspace({ ...workspace, suppliers: [entry, ...workspace.suppliers], updatedAt: now });
+      enqueueOp('supplier', 'upsert', entry);
+      return entry;
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const deleteSupplier = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      persistWorkspace({ ...workspace, suppliers: workspace.suppliers.filter(s => s.id !== id), updatedAt: now });
+      enqueueOp('supplier', 'delete', { id });
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const upsertStaffMember = useCallback(
+    (member: Omit<WorkspaceStaffMember, 'id' | 'createdAt'> & { id?: string }): WorkspaceStaffMember => {
+      const now = new Date().toISOString();
+      const existing = member.id ? workspace.staff.find(s => s.id === member.id) : undefined;
+      const entry: WorkspaceStaffMember = {
+        ...member,
+        id: member.id || `wsm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: existing?.createdAt || now
+      };
+      const nextStaff = existing
+        ? workspace.staff.map(s => (s.id === entry.id ? entry : s))
+        : [entry, ...workspace.staff];
+      persistWorkspace({ ...workspace, staff: nextStaff, updatedAt: now });
+      enqueueOp('staff', 'upsert', entry);
+      return entry;
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const deleteStaffMember = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      persistWorkspace({ ...workspace, staff: workspace.staff.filter(s => s.id !== id), updatedAt: now });
+      enqueueOp('staff', 'delete', { id });
     },
     [workspace, persistWorkspace, enqueueOp]
   );
@@ -620,6 +1216,32 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
   }, [workspace]);
 
+  const resetLocalWorkspaceAndOnboarding = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const toRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (
+            key &&
+            (key === ONBOARDING_KEY ||
+              key === GUEST_ID_KEY ||
+              key.startsWith('shaha_workspace_data_v1_') ||
+              key.startsWith('shaha_workspace_queue_v1_'))
+          ) {
+            toRemove.push(key);
+          }
+        }
+        toRemove.forEach(k => localStorage.removeItem(k));
+      } catch {}
+    }
+    setOnboarding({ completed: false, role: 'citizen', interests: [] });
+    setWorkspace(emptyWorkspace(ownerId, 'citizen', false));
+    setPendingOps([]);
+    setSyncStatus('local_only');
+    setLastSyncedAt(null);
+  }, [ownerId]);
+
   const activityConfig =
     WORKSPACE_ACTIVITY_REGISTRY[workspace.activityType] || WORKSPACE_ACTIVITY_REGISTRY.other;
 
@@ -631,12 +1253,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         openOnboarding: () => setShowOnboardingModal(true),
         closeOnboarding: () => setShowOnboardingModal(false),
         completeOnboarding,
-        updateRoleAndInterests,
+        updateInterests,
         workspace,
         activityConfig,
         syncStatus,
         pendingOpsCount: pendingOps.length,
         lastSyncedAt,
+        activateInitialWorkspaceActivity,
         updateWorkspaceMeta,
         upsertWorkspaceItem,
         deleteWorkspaceItem,
@@ -644,8 +1267,18 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         deleteWorkspaceClient,
         upsertWorkspaceRecord,
         deleteWorkspaceRecord,
+        addLedgerEntry,
+        deleteLedgerEntry,
+        addDebt,
+        recordDebtPayment,
+        deleteDebt,
+        addSupplier,
+        deleteSupplier,
+        upsertStaffMember,
+        deleteStaffMember,
         syncNow,
-        exportOwnWorkspaceJson
+        exportOwnWorkspaceJson,
+        resetLocalWorkspaceAndOnboarding
       }}
     >
       {children}

@@ -4,6 +4,7 @@ import { useCommunityHub, MarketplaceItem } from '../context/CommunityHubContext
 import { useDirectory } from '../context/DirectoryContext';
 import { matchesQuery } from '../utils/search';
 import { NativeTopBar } from '../components/common/NativeTopBar';
+import { CustomSelect } from '../components/common/CustomSelect';
 import { goBack } from '../utils/navigation';
 
 const CATEGORIES: { id: MarketplaceItem['category'] | 'all'; label: string }[] = [
@@ -263,19 +264,33 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({ onShowToast })
             <form onSubmit={handleSubmit} className="space-y-3">
               <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="اسم المنتج *" className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
               <div className="grid grid-cols-2 gap-2.5">
-                <select value={mode} onChange={e => setMode(e.target.value as MarketplaceItem['mode'])} className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
-                  <option value="sell">للبيع</option>
-                  <option value="swap">للاستبدال</option>
-                  <option value="both">بيع أو استبدال</option>
-                </select>
-                <select value={category} onChange={e => setCategory(e.target.value as MarketplaceItem['category'])} className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
-                  {CATEGORIES.filter(c => c.id !== 'all').map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
-                </select>
+                <CustomSelect
+                  options={[
+                    { value: 'sell', label: 'للبيع' },
+                    { value: 'swap', label: 'للاستبدال' },
+                    { value: 'both', label: 'بيع أو استبدال' }
+                  ]}
+                  value={mode}
+                  onChange={v => setMode(v as MarketplaceItem['mode'])}
+                  searchable={false}
+                  size="sm"
+                />
+                <CustomSelect
+                  options={CATEGORIES.filter(c => c.id !== 'all').map(c => ({ value: c.id, label: c.label }))}
+                  value={category}
+                  onChange={v => setCategory(v as MarketplaceItem['category'])}
+                  searchable={false}
+                  size="sm"
+                />
               </div>
               <div className="grid grid-cols-2 gap-2.5">
-                <select value={condition} onChange={e => setCondition(e.target.value as MarketplaceItem['condition'])} className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
-                  {Object.entries(CONDITIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
+                <CustomSelect
+                  options={Object.entries(CONDITIONS).map(([k, v]) => ({ value: k, label: v }))}
+                  value={condition}
+                  onChange={v => setCondition(v as MarketplaceItem['condition'])}
+                  searchable={false}
+                  size="sm"
+                />
                 <input type="number" min="0" value={price} onChange={e => setPrice(e.target.value)} placeholder="السعر بالجنيه (اختياري للاستبدال)" className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
               </div>
               {mode !== 'sell' && (

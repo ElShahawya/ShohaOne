@@ -4,6 +4,7 @@ import { useCommunityHub, RealEstateListing } from '../context/CommunityHubConte
 import { useDirectory } from '../context/DirectoryContext';
 import { matchesQuery } from '../utils/search';
 import { NativeTopBar } from '../components/common/NativeTopBar';
+import { CustomSelect } from '../components/common/CustomSelect';
 import { goBack } from '../utils/navigation';
 
 const PROPERTY_TYPES: { id: RealEstateListing['propertyType'] | 'all'; label: string }[] = [
@@ -236,13 +237,23 @@ export const RealEstatePage: React.FC<RealEstatePageProps> = ({ onShowToast }) =
             <form onSubmit={handleSubmit} className="space-y-3">
               <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="عنوان العقار (مثلاً: شقة 3 غرف على الشارع الرئيسي) *" className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
               <div className="grid grid-cols-2 gap-2.5">
-                <select value={transactionType} onChange={e => setTransactionType(e.target.value as 'sale' | 'rent')} className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
-                  <option value="rent">للإيجار</option>
-                  <option value="sale">للبيع / تمليك</option>
-                </select>
-                <select value={propertyType} onChange={e => setPropertyType(e.target.value as RealEstateListing['propertyType'])} className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
-                  {PROPERTY_TYPES.filter(p => p.id !== 'all').map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-                </select>
+                <CustomSelect
+                  options={[
+                    { value: 'rent', label: 'للإيجار' },
+                    { value: 'sale', label: 'للبيع / تمليك' }
+                  ]}
+                  value={transactionType}
+                  onChange={v => setTransactionType(v as 'sale' | 'rent')}
+                  searchable={false}
+                  size="sm"
+                />
+                <CustomSelect
+                  options={PROPERTY_TYPES.filter(p => p.id !== 'all').map(p => ({ value: p.id, label: p.label }))}
+                  value={propertyType}
+                  onChange={v => setPropertyType(v as RealEstateListing['propertyType'])}
+                  searchable={false}
+                  size="sm"
+                />
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <input required type="number" min="1" value={price} onChange={e => setPrice(e.target.value)} placeholder="السعر (ج.م) *" className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />

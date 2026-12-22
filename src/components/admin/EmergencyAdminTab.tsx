@@ -18,6 +18,7 @@ import {
 import { useDirectory } from '../../context/DirectoryContext';
 import { EmergencyNumber } from '../../types';
 import { CustomModal } from '../common/CustomModal';
+import { CustomSelect } from '../common/CustomSelect';
 
 const getCategoryBadge = (category: string) => {
   switch (category) {
@@ -331,19 +332,19 @@ export const EmergencyAdminTab: React.FC<EmergencyAdminTabProps> = ({ onSuccessT
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  تصنيف رقم الطوارئ *
-                </label>
-                <select
+                <CustomSelect
+                  label="تصنيف رقم الطوارئ *"
+                  size="sm"
+                  searchable={false}
                   value={editingEmergency.category || 'medical'}
-                  onChange={(e) => setEditingEmergency({ ...editingEmergency, category: e.target.value as any })}
-                  className="w-full px-3.5 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
-                >
-                  <option value="medical">طوارئ صحية وإسعاف (medical)</option>
-                  <option value="security">شرطة ونجدة وأمن (security)</option>
-                  <option value="utilities">طوارئ المرافق: كهرباء/مياه/غاز (utilities)</option>
-                  <option value="local">طوارئ شها والمنصورة المحلية (local)</option>
-                </select>
+                  onChange={(val) => setEditingEmergency({ ...editingEmergency, category: val as any })}
+                  options={[
+                    { value: 'medical', label: 'طوارئ صحية وإسعاف (medical)' },
+                    { value: 'security', label: 'شرطة ونجدة وأمن (security)' },
+                    { value: 'utilities', label: 'طوارئ المرافق: كهرباء/مياه/غاز (utilities)' },
+                    { value: 'local', label: 'طوارئ شها والمنصورة المحلية (local)' }
+                  ]}
+                />
               </div>
             </div>
 

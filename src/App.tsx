@@ -747,13 +747,15 @@ function DirectoryMain() {
       {/* Smooth Scroll-to-Top Floating Action */}
       <ScrollToTopButton />
 
-      {/* Grounded Floating Smart Assistant (Text + Voice) */}
-      <Suspense fallback={null}>
-        <ShahaAssistantWidget
-          externalOpen={assistantOpenTrigger}
-          onExternalOpenHandled={() => setAssistantOpenTrigger(false)}
-        />
-      </Suspense>
+      {/* Grounded Floating Smart Assistant (Text + Voice) — hidden inside private ERP workspace */}
+      {currentRoute.page !== 'workspace' && (
+        <Suspense fallback={null}>
+          <ShahaAssistantWidget
+            externalOpen={assistantOpenTrigger}
+            onExternalOpenHandled={() => setAssistantOpenTrigger(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Mobile Floating Bottom Navigation (root tabs only; sub-screens run full-screen) */}
       {!isFullScreenSubPage && (

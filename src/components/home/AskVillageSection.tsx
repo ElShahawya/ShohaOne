@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { MessageSquarePlus, ThumbsUp, Send, HelpCircle, MessageCircle, X } from 'lucide-react';
 import { useCommunityHub, VillageQuestion } from '../../context/CommunityHubContext';
 import { useDirectory } from '../../context/DirectoryContext';
+import { CustomSelect } from '../common/CustomSelect';
 
 interface AskVillageSectionProps {
   compact?: boolean;
@@ -128,15 +129,13 @@ export const AskVillageSection: React.FC<AskVillageSectionProps> = ({
               placeholder="اكتب سؤالك باختصار (مثلاً: أفضل فني تكييف في شها؟)"
               className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold focus:outline-none focus:border-emerald-500"
             />
-            <select
+            <CustomSelect
+              options={TOPICS.filter(t => t.id !== 'all').map(t => ({ value: t.id, label: t.label }))}
               value={topic}
-              onChange={e => setTopic(e.target.value as VillageQuestion['topic'])}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold focus:outline-none focus:border-emerald-500"
-            >
-              {TOPICS.filter(t => t.id !== 'all').map(t => (
-                <option key={t.id} value={t.id}>{t.label}</option>
-              ))}
-            </select>
+              onChange={v => setTopic(v as VillageQuestion['topic'])}
+              searchable={false}
+              size="sm"
+            />
           </div>
           <textarea
             rows={2}

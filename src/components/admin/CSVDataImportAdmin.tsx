@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, ArrowDown, Database, FileText } from 'lucide-react';
 import { useDirectory } from '../../context/DirectoryContext';
 import { Listing } from '../../types';
+import { CustomSelect } from '../common/CustomSelect';
 
 interface CSVDataImportAdminProps {
   onSuccessToast: (msg: string) => void;
@@ -99,18 +100,16 @@ export const CSVDataImportAdmin: React.FC<CSVDataImportAdminProps> = ({ onSucces
       <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              اختر القسم الافتراضي للاستيراد
-            </label>
-            <select
+            <CustomSelect
+              label="اختر القسم الافتراضي للاستيراد"
+              size="sm"
               value={selectedCategoryId}
-              onChange={e => setSelectedCategoryId(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
-            >
-              {categories.map(cat => (
-                <option key={cat.id} value={cat.id}>{cat.nameAr}</option>
-              ))}
-            </select>
+              onChange={val => setSelectedCategoryId(val)}
+              options={categories.map(cat => ({
+                value: cat.id,
+                label: cat.nameAr
+              }))}
+            />
           </div>
 
           <div>

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useDirectory } from '../../context/DirectoryContext';
 import { VillageNews, NewsCategory } from '../../types';
+import { CustomSelect } from '../common/CustomSelect';
 
 interface NewsAdminProps {
   onSuccessToast?: (msg: string) => void;
@@ -254,20 +255,17 @@ export const NewsAdmin: React.FC<NewsAdminProps> = ({ onSuccessToast }) => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    فئة الخبر
-                  </label>
-                  <select
+                  <CustomSelect
+                    label="فئة الخبر"
+                    size="sm"
+                    searchable={false}
                     value={formData.category || 'general'}
-                    onChange={e => handleCategoryChange(e.target.value as NewsCategory)}
-                    className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-emerald-500"
-                  >
-                    {categoryOptions.map(cat => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={val => handleCategoryChange(val as NewsCategory)}
+                    options={categoryOptions.map(cat => ({
+                      value: cat.id,
+                      label: cat.label
+                    }))}
+                  />
                 </div>
 
                 <div>

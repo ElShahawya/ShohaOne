@@ -4,6 +4,7 @@ import { useDirectory } from '../../context/DirectoryContext';
 import { getShahaPrayerTimes } from '../../utils/prayerTimes';
 import { matchesQuery } from '../../utils/search';
 import { navigateTo } from '../../utils/navigation';
+import { CustomSelect } from '../common/CustomSelect';
 
 interface ChatMessage {
   id: string;
@@ -277,17 +278,15 @@ export const ShahaAssistantWidget: React.FC<ShahaAssistantWidgetProps> = ({
           {voiceEnabled && voices.length > 0 && (
             <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
               <span className="text-[10px] font-bold text-slate-500 shrink-0">الصوت:</span>
-              <select
-                value={selectedVoiceUri}
-                onChange={e => setSelectedVoiceUri(e.target.value)}
-                className="flex-1 text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1"
-              >
-                {voices.map(v => (
-                  <option key={v.voiceURI} value={v.voiceURI}>
-                    {v.name} ({v.lang})
-                  </option>
-                ))}
-              </select>
+              <div className="flex-1 min-w-0">
+                <CustomSelect
+                  options={voices.map(v => ({ value: v.voiceURI, label: `${v.name} (${v.lang})` }))}
+                  value={selectedVoiceUri}
+                  onChange={setSelectedVoiceUri}
+                  searchable={false}
+                  size="sm"
+                />
+              </div>
             </div>
           )}
 

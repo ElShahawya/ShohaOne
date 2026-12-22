@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Wallet, Plus, Trash2, TrendingUp, TrendingDown, PiggyBank, Lock } from 'lucide-react';
 import { useCommunityHub } from '../context/CommunityHubContext';
 import { NativeTopBar } from '../components/common/NativeTopBar';
+import { CustomSelect } from '../components/common/CustomSelect';
 import { goBack } from '../utils/navigation';
 
 const EXPENSE_CATEGORIES = ['طعام وبقالة', 'مواصلات', 'صحة وأدوية', 'فواتير ومرافق', 'تعليم ودروس', 'ادخار', 'أخرى'];
@@ -115,9 +116,13 @@ export const WalletPage: React.FC = () => {
           <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="الوصف (مثلاً: مشتريات بقالة) *" className="sm:col-span-2 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
           <input required type="number" min="1" value={amount} onChange={e => setAmount(e.target.value)} placeholder="المبلغ (ج.م) *" className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-black" />
           {type === 'expense' ? (
-            <select value={category} onChange={e => setCategory(e.target.value)} className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
-              {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
+            <CustomSelect
+              options={EXPENSE_CATEGORIES.map(c => ({ value: c, label: c }))}
+              value={category}
+              onChange={setCategory}
+              searchable={false}
+              size="sm"
+            />
           ) : (
             <button type="submit" className="py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer">
               <Plus className="w-4 h-4" /> إضافة

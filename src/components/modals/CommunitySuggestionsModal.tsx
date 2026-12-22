@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, ThumbsUp, Plus, Lightbulb, CheckCircle2, MessageSquare } from 'lucide-react';
 import { CommunitySuggestion } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
+import { CustomSelect } from '../common/CustomSelect';
 
 interface CommunitySuggestionsModalProps {
   isOpen: boolean;
@@ -186,18 +187,18 @@ export const CommunitySuggestionsModal: React.FC<CommunitySuggestionsModalProps>
           ) : (
             <form onSubmit={handleAddSubmit} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  نوع الاقتراح
-                </label>
-                <select
+                <CustomSelect
+                  label="نوع الاقتراح"
+                  size="sm"
+                  searchable={false}
                   value={type}
-                  onChange={e => setType(e.target.value as any)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs font-medium focus:border-blue-500 outline-none"
-                >
-                  <option value="service">إضافة خدمة أو رقم جديد غير موجود</option>
-                  <option value="category">مقترح إضافة قسم تخصصي جديد</option>
-                  <option value="improvement">تطوير أو فكرة جديدة لشها ون</option>
-                </select>
+                  onChange={val => setType(val as 'service' | 'category' | 'improvement')}
+                  options={[
+                    { value: 'service', label: 'إضافة خدمة أو رقم جديد غير موجود' },
+                    { value: 'category', label: 'مقترح إضافة قسم تخصصي جديد' },
+                    { value: 'improvement', label: 'تطوير أو فكرة جديدة لشها ون' }
+                  ]}
+                />
               </div>
 
               <div>

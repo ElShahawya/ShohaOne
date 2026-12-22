@@ -4,6 +4,7 @@ import { useCommunityHub, JobPost } from '../context/CommunityHubContext';
 import { useDirectory } from '../context/DirectoryContext';
 import { matchesQuery } from '../utils/search';
 import { NativeTopBar } from '../components/common/NativeTopBar';
+import { CustomSelect } from '../components/common/CustomSelect';
 import { goBack } from '../utils/navigation';
 
 const WORK_TYPES: Record<JobPost['workType'], string> = {
@@ -209,9 +210,13 @@ export const JobsPage: React.FC<JobsPageProps> = ({ onShowToast }) => {
               <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="المسمى الوظيفي *" className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
               <div className="grid grid-cols-2 gap-2.5">
                 <input value={companyOrPerson} onChange={e => setCompanyOrPerson(e.target.value)} placeholder={postType === 'hiring' ? 'اسم المحل / الجهة' : 'اسمك'} className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
-                <select value={workType} onChange={e => setWorkType(e.target.value as JobPost['workType'])} className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
-                  {Object.entries(WORK_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
+                <CustomSelect
+                  options={Object.entries(WORK_TYPES).map(([k, v]) => ({ value: k, label: v }))}
+                  value={workType}
+                  onChange={v => setWorkType(v as JobPost['workType'])}
+                  searchable={false}
+                  size="sm"
+                />
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <input value={location} onChange={e => setLocation(e.target.value)} placeholder="مكان العمل" className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />

@@ -16,6 +16,7 @@ import { useCommunityHub, OrderStatus, BookingStatus, TransportStatus } from '..
 import { useDirectory } from '../context/DirectoryContext';
 import { matchesQuery } from '../utils/search';
 import { NativeTopBar } from '../components/common/NativeTopBar';
+import { CustomSelect } from '../components/common/CustomSelect';
 import { goBack } from '../utils/navigation';
 
 interface ProviderDashboardPageProps {
@@ -285,18 +286,22 @@ export const ProviderDashboardPage: React.FC<ProviderDashboardPageProps> = ({ on
                     <div className="font-black">{o.customerName} ({o.customerPhone}) — {o.total} ج.م</div>
                     <div className="text-slate-500">{o.listingName} · {o.address}</div>
                   </div>
-                  <select
-                    value={o.status}
-                    onChange={e => updateOrderStatus(o.id, e.target.value as OrderStatus)}
-                    className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
-                  >
-                    <option value="new">جديد</option>
-                    <option value="accepted">مقبول</option>
-                    <option value="preparing">قيد التجهيز</option>
-                    <option value="on_the_way">في الطريق</option>
-                    <option value="completed">مكتمل</option>
-                    <option value="cancelled">ملغي</option>
-                  </select>
+                  <div className="w-36">
+                    <CustomSelect
+                      options={[
+                        { value: 'new', label: 'جديد' },
+                        { value: 'accepted', label: 'مقبول' },
+                        { value: 'preparing', label: 'قيد التجهيز' },
+                        { value: 'on_the_way', label: 'في الطريق' },
+                        { value: 'completed', label: 'مكتمل' },
+                        { value: 'cancelled', label: 'ملغي' }
+                      ]}
+                      value={o.status}
+                      onChange={v => updateOrderStatus(o.id, v as OrderStatus)}
+                      searchable={false}
+                      size="sm"
+                    />
+                  </div>
                 </div>
               ))}
             </div>
@@ -358,17 +363,21 @@ export const ProviderDashboardPage: React.FC<ProviderDashboardPageProps> = ({ on
                     <div className="font-black">دور #{b.queueNumber} — {b.patientName} ({b.doctorName})</div>
                     <div className="text-slate-500">{b.date} · {b.timeSlot}</div>
                   </div>
-                  <select
-                    value={b.status}
-                    onChange={e => updateBookingStatus(b.id, e.target.value as BookingStatus)}
-                    className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
-                  >
-                    <option value="waiting">في الانتظار</option>
-                    <option value="confirmed">مؤكد</option>
-                    <option value="in_consultation">داخل الكشف</option>
-                    <option value="completed">مكتمل</option>
-                    <option value="cancelled">ملغي</option>
-                  </select>
+                  <div className="w-36">
+                    <CustomSelect
+                      options={[
+                        { value: 'waiting', label: 'في الانتظار' },
+                        { value: 'confirmed', label: 'مؤكد' },
+                        { value: 'in_consultation', label: 'داخل الكشف' },
+                        { value: 'completed', label: 'مكتمل' },
+                        { value: 'cancelled', label: 'ملغي' }
+                      ]}
+                      value={b.status}
+                      onChange={v => updateBookingStatus(b.id, v as BookingStatus)}
+                      searchable={false}
+                      size="sm"
+                    />
+                  </div>
                 </div>
               ))
             ) : (
@@ -454,15 +463,19 @@ export const ProviderDashboardPage: React.FC<ProviderDashboardPageProps> = ({ on
                     <div className="font-black">{rx.patientName} ← {rx.pharmacyName} (د. {rx.doctorName})</div>
                     <div className="text-slate-600 dark:text-slate-300 mt-0.5">{rx.medications}</div>
                   </div>
-                  <select
-                    value={rx.status}
-                    onChange={e => updatePrescriptionStatus(rx.id, e.target.value as any)}
-                    className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
-                  >
-                    <option value="sent">واردة</option>
-                    <option value="ready">جاهزة للاستلام</option>
-                    <option value="dispensed">تم الصرف</option>
-                  </select>
+                  <div className="w-36">
+                    <CustomSelect
+                      options={[
+                        { value: 'sent', label: 'واردة' },
+                        { value: 'ready', label: 'جاهزة للاستلام' },
+                        { value: 'dispensed', label: 'تم الصرف' }
+                      ]}
+                      value={rx.status}
+                      onChange={v => updatePrescriptionStatus(rx.id, v as any)}
+                      searchable={false}
+                      size="sm"
+                    />
+                  </div>
                 </div>
               ))}
             </div>
@@ -502,17 +515,21 @@ export const ProviderDashboardPage: React.FC<ProviderDashboardPageProps> = ({ on
                     <div className="font-black">{t.serviceType === 'ride' ? 'مشوار' : 'توصيل'}: {t.pickup} ← {t.destination}</div>
                     <div className="text-slate-500">الوقت: {t.preferredTime}</div>
                   </div>
-                  <select
-                    value={t.status}
-                    onChange={e => updateTransportStatus(t.id, e.target.value as TransportStatus)}
-                    className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold"
-                  >
-                    <option value="requested">بانتظار السائق</option>
-                    <option value="accepted">تم القبول</option>
-                    <option value="picked_up">في الطريق</option>
-                    <option value="arrived">تم الوصول</option>
-                    <option value="cancelled">ملغي</option>
-                  </select>
+                  <div className="w-36">
+                    <CustomSelect
+                      options={[
+                        { value: 'requested', label: 'بانتظار السائق' },
+                        { value: 'accepted', label: 'تم القبول' },
+                        { value: 'picked_up', label: 'في الطريق' },
+                        { value: 'arrived', label: 'تم الوصول' },
+                        { value: 'cancelled', label: 'ملغي' }
+                      ]}
+                      value={t.status}
+                      onChange={v => updateTransportStatus(t.id, v as TransportStatus)}
+                      searchable={false}
+                      size="sm"
+                    />
+                  </div>
                 </div>
               ))}
             </div>
