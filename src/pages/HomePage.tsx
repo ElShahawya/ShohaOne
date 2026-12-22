@@ -16,11 +16,15 @@ import { Listing } from '../types';
 import {
   Sparkles,
   ArrowLeft,
-  PlusCircle,
   PhoneCall,
   Droplet,
   Layers,
-  X
+  X,
+  HeartHandshake,
+  Newspaper,
+  Megaphone,
+  SlidersHorizontal,
+  ShieldCheck
 } from 'lucide-react';
 
 import { FeedAdCard } from '../components/ads/FeedAdCard';
@@ -63,8 +67,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   onCopyPhone,
   onShowToast
 }) => {
-  const { categories, listings, advertisements, isAdActiveNow } = useDirectory();
+  const { categories, listings, advertisements, bloodRequests, isAdActiveNow } = useDirectory();
   const { preferences } = useCommunityHub();
+  const urgentBloodCount = useMemo(() => bloodRequests.filter(r => r.status === 'urgent').length, [bloodRequests]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [secondaryReady, setSecondaryReady] = useState(false);
@@ -245,28 +250,45 @@ export const HomePage: React.FC<HomePageProps> = ({
       case 'featured_listings':
         if (featuredListings.length === 0) return null;
         return (
-          <section key={id}>
-            <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-amber-500" />
-                <h2 className="font-display text-lg sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                  أبرز الأرقام والخدمات الموثقة بشها
-                </h2>
+          <section key={id} className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-200/70 dark:border-amber-800/50">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="font-display text-sm sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate">
+                    أبرز الأرقام والخدمات الموثقة
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
+                    أعلى تقييماً وطلباً من أهالي شها
+                  </p>
+                </div>
               </div>
-              <span className="text-xs font-bold text-slate-500 hidden sm:inline">
-                أعلى تقييماً وطلباً من أهالي القرية
-              </span>
+              <button
+                type="button"
+                onClick={() => navigateTo({ page: 'categories' })}
+                className="text-[11px] font-black text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <span>المزيد</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-              {feedAds.length > 0 && <FeedAdCard ad={feedAds[0]} />}
+            <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 overflow-x-auto sm:overflow-visible snap-x snap-mandatory pb-1 -mx-1 px-1 scrollbar-hide">
+              {feedAds.length > 0 && (
+                <div className="w-[285px] sm:w-auto shrink-0 snap-start">
+                  <FeedAdCard ad={feedAds[0]} />
+                </div>
+              )}
               {featuredListings.map(listing => (
-                <ListingCard
-                  key={listing.id}
-                  listing={listing}
-                  onOpenDetails={handleSelectWithHistory}
-                  onCopyPhone={onCopyPhone}
-                />
+                <div key={listing.id} className="w-[285px] sm:w-auto shrink-0 snap-start">
+                  <ListingCard
+                    listing={listing}
+                    onOpenDetails={handleSelectWithHistory}
+                    onCopyPhone={onCopyPhone}
+                  />
+                </div>
               ))}
             </div>
           </section>
@@ -293,7 +315,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         return (
           <Suspense key={id} fallback={null}>
             {secondaryReady && (
-              <div className="space-y-6">
+              <div className="space-y-4 sm:space-y-5">
                 <HeroAdSlider />
                 <DealsStoryBar />
                 <AdsShowcaseFeed limit={3} initialMode="stack" />
@@ -315,80 +337,133 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       case 'quick_cards':
         return (
-          <div key={id} className="space-y-6">
+          <section key={id} className="space-y-3" aria-label="الخدمات العاجلة والمشاركة المجتمعية">
+            {/* Row 1: High-Impact Varied Bento Duo (Blood Bank + Emergency One-Tap) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Blood Bank Bento Card */}
+              <div
+                onClick={() => navigateTo({ page: 'blood' })}
+                className="relative overflow-hidden rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-rose-600 via-rose-700 to-rose-950 text-white shadow-md shadow-rose-900/15 hover:shadow-lg active:scale-[0.99] transition-all cursor-pointer group flex flex-col justify-between gap-3"
+              >
+                <div className="absolute -left-6 -top-6 w-28 h-28 rounded-full bg-white/10 blur-2xl pointer-events-none" />
+                <div className="relative z-10 flex items-start justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                      <Droplet className="w-5 h-5 text-rose-100" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm sm:text-base font-black leading-tight">
+                        بنك الدم التطوعي بشها
+                      </h3>
+                      <p className="text-[11px] text-rose-100/90 mt-0.5 leading-snug">
+                        فصائل الدم والمتبرعون بخصوصية تامة
+                      </p>
+                    </div>
+                  </div>
+
+                  {urgentBloodCount > 0 ? (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shrink-0 animate-pulse">
+                      {urgentBloodCount} عاجل
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-bold shrink-0">
+                      <ShieldCheck className="w-3 h-3" /> محمي
+                    </span>
+                  )}
+                </div>
+
+                <div className="relative z-10 flex items-center justify-between pt-2 border-t border-white/15 text-[11px] font-black text-rose-50">
+                  <span>تصفح الفصائل أو سجّل كمتبرع</span>
+                  <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+                </div>
+              </div>
+
+              {/* Emergency Numbers & Hospitals Bento Card */}
+              <div
+                onClick={() => navigateTo({ page: 'emergency' })}
+                className="relative overflow-hidden rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-slate-900 via-[#1f1215] to-slate-950 text-white border border-red-500/25 shadow-md hover:border-red-400/50 active:scale-[0.99] transition-all cursor-pointer group flex flex-col justify-between gap-3"
+              >
+                <div className="relative z-10 flex items-start justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-red-500/20 border border-red-400/30 text-red-300 flex items-center justify-center shrink-0">
+                      <PhoneCall className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm sm:text-base font-black leading-tight">
+                        طوارئ شها والدقهلية
+                      </h3>
+                      <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                        اتصال فوري وجدول مستشفيات المنصورة
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="relative z-10 flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {[
+                      { label: 'إسعاف', num: '123' },
+                      { label: 'نجدة', num: '122' },
+                      { label: 'إطفاء', num: '180' }
+                    ].map(em => (
+                      <a
+                        key={em.num}
+                        href={`tel:${em.num}`}
+                        onClick={e => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-red-600/90 hover:bg-red-500 text-white text-[10px] font-black transition-colors"
+                      >
+                        <span>{em.label}</span>
+                        <span dir="ltr" className="font-mono">{em.num}</span>
+                      </a>
+                    ))}
+                  </div>
+                  <ArrowLeft className="w-4 h-4 text-red-300 shrink-0 group-hover:-translate-x-1 transition-transform" />
+                </div>
+              </div>
+            </div>
+
+            {/* Row 2: Compact Side-by-Side Community Contribution Strip */}
             <TopQuickActions
               onOpenAddService={onOpenAddService}
               onOpenReport={() => (onOpenReport ? onOpenReport() : undefined)}
             />
 
-            <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Blood Bank Teaser */}
-              <div
-                onClick={() => navigateTo({ page: 'blood' })}
-                className="card-luxe p-6 hover:border-rose-400 transition-all cursor-pointer group flex flex-col justify-between"
+            {/* Row 3: Quick Platform Discovery Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button
+                type="button"
+                onClick={() => navigateTo({ page: 'charity' })}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all"
               >
-                <div>
-                  <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950 text-rose-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                    <Droplet className="w-6 h-6" />
-                  </div>
-                  <h3 className="font-display text-lg font-black text-slate-900 dark:text-white mb-1">
-                    بنك الدم التطوعي بشها
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    قاعدة بيانات موثقة لفصائل الدم مع حماية خصوصية أرقام المتبرعين لإنقاذ الحالات الطارئة.
-                  </p>
-                </div>
-                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-bold text-rose-600">
-                  <span>تصفح المتبرعين أو سجل الآن</span>
-                  <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-                </div>
-              </div>
-
-              {/* Emergency Numbers Teaser */}
-              <div
-                onClick={() => navigateTo({ page: 'emergency' })}
-                className="card-luxe p-6 hover:border-red-400 transition-all cursor-pointer group flex flex-col justify-between"
+                <HeartHandshake className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="truncate">المبادرات الخيرية</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo({ page: 'news' })}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-amber-400 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all"
               >
-                <div>
-                  <div className="w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-950 text-red-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                    <PhoneCall className="w-6 h-6" />
-                  </div>
-                  <h3 className="font-display text-lg font-black text-slate-900 dark:text-white mb-1">
-                    طوارئ شها والدقهلية
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    الإسعاف (123)، النجدة (122)، الإطفاء (180)، وجدول استقبال مستشفيات المنصورة بنقرة واحدة.
-                  </p>
-                </div>
-                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-bold text-red-600">
-                  <span>دليل أرقام الطوارئ</span>
-                  <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-                </div>
-              </div>
-
-              {/* Add Service CTA */}
-              <div
-                onClick={onOpenAddService}
-                className="card-luxe p-6 hover:border-emerald-400 transition-all cursor-pointer group flex flex-col justify-between"
+                <Newspaper className="w-4 h-4 text-amber-600 shrink-0" />
+                <span className="truncate">أخبار شها</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo({ page: 'ads' })}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-sky-400 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all"
               >
-                <div>
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                    <PlusCircle className="w-6 h-6" />
-                  </div>
-                  <h3 className="font-display text-lg font-black text-slate-900 dark:text-white mb-1">
-                    أضف رقمك أو خدمتك مجاناً
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    هل تقدم خدمة أو تمتلك محلاً أو عيادة في شها؟ أضف بياناتك لتصل لآلاف المواطنين في القرية.
-                  </p>
-                </div>
-                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-bold text-emerald-600">
-                  <span>تقديم طلب إضافة رقم</span>
-                  <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-                </div>
-              </div>
-            </section>
-          </div>
+                <Megaphone className="w-4 h-4 text-sky-600 shrink-0" />
+                <span className="truncate">العروض والإعلانات</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsCustomizeOpen(true)}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all"
+              >
+                <SlidersHorizontal className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                <span className="truncate">ترتيب الرئيسية</span>
+              </button>
+            </div>
+          </section>
         );
 
       default:
@@ -397,7 +472,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   return (
-    <div className="space-y-5 sm:space-y-7">
+    <div className="space-y-4 sm:space-y-6">
       {/* 1. Always-visible Emergency Strip */}
       <EmergencyBanner />
 

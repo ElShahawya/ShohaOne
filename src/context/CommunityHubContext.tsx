@@ -242,14 +242,14 @@ export interface UserPreferences {
 export const DEFAULT_HOME_WIDGETS = [
   'today_in_shaha',
   'categories',
+  'quick_cards',
   'hospital_schedule',
   'open_now',
   'featured_listings',
   'village_news',
   'ask_village',
-  'ads_and_offers',
   'community_pages',
-  'quick_cards'
+  'ads_and_offers'
 ];
 
 export const HOME_WIDGET_LABELS: Record<string, string> = {
