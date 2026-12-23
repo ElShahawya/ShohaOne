@@ -87,7 +87,7 @@ const SpotlightSearchModal = lazyWithRetry(() => import('./components/common/Spo
 const ShahaAssistantWidget = lazyWithRetry(() => import('./components/assistant/ShahaAssistantWidget').then(m => ({ default: m.ShahaAssistantWidget })));
 const OnboardingModal = lazyWithRetry(() => import('./components/onboarding/OnboardingModal').then(m => ({ default: m.OnboardingModal })));
 
-import { ToastContainer, ToastMessage } from './components/common/Toast';
+import { ToastContainer, ToastMessage, ToastType } from './components/common/Toast';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
 import { ScrollToTopButton } from './components/common/ScrollToTopButton';
@@ -98,6 +98,7 @@ import { PullToRefresh } from './components/common/PullToRefresh';
 
 // Utilities
 import { AppRoute, parseCurrentRoute, navigateTo, updateSeoMeta } from './utils/navigation';
+import { initForegroundPushListener, syncPushTokenForCurrentUser } from './utils/pushNotifications';
 import { scheduleIdleTask } from './lib/net';
 import { Listing, AdminMessageTopic } from './types';
 import { ShieldCheck, X, AlertTriangle, Smartphone } from 'lucide-react';
@@ -141,15 +142,20 @@ function DirectoryMain() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Toasts
+  // Toasts (supports rich Liquid Glass notifications with optional title & deep-link action)
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  const addToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
-    const id = 'toast_' + Date.now() + Math.random().toString(36).substring(2, 4);
-    setToasts(prev => [...prev, { id, message, type }]);
-    setTimeout(() => {
+  const addToast = (
+    message: string,
+    type: ToastType = 'success',
+    extra?: { title?: string; actionLabel?: string; onAction?: () => void; durationMs?: number }
+  ) => {
+    const id = 'toast_' + Date.now() + Math.random().toString(36).substring(2, 5);
+    const duration = extra?.durationMs ?? (extra?.actionLabel ? 6500 : 4200);
+    setToasts(prev => [...prev.slice(-3), { id, message, type, ...extra }]);
+    window.setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
-    }, 4000);
+    }, duration);
   };
 
   const removeToast = (id: string) => {
@@ -159,11 +165,64 @@ function DirectoryMain() {
   // Allow any module (auth, network helpers) to surface a toast without prop drilling.
   useEffect(() => {
     const handleToastEvent = (event: Event) => {
-      const detail = (event as CustomEvent<{ message?: string; type?: 'success' | 'error' | 'info' }>).detail;
-      if (detail?.message) addToast(detail.message, detail.type ?? 'info');
+      const detail = (
+        event as CustomEvent<{
+          message?: string;
+          title?: string;
+          type?: ToastType;
+          actionLabel?: string;
+        }>
+      ).detail;
+      if (detail?.message) addToast(detail.message, detail.type ?? 'info', { title: detail.title });
     };
     window.addEventListener('shaha_toast', handleToastEvent);
     return () => window.removeEventListener('shaha_toast', handleToastEvent);
+  }, []);
+
+  // Foreground FCM + Service Worker deep-link navigation listener (deduplicated)
+  useEffect(() => {
+    const navigateFromTarget = (targetPage?: string, url?: string) => {
+      const page = (targetPage || '').trim();
+      const validPages = new Set([
+        'home', 'categories', 'emergency', 'trains', 'news', 'ads', 'blood',
+        'charity', 'sadaqah', 'marketplace', 'realestate', 'jobs', 'orders',
+        'wallet', 'chat', 'account', 'workspace', 'about'
+      ]);
+      if (page && validPages.has(page)) {
+        navigateTo({ page } as AppRoute);
+        return;
+      }
+      if (url && url !== './') {
+        try {
+          const parsed = new URL(url, window.location.href);
+          const p = parsed.searchParams.get('page') || '';
+          if (p && validPages.has(p)) {
+            navigateTo({ page: p } as AppRoute);
+            return;
+          }
+        } catch {}
+      }
+      navigateTo({ page: 'home' });
+    };
+
+    const cleanup = initForegroundPushListener({
+      onPushReceived: payload => {
+        addToast(payload.body || 'لديك إشعار جديد من منصة شها ون', payload.urgent ? 'warning' : 'info', {
+          title: payload.title,
+          actionLabel: payload.targetPage ? 'فتح الآن' : undefined,
+          onAction: payload.targetPage ? () => navigateFromTarget(payload.targetPage, payload.url) : undefined,
+          durationMs: 7000
+        });
+      },
+      onDeepLinkNavigate: target => {
+        navigateFromTarget(target.targetPage, target.url);
+      }
+    });
+
+    // Silently sync FCM token on startup if permission is already granted
+    void syncPushTokenForCurrentUser();
+
+    return cleanup;
   }, []);
 
   useEffect(() => {

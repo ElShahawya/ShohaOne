@@ -235,24 +235,55 @@ function isWithinQuietHours(prefs) {
   return cur >= sMin || cur <= eMin;
 }
 
-async function displayRichNotification(payload) {
+// ==================== DEDUP RING BUFFER + RICH OS NOTIFICATION ====================
+async function hasSeenNotificationId(id) {
+  if (!id) return false;
+  const seen = (await swKvGet('seenNotificationIds')) || [];
+  return Array.isArray(seen) && seen.includes(id);
+}
+
+async function rememberNotificationId(id) {
+  if (!id) return;
+  const seen = (await swKvGet('seenNotificationIds')) || [];
+  const list = Array.isArray(seen) ? seen.filter((x) => x !== id) : [];
+  list.push(id);
+  const trimmed = list.slice(-100);
+  await swKvSet('seenNotificationIds', trimmed);
+}
+
+async function displayRichNotification(payload, opts = {}) {
+  const notifId = payload.id || payload.tag || '';
+  if (notifId && !opts.skipDedup && (await hasSeenNotificationId(notifId))) {
+    return false;
+  }
+
   const prefs = await swKvGet('prefs');
   const isUrgent = Boolean(payload.urgent || payload.category === 'urgent' || payload.category === 'emergency');
   if (!isUrgent && isWithinQuietHours(prefs)) {
-    return;
+    return false;
   }
 
+  if (notifId) {
+    await rememberNotificationId(notifId);
+  }
+
+  const targetUrl = payload.url || (payload.targetPage ? `./?page=${encodeURIComponent(payload.targetPage)}` : './');
   const options = {
     body: payload.body || 'لديك إشعار جديد من منصة شها ون',
     icon: './brand-icon.svg',
     badge: './brand-icon.svg',
     dir: 'rtl',
     lang: 'ar',
-    tag: payload.tag || `shaha-${Date.now()}`,
-    renotify: true,
+    tag: payload.tag || (notifId ? `shaha-${notifId}` : `shaha-${Date.now()}`),
+    renotify: Boolean(isUrgent),
     requireInteraction: isUrgent,
     vibrate: isUrgent ? [220, 80, 220, 80, 220] : [120, 60, 120],
-    data: { url: payload.url || './' },
+    data: {
+      id: notifId,
+      url: targetUrl,
+      targetPage: payload.targetPage || '',
+      category: payload.category || 'general'
+    },
     actions: [
       { action: 'open', title: 'فتح في شها ون' },
       { action: 'dismiss', title: 'إغلاق' }
@@ -266,6 +297,7 @@ async function displayRichNotification(payload) {
       await self.navigator.setAppBadge(1);
     }
   } catch {}
+  return true;
 }
 
 // ==================== BACKGROUND FIRESTORE BROADCAST + REMINDER CHECK ====================
@@ -279,10 +311,12 @@ async function checkDueRemindersInBg() {
     if (!rem.fired && rem.fireAtIso && new Date(rem.fireAtIso).getTime() <= now) {
       changed = true;
       await displayRichNotification({
+        id: `rem-${rem.id}`,
         title: `تذكير شها ون: ${rem.title}`,
         body: rem.body || 'حان موعد تذكيرك الشخصي في منصة شها ون',
-        tag: rem.id,
-        url: './?page=account&tab=notifications'
+        tag: `rem-${rem.id}`,
+        url: './?page=account&tab=notifications',
+        targetPage: 'account'
       });
       next.push({ ...rem, fired: true });
     } else {
@@ -336,12 +370,14 @@ async function checkLatestBroadcastsInBg() {
 
     if (lastSeenId && ageMs <= 48 * 60 * 60 * 1000) {
       await displayRichNotification({
+        id: newest.id,
         title: newest.title,
         body: newest.body,
         category: newest.category,
         urgent: newest.category === 'urgent' || newest.category === 'emergency',
-        tag: `shaha-bc-${newest.id}`,
-        url: newest.targetPage ? `./?page=${newest.targetPage}` : './'
+        tag: `shaha-push-${newest.id}`,
+        targetPage: newest.targetPage,
+        url: newest.targetPage ? `./?page=${encodeURIComponent(newest.targetPage)}` : './'
       });
     }
   } catch {
@@ -349,12 +385,14 @@ async function checkLatestBroadcastsInBg() {
   }
 }
 
-// 1. Web Push / FCM Event — wakes up the browser & OS even when the browser is completely closed!
+// 1. Unified Web Push / FCM Event (handles Data-only & Notification payloads; wakes closed PWA/browser)
 self.addEventListener('push', (event) => {
   let payload = {
+    id: `push-${Date.now()}`,
     title: 'شها ون | SHAHA ONE',
     body: 'لديك إشعار جديد من منصة شها ون',
     url: './',
+    targetPage: '',
     tag: 'shaha-one-general',
     category: 'general',
     urgent: false
@@ -363,15 +401,26 @@ self.addEventListener('push', (event) => {
   if (event.data) {
     try {
       const parsed = event.data.json();
-      const notif = parsed.notification || parsed;
-      const data = parsed.data || {};
+      const notif = parsed.notification || {};
+      const data = parsed.data || parsed || {};
+      const notifId = data.id || parsed.fcmMessageId || `push-${Date.now()}`;
+      const targetPage = data.targetPage || '';
+      const resolvedUrl =
+        data.url ||
+        (targetPage ? `./?page=${encodeURIComponent(targetPage)}` : '') ||
+        (parsed.fcmOptions && parsed.fcmOptions.link) ||
+        notif.click_action ||
+        './';
+
       payload = {
-        title: notif.title || data.title || payload.title,
-        body: notif.body || data.body || payload.body,
-        url: data.url || (data.targetPage ? `./?page=${data.targetPage}` : notif.click_action) || './',
-        tag: data.tag || notif.tag || `shaha-push-${Date.now()}`,
+        id: notifId,
+        title: data.title || notif.title || payload.title,
+        body: data.body || notif.body || payload.body,
+        url: resolvedUrl,
+        targetPage,
+        tag: data.tag || notif.tag || `shaha-push-${notifId}`,
         category: data.category || 'general',
-        urgent: Boolean(data.urgent === 'true' || data.urgent === true || data.category === 'urgent')
+        urgent: Boolean(data.urgent === 'true' || data.urgent === true || data.category === 'urgent' || data.category === 'emergency')
       };
       if (data.id) {
         swKvSet('lastSeenBroadcastId', data.id);
@@ -384,7 +433,21 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil(
-    Promise.all([displayRichNotification(payload), checkDueRemindersInBg()])
+    (async () => {
+      // Check if an active focused app window is currently visible in the foreground
+      const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const focusedClient = windowClients.find((c) => c.visibilityState === 'visible' && c.focused);
+
+      if (focusedClient) {
+        if (!(await hasSeenNotificationId(payload.id))) {
+          await rememberNotificationId(payload.id);
+          focusedClient.postMessage({ type: 'FCM_FOREGROUND_PUSH', payload });
+        }
+      } else {
+        await displayRichNotification(payload);
+      }
+      await checkDueRemindersInBg();
+    })()
   );
 });
 
@@ -428,7 +491,11 @@ self.addEventListener('message', (event) => {
     return;
   }
   if (msg.type === 'MARK_BROADCAST_SEEN' && msg.id) {
-    event.waitUntil(swKvSet('lastSeenBroadcastId', msg.id));
+    event.waitUntil(Promise.all([swKvSet('lastSeenBroadcastId', msg.id), rememberNotificationId(msg.id)]));
+    return;
+  }
+  if (msg.type === 'MARK_NOTIFICATION_SEEN' && msg.id) {
+    event.waitUntil(rememberNotificationId(msg.id));
     return;
   }
   if (msg.type === 'CHECK_NOW') {
@@ -440,7 +507,7 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// 5. Notification Click Handler
+// 5. Notification Click Handler — instant SPA deep-link navigation or open closed PWA
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   if (event.action === 'dismiss') return;
@@ -451,21 +518,29 @@ self.addEventListener('notificationclick', (event) => {
     }
   } catch {}
 
-  const targetUrl = (event.notification.data && event.notification.data.url) || './';
+  const notifData = event.notification.data || {};
+  const rawUrl = notifData.url || './';
+  const targetPage = notifData.targetPage || '';
+  const absoluteTargetUrl = new URL(rawUrl, self.registration.scope).href;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ('focus' in client) {
           client.focus();
-          if ('navigate' in client && targetUrl !== './') {
-            client.navigate(targetUrl).catch(() => {});
+          client.postMessage({
+            type: 'NOTIFICATION_CLICK_NAVIGATE',
+            url: rawUrl,
+            targetPage
+          });
+          if ('navigate' in client && rawUrl !== './' && !targetPage) {
+            client.navigate(absoluteTargetUrl).catch(() => {});
           }
           return;
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
+        return self.clients.openWindow(absoluteTargetUrl);
       }
     })
   );

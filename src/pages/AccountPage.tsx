@@ -39,6 +39,7 @@ import {
   getPushPermissionState,
   getPushDiagnostics,
   enableDeviceWebPush,
+  disableDeviceWebPush,
   sendTestDeviceNotification,
   getAccountPushOptIn,
   setAccountPushOptIn,
@@ -147,6 +148,17 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
       setPushPermission(res.permission);
       await refreshDiagnostics();
       onShowToast?.(res.message, res.ok ? 'success' : 'info');
+    } finally {
+      setIsEnablingPush(false);
+    }
+  };
+
+  const handleDisablePush = async () => {
+    setIsEnablingPush(true);
+    try {
+      await disableDeviceWebPush();
+      await refreshDiagnostics();
+      onShowToast?.('تم إلغاء اشتراك هذا الجهاز في إشعارات الخلفية بنجاح.', 'info');
     } finally {
       setIsEnablingPush(false);
     }
@@ -701,11 +713,11 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
                       <span>إشعارات الخلفية الفورية (حتى عند إغلاق المتصفح)</span>
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      نظام مزدوج يجمع بين Service Worker v9 + المزامنة الدورية في الخلفية + Web Push / FCM لضمان وصول تنبيهات الإدارة والتذكيرات.
+                      نظام متكامل يجمع بين Firebase Cloud Messaging (FCM) والـ Service Worker الموحّد والمزامنة الدورية لضمان وصول التنبيهات فورًا دون تكرار.
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {pushPermission !== 'granted' && pushPermission !== 'unsupported' && (
                       <button
                         type="button"
@@ -727,16 +739,39 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
                         </button>
                         <button
                           type="button"
+                          disabled={isEnablingPush}
                           onClick={() => void handleEnablePush()}
-                          className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+                          className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer disabled:opacity-50"
                           title="إعادة مزامنة اشتراك الخلفية"
                         >
                           <RefreshCw className="w-4 h-4" />
                         </button>
+                        {pushDiag?.hasCloudPushSubscription && (
+                          <button
+                            type="button"
+                            disabled={isEnablingPush}
+                            onClick={() => void handleDisablePush()}
+                            className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/50 text-[11px] font-black cursor-pointer disabled:opacity-50"
+                          >
+                            إيقاف على هذا الجهاز
+                          </button>
+                        )}
                       </>
                     )}
                   </div>
                 </div>
+
+                {/* Contextual Permission / iOS PWA Guidance */}
+                {pushDiag?.status === 'ios_install_required' && (
+                  <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed">
+                    لتشغيل إشعارات الخلفية على أجهزة iPhone / iPad، اضغط زر المشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية» وافتح شها ون من الأيقونة.
+                  </div>
+                )}
+                {pushDiag?.status === 'permission_denied' && (
+                  <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs font-bold text-rose-800 dark:text-rose-200 leading-relaxed">
+                    تم حظر إذن الإشعارات في إعدادات المتصفح. افتح أيقونة القفل بجانب عنوان الموقع وغيّر «الإشعارات» إلى «سماح» ثم أعد المحاولة.
+                  </div>
+                )}
 
                 {/* Live Diagnostics Strip */}
                 {pushDiag && (
@@ -750,13 +785,13 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
                       {
                         label: 'محرك الخلفية',
                         ok: pushDiag.swActive,
-                        val: pushDiag.swActive ? 'SW v9 نشط ✓' : 'قيد التجهيز'
+                        val: pushDiag.swActive ? 'SW موحّد نشط ✓' : 'قيد التجهيز'
                       },
                       {
-                        label: 'المزامنة الخلفية',
+                        label: 'قناة الدفع',
                         ok: pushDiag.hasCloudPushSubscription || pushDiag.periodicSyncSupported,
                         val: pushDiag.hasCloudPushSubscription
-                          ? 'Push سحابي ✓'
+                          ? 'FCM سحابي ✓'
                           : pushDiag.periodicSyncSupported
                           ? 'مزامنة دورية ✓'
                           : 'إشعارات SW'

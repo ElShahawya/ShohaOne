@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { FcmPushService } from './server/fcmPushService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1572,67 +1573,89 @@ app.post('/api/workspace/sync', rateLimit({ windowMs: 60000, max: 60, keyPrefix:
 });
 
 // Unknown API routes must not fall through to the SPA HTML response.
-app.use('/api', (_req, res) => {
-  res.status(404).json({ error: 'المسار المطلوب غير موجود' });
-});
-
-// Mount Vite or static server
-// ==================== BACKGROUND WEB PUSH & FCM DISPATCH API ====================
-interface StoredPushDevice {
-  key: string;
-  fcmToken?: string;
-  subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
-  userId?: string;
-  email?: string;
-  accountOptIn: boolean;
-  updatedAt: string;
-}
-
-const pushDevicesStore = new Map<string, StoredPushDevice>();
+// ==================== BACKGROUND WEB PUSH & FCM HTTP v1 DISPATCH API ====================
+const fcmPushService = new FcmPushService(firebaseProjectId);
+fcmPushService.startScheduler(30_000);
 
 app.get('/api/push/vapid-public-key', (_req, res) => {
   const publicKey = (process.env.VAPID_PUBLIC_KEY || process.env.VITE_FIREBASE_VAPID_KEY || '').trim();
-  res.json({ publicKey, configured: Boolean(publicKey) });
+  const stats = fcmPushService.getStats();
+  res.json({
+    publicKey,
+    configured: Boolean(publicKey),
+    fcmAdminReady: stats.fcmAdminReady
+  });
 });
 
-app.post('/api/push/subscribe', (req, res) => {
+app.post('/api/push/subscribe', rateLimit({ windowMs: 15 * 60 * 1000, max: 60, keyPrefix: 'push_sub' }), async (req, res) => {
   const body = (req.body || {}) as {
     fcmToken?: string;
-    subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
-    userId?: string;
-    email?: string;
+    deviceId?: string;
+    platform?: string;
     accountOptIn?: boolean;
   };
-  const key = (body.fcmToken || body.subscription?.endpoint || '').trim();
-  if (!key || key.length > 1000) {
+  const token = String(body.fcmToken || '').trim();
+  if (!token || token.length < 10 || token.length > 4096) {
     return res.status(400).json({ error: 'بيانات اشتراك الإشعارات غير صالحة' });
   }
-  pushDevicesStore.set(key, {
-    key,
-    fcmToken: body.fcmToken?.trim() || undefined,
-    subscription: body.subscription,
-    userId: body.accountOptIn ? body.userId : undefined,
-    email: body.accountOptIn ? body.email : undefined,
-    accountOptIn: Boolean(body.accountOptIn),
-    updatedAt: new Date().toISOString()
+
+  // Cryptographically verify Firebase ID token if provided — never trust client-claimed userId
+  let verifiedUid: string | undefined;
+  const authHeader = req.headers.authorization || '';
+  if (authHeader.startsWith('Bearer ')) {
+    const idToken = authHeader.slice(7).trim();
+    const verified = await verifyFirebaseIdToken(idToken);
+    if (verified?.uid) {
+      verifiedUid = verified.uid;
+    }
+  }
+
+  const record = await fcmPushService.registerDevice({
+    fcmToken: token,
+    deviceId: typeof body.deviceId === 'string' ? body.deviceId : undefined,
+    userId: body.accountOptIn !== false ? verifiedUid : undefined,
+    platform: typeof body.platform === 'string' ? body.platform : 'web',
+    userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined,
+    accountOptIn: body.accountOptIn !== false
   });
-  return res.json({ ok: true, subscribedCount: pushDevicesStore.size });
+
+  return res.json({
+    ok: true,
+    deviceId: record.deviceId,
+    linkedToAccount: Boolean(record.userId),
+    subscribedCount: fcmPushService.getStats().registeredDevices
+  });
 });
 
-app.post('/api/push/unsubscribe', (req, res) => {
-  const body = (req.body || {}) as { key?: string; fcmToken?: string; endpoint?: string };
-  const key = (body.key || body.fcmToken || body.endpoint || '').trim();
-  if (key) pushDevicesStore.delete(key);
-  return res.json({ ok: true });
+app.post('/api/push/unsubscribe', rateLimit({ windowMs: 15 * 60 * 1000, max: 60, keyPrefix: 'push_unsub' }), async (req, res) => {
+  const body = (req.body || {}) as { fcmToken?: string; deviceId?: string };
+  let verifiedUid: string | undefined;
+  const authHeader = req.headers.authorization || '';
+  if (authHeader.startsWith('Bearer ')) {
+    const verified = await verifyFirebaseIdToken(authHeader.slice(7).trim());
+    if (verified?.uid) verifiedUid = verified.uid;
+  }
+
+  const removed = await fcmPushService.unregisterDevice({
+    fcmToken: typeof body.fcmToken === 'string' ? body.fcmToken : undefined,
+    deviceId: typeof body.deviceId === 'string' ? body.deviceId : undefined,
+    userId: verifiedUid
+  });
+  return res.json({ ok: true, removed });
 });
 
-app.post('/api/push/broadcast', requireAdmin, async (req, res) => {
+app.post('/api/push/broadcast', requireAdmin, rateLimit({ windowMs: 5 * 60 * 1000, max: 30, keyPrefix: 'push_bc' }), async (req, res) => {
   const body = (req.body || {}) as {
     id?: string;
+    idempotencyKey?: string;
     title?: string;
     body?: string;
     category?: string;
     targetPage?: string;
+    url?: string;
+    urgent?: boolean;
+    dataOnly?: boolean;
+    targetUserIds?: string[];
   };
   const title = String(body.title || '').trim().slice(0, 160);
   const messageBody = String(body.body || '').trim().slice(0, 1000);
@@ -1640,57 +1663,76 @@ app.post('/api/push/broadcast', requireAdmin, async (req, res) => {
     return res.status(400).json({ error: 'العنوان ونص الإشعار مطلوبان' });
   }
 
-  const fcmServerKey = (process.env.FCM_SERVER_KEY || '').trim();
-  let delivered = 0;
-
-  if (fcmServerKey) {
-    const tokens = Array.from(pushDevicesStore.values())
-      .map(d => d.fcmToken)
-      .filter((t): t is string => Boolean(t));
-
-    if (tokens.length > 0) {
-      try {
-        const fcmRes = await fetch('https://fcm.googleapis.com/fcm/send', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `key=${fcmServerKey}`
-          },
-          body: JSON.stringify({
-            registration_ids: tokens,
-            notification: {
-              title,
-              body: messageBody,
-              icon: './brand-icon.svg',
-              click_action: body.targetPage ? `./?page=${body.targetPage}` : './'
-            },
-            data: {
-              id: body.id || `bc_${Date.now()}`,
-              title,
-              body: messageBody,
-              category: body.category || 'general',
-              targetPage: body.targetPage || '',
-              urgent: body.category === 'urgent' ? 'true' : 'false'
-            }
-          })
-        });
-        if (fcmRes.ok) {
-          const parsed = (await fcmRes.json()) as { success?: number };
-          delivered = Number(parsed.success || 0);
-        }
-      } catch (err) {
-        console.warn('FCM broadcast dispatch notice:', err);
-      }
-    }
-  }
-
-  return res.json({
-    ok: true,
-    registeredDevices: pushDevicesStore.size,
-    delivered,
-    fcmConfigured: Boolean(fcmServerKey)
+  const result = await fcmPushService.sendNotification({
+    id: body.id,
+    idempotencyKey: body.idempotencyKey || body.id,
+    title,
+    body: messageBody,
+    category: body.category || 'general',
+    targetPage: body.targetPage,
+    url: body.url,
+    urgent: body.urgent,
+    dataOnly: body.dataOnly !== false,
+    targetUserIds: Array.isArray(body.targetUserIds) ? body.targetUserIds.slice(0, 500) : undefined
   });
+
+  return res.json(result);
 });
+
+app.post('/api/push/schedule', requireAdmin, rateLimit({ windowMs: 5 * 60 * 1000, max: 30, keyPrefix: 'push_sched' }), async (req, res) => {
+  const body = (req.body || {}) as {
+    title?: string;
+    body?: string;
+    category?: string;
+    targetPage?: string;
+    url?: string;
+    urgent?: boolean;
+    dataOnly?: boolean;
+    targetUserIds?: string[];
+    fireAtIso?: string;
+  };
+  const title = String(body.title || '').trim().slice(0, 160);
+  const messageBody = String(body.body || '').trim().slice(0, 1000);
+  if (!title || !messageBody || !body.fireAtIso) {
+    return res.status(400).json({ error: 'العنوان ونص الإشعار وموعد الإرسال مطلوبون' });
+  }
+  try {
+    const job = await fcmPushService.scheduleNotification({
+      title,
+      body: messageBody,
+      category: body.category,
+      targetPage: body.targetPage,
+      url: body.url,
+      urgent: body.urgent,
+      dataOnly: body.dataOnly !== false,
+      targetUserIds: Array.isArray(body.targetUserIds) ? body.targetUserIds.slice(0, 500) : undefined,
+      fireAtIso: body.fireAtIso
+    });
+    return res.status(201).json({ ok: true, job });
+  } catch (err) {
+    return res.status(400).json({ error: err instanceof Error ? err.message : 'تعذر جدولة الإشعار' });
+  }
+});
+
+app.get('/api/push/scheduled', requireAdmin, (_req, res) => {
+  return res.json({ ok: true, jobs: fcmPushService.listScheduledNotifications() });
+});
+
+app.delete('/api/push/scheduled/:id', requireAdmin, async (req, res) => {
+  const cancelled = await fcmPushService.cancelScheduledNotification(String(req.params.id || ''));
+  return res.json({ ok: cancelled });
+});
+
+app.get('/api/push/stats', requireAdmin, (_req, res) => {
+  return res.json({ ok: true, ...fcmPushService.getStats() });
+});
+
+// Unknown API routes 404 catch-all (MUST remain after all /api/* route registrations)
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'المسار المطلوب غير موجود' });
+});
+
+// Mount Vite or static server
 
 async function startServer() {
   if (!isProd) {
