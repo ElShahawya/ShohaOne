@@ -127,6 +127,7 @@ test-results/
 AGENT_SKILLS.md
 skills-lock.json
 
-# GitHub profile README only - all other Markdown stays local
+# GitHub profile README & project continuity memory
 *.md
 !README.md
+!PROJECT_MEMORY.md

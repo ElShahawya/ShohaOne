@@ -4,11 +4,10 @@ import { Breadcrumbs } from '../components/common/Breadcrumbs';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { Pagination } from '../components/common/Pagination';
 import { ListingCard } from '../components/listings/ListingCard';
-import { ListingGridSkeleton } from '../components/common/SkeletonLoaders';
 import { CategoryIconBadge } from '../components/common/CategoryIcon';
 import { Listing } from '../types';
 import { navigateTo, updateSeoMeta } from '../utils/navigation';
-import { matchesQuery, matchesPhone } from '../utils/search';
+import { buildUniversalSearchIndex, runUniversalSearchSync } from '../utils/universalSearchEngine';
 import { getAvailabilityStatus } from '../utils/availability';
 import {
   Sparkles,
@@ -19,7 +18,8 @@ import {
   PlusCircle,
   Share2,
   X,
-  Filter
+  MessageCircle,
+  RotateCcw
 } from 'lucide-react';
 import { FeedAdCard } from '../components/ads/FeedAdCard';
 import { HorizontalScrollStrip } from '../components/common/HorizontalScrollStrip';
@@ -59,9 +59,9 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
   const [selectedSub, setSelectedSub] = useState<string | null>(initialSubcategory || null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isOpenNowOnly, setIsOpenNowOnly] = useState(false);
+  const [hasWhatsappOnly, setHasWhatsappOnly] = useState(false);
   const [sortBy, setSortBy] = useState<'all' | 'popular' | 'latest' | 'verified'>('all');
   const [currentPage, setCurrentPage] = useState(1);
-  const [isLoading, setIsLoading] = useState(false);
 
   const PAGE_SIZE = 12;
 
@@ -80,6 +80,37 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
     }
   }, [category]);
 
+  // Category-scoped listings & compiled smart search index
+  const categoryListings = useMemo(() => {
+    return listings.filter(item => {
+      if (item.categoryId !== category.id) return false;
+      if (item.status === 'hidden' && !isAdmin) return false;
+      return true;
+    });
+  }, [listings, category.id, isAdmin]);
+
+  const categorySearchIndex = useMemo(() => {
+    return buildUniversalSearchIndex({
+      categories: [category],
+      listings: categoryListings,
+      emergencyNumbers: [],
+      trains: [],
+      bloodRequests: [],
+      memorials: [],
+      villageNews: [],
+      advertisements: [],
+      marketplaceItems: [],
+      realEstateListings: [],
+      jobPosts: [],
+      questions: [],
+      communityPages: []
+    });
+  }, [categoryListings, category]);
+
+  const openNowCount = useMemo(() => {
+    return categoryListings.filter(item => getAvailabilityStatus(item.workingHours).isOpen).length;
+  }, [categoryListings]);
+
   // Reset page number on filter changes
   const handleSubChange = (sub: string | null) => {
     setSelectedSub(sub);
@@ -97,41 +128,50 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
     setCurrentPage(1);
   };
 
-  // Filter listings
+  const hasActiveFilters = Boolean(
+    selectedSub || searchQuery.trim() || isOpenNowOnly || hasWhatsappOnly || sortBy !== 'all'
+  );
+
+  const handleResetFilters = () => {
+    setSelectedSub(null);
+    setSearchQuery('');
+    setIsOpenNowOnly(false);
+    setHasWhatsappOnly(false);
+    setSortBy('all');
+    setCurrentPage(1);
+    navigateTo({ page: 'category', categoryId: category.id }, true);
+  };
+
+  // Filter & rank listings (with Universal Smart Search for Arabic/English/fuzzy queries)
   const filteredListings = useMemo(() => {
-    return listings.filter(item => {
-      // Must belong to this category
-      if (item.categoryId !== category.id) return false;
+    let base: Listing[] = categoryListings;
+    const trimmed = searchQuery.trim();
 
-      // Must be active unless admin
-      if (item.status === 'hidden' && !isAdmin) return false;
+    if (trimmed) {
+      const response = runUniversalSearchSync(
+        categorySearchIndex,
+        trimmed,
+        { scope: 'services', categoryId: category.id, limit: 200 }
+      );
+      base = response.results
+        .filter(r => r.domain === 'listing' && r.listing)
+        .map(r => r.listing as Listing);
+    }
 
-      // Subcategory filter
+    const filtered = base.filter(item => {
       if (selectedSub && item.subcategoryId !== selectedSub) return false;
-
-      // Search Query
-      if (searchQuery.trim()) {
-        const matchesName = matchesQuery(item.name, searchQuery);
-        const matchesSpec = matchesQuery(item.titleOrSpecialty, searchQuery);
-        const matchesSubcat = matchesQuery(item.subcategoryId, searchQuery);
-        const matchesAddr = matchesQuery(item.address, searchQuery);
-        const matchesPh = matchesPhone(item.phone, searchQuery);
-        if (!matchesName && !matchesSpec && !matchesSubcat && !matchesAddr && !matchesPh) {
-          return false;
-        }
-      }
-
-      // Verified Filter
       if (sortBy === 'verified' && !item.isVerified) return false;
-
-      // Open Now Filter
-      if (isOpenNowOnly) {
-        const availability = getAvailabilityStatus(item.workingHours);
-        if (!availability.isOpen) return false;
-      }
-
+      if (hasWhatsappOnly && !item.whatsapp) return false;
+      if (isOpenNowOnly && !getAvailabilityStatus(item.workingHours).isOpen) return false;
       return true;
-    }).sort((a, b) => {
+    });
+
+    if (trimmed && sortBy === 'all') {
+      // Preserve smart relevance order when searching
+      return filtered;
+    }
+
+    return [...filtered].sort((a, b) => {
       if (sortBy === 'popular') {
         return (b.viewsCount || 0) + (b.callsCount || 0) * 2 - ((a.viewsCount || 0) + (a.callsCount || 0) * 2);
       }
@@ -140,7 +180,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
       }
       return (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
     });
-  }, [listings, category.id, selectedSub, searchQuery, sortBy, isAdmin]);
+  }, [categoryListings, categorySearchIndex, selectedSub, searchQuery, sortBy, isOpenNowOnly, hasWhatsappOnly]);
 
   // Paginated slice
   const paginatedListings = useMemo(() => {
@@ -162,7 +202,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-8">
       {/* 1. Native Top Bar with Back Button */}
       <NativeTopBar
         title={category.nameAr}
@@ -171,7 +211,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
         backRoute={{ page: 'categories' }}
         category={category}
         badgeText={`${filteredListings.length} مسجل`}
-        badgeVariant="blue"
+        badgeVariant="emerald"
         onShare={handleShareCategory}
       />
 
@@ -184,8 +224,8 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
         ]}
       />
 
-      {/* 2. Category Header Card */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200/80 dark:border-slate-800 shadow-sm relative overflow-hidden">
+      {/* 3. Category Header Card (Liquid Glass) */}
+      <div className="card-luxe rounded-3xl p-5 sm:p-7 relative overflow-hidden">
         <div className="absolute inset-0 brand-pattern opacity-[0.04] pointer-events-none" />
         <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -207,6 +247,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
+              type="button"
               onClick={handleShareCategory}
               className="min-h-[44px] min-w-[44px] px-3.5 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 active:scale-95 touch-manipulation"
               title="مشاركة رابط القسم"
@@ -216,8 +257,9 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => onOpenAddService(category.id)}
-              className="flex-1 sm:flex-initial min-h-[44px] px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer touch-manipulation"
+              className="flex-1 sm:flex-initial min-h-[44px] px-5 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black shadow-sm active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer touch-manipulation"
             >
               <PlusCircle className="w-4 h-4" />
               <span>إضافة رقم هنا</span>
@@ -226,21 +268,22 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
         </div>
       </div>
 
-      {/* 3. Search & Subcategories Bar */}
-      <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-        {/* Search input in category */}
+      {/* 4. Smart Search & Filter Bar */}
+      <div className="card-luxe p-4 sm:p-5 rounded-3xl space-y-4">
         <div className="relative">
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder={`ابحث بالاسم أو التخصص في قسم ${category.nameAr}...`}
-            className="w-full pl-10 pr-11 py-3.5 rounded-2xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-900 dark:text-white min-h-[48px]"
+            placeholder={`ابحث بالاسم أو التخصص أو الرقم في ${category.nameAr}...`}
+            className="w-full pl-10 pr-11 py-3.5 rounded-2xl text-xs sm:text-sm bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 text-slate-900 dark:text-white min-h-[48px]"
           />
-          <Search className="w-4 h-4 text-slate-400 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-emerald-700/70 dark:text-emerald-400 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => handleSearchChange('')}
+              aria-label="مسح البحث"
               className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-400 hover:text-slate-600 absolute left-2 top-1/2 -translate-y-1/2 cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -251,26 +294,28 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
         {category.subcategories && category.subcategories.length > 0 && (
           <HorizontalScrollStrip contentClassName="flex items-center gap-2 pb-1.5" ariaLabel="التخصصات الفرعية">
             <button
+              type="button"
               onClick={() => handleSubChange(null)}
               className={`min-h-[44px] px-4 py-2.5 rounded-2xl text-xs font-black shrink-0 transition-all inline-flex items-center justify-center cursor-pointer active:scale-95 touch-manipulation ${
                 selectedSub === null
-                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
-                  : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-blue-400'
+                  ? 'bg-emerald-700 text-white shadow-sm shadow-emerald-700/25'
+                  : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-emerald-500'
               }`}
             >
-              كل التخصصات ({listings.filter(l => l.categoryId === category.id && l.status === 'active').length})
+              كل التخصصات ({categoryListings.length})
             </button>
             {category.subcategories.map((sub, idx) => {
-              const count = listings.filter(l => l.categoryId === category.id && l.subcategoryId === sub && l.status === 'active').length;
+              const count = categoryListings.filter(l => l.subcategoryId === sub).length;
               const isSelected = selectedSub === sub;
               return (
                 <button
+                  type="button"
                   key={idx}
                   onClick={() => handleSubChange(isSelected ? null : sub)}
                   className={`min-h-[44px] px-4 py-2.5 rounded-2xl text-xs font-bold shrink-0 transition-all inline-flex items-center justify-center cursor-pointer active:scale-95 touch-manipulation ${
                     isSelected
-                      ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30 font-black'
-                      : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-blue-400'
+                      ? 'bg-emerald-700 text-white shadow-sm shadow-emerald-700/25 font-black'
+                      : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-emerald-500'
                   }`}
                 >
                   {sub} {count > 0 && `(${count})`}
@@ -280,8 +325,8 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
           </HorizontalScrollStrip>
         )}
 
-        {/* Sorting options */}
-        <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 overflow-x-auto">
+        {/* Sorting & Quick Filter Chips */}
+        <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200/70 dark:border-slate-800 overflow-x-auto">
           <div className="flex items-center gap-1.5">
             {[
               { id: 'all', label: 'الكل', icon: Sparkles },
@@ -293,12 +338,13 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
               const isActive = sortBy === tab.id;
               return (
                 <button
+                  type="button"
                   key={tab.id}
-                  onClick={() => handleSortChange(tab.id as any)}
-                  className={`min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer active:scale-95 touch-manipulation ${
+                  onClick={() => handleSortChange(tab.id as 'all' | 'popular' | 'latest' | 'verified')}
+                  className={`min-h-[40px] flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer active:scale-95 touch-manipulation ${
                     isActive
                       ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white bg-slate-50/50 dark:bg-slate-800/50'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100/70 dark:bg-slate-800/60'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -310,28 +356,62 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
             {/* Open Now Instant Filter Toggle */}
             <button
               type="button"
-              onClick={() => setIsOpenNowOnly(!isOpenNowOnly)}
-              className={`min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer active:scale-95 touch-manipulation border ${
+              onClick={() => {
+                setIsOpenNowOnly(v => !v);
+                setCurrentPage(1);
+              }}
+              className={`min-h-[40px] flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer active:scale-95 touch-manipulation border ${
                 isOpenNowOnly
-                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                  : 'text-emerald-700 dark:text-emerald-400 bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-200/80 dark:border-emerald-800/60 hover:bg-emerald-100'
+                  ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                  : 'text-emerald-800 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-200/80 dark:border-emerald-800/60 hover:bg-emerald-100/80'
               }`}
             >
               <span className={`w-2 h-2 rounded-full ${isOpenNowOnly ? 'bg-white' : 'bg-emerald-500 animate-pulse'}`} />
               <span>مفتوح الآن</span>
+              {openNowCount > 0 && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black tabular-nums ${isOpenNowOnly ? 'bg-white/20 text-white' : 'bg-emerald-200/70 dark:bg-emerald-900/80'}`}>
+                  {openNowCount}
+                </span>
+              )}
             </button>
+
+            {/* WhatsApp Available Instant Filter */}
+            <button
+              type="button"
+              onClick={() => {
+                setHasWhatsappOnly(v => !v);
+                setCurrentPage(1);
+              }}
+              className={`min-h-[40px] flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer active:scale-95 touch-manipulation border ${
+                hasWhatsappOnly
+                  ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                  : 'text-teal-800 dark:text-teal-300 bg-teal-50/70 dark:bg-teal-950/40 border-teal-200/70 dark:border-teal-800/60 hover:bg-teal-100/70'
+              }`}
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>واتساب</span>
+            </button>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="min-h-[40px] flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold shrink-0 text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200/70 dark:border-rose-800/60 hover:bg-rose-100/70 cursor-pointer active:scale-95 transition-all"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>مسح</span>
+              </button>
+            )}
           </div>
 
-          <div className="text-xs font-bold text-slate-400 shrink-0">
+          <div className="text-xs font-bold text-slate-400 shrink-0 tabular-nums">
             {filteredListings.length} نتيجة
           </div>
         </div>
       </div>
 
-      {/* 4. Listings Cards Grid or Empty State */}
-      {isLoading ? (
-        <ListingGridSkeleton count={6} />
-      ) : paginatedListings.length > 0 ? (
+      {/* 5. Listings Cards Grid or Empty State */}
+      {paginatedListings.length > 0 ? (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {categoryAd && currentPage === 1 && <FeedAdCard ad={categoryAd} />}
@@ -345,7 +425,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
             ))}
           </div>
 
-          {/* 5. Pagination Bar */}
+          {/* 6. Pagination Bar */}
           <Pagination
             currentPage={currentPage}
             totalItems={filteredListings.length}
@@ -354,21 +434,34 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
           />
         </>
       ) : (
-        <div className="text-center py-16 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 shadow-xs">
+        <div className="text-center py-14 card-luxe rounded-3xl p-8">
           <Search className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
           <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-1">
             لم نجد أرقاماً مسجلة تطابق هذا الفلتر
           </h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto mb-6">
-            كن أول من يضيف رقماً أو خدمة في هذا التخصص بشها ليظهر فوراً لجميع أهالي القرية.
+            جرّب مسح الفلاتر أو أضف الرقم أو الخدمة مباشرة لتظهر لأهالي شها.
           </p>
-          <button
-            onClick={() => onOpenAddService(category.id)}
-            className="px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/25 active:scale-95 transition-all inline-flex items-center gap-2 cursor-pointer"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>إضافة رقم في قسم {category.nameAr}</span>
-          </button>
+          <div className="flex items-center justify-center gap-2.5 flex-wrap">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="px-4 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-xs active:scale-95 transition-all inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>عرض الكل</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenAddService(category.id)}
+              className="px-5 py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-md shadow-emerald-700/20 active:scale-95 transition-all inline-flex items-center gap-2 cursor-pointer"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>إضافة رقم في قسم {category.nameAr}</span>
+            </button>
+          </div>
         </div>
       )}
     </div>
