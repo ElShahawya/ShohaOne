@@ -3,6 +3,9 @@ import App from './App.tsx';
 import './index.css';
 import { initFirebaseConfig } from './lib/firebase';
 import { syncServiceWorkerBackgroundState, checkAndFireDueReminders } from './utils/pushNotifications';
+import { initSeniorMode } from './utils/seniorMode';
+
+initSeniorMode();
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

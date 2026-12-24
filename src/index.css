@@ -237,8 +237,86 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.15);
   }
 
+  /* Liquid Glass — Interactive Primary CTA & Filter Chips */
+  .liquid-glass-btn-primary {
+    background: linear-gradient(135deg, #065f46 0%, #0f766e 100%);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      0 10px 24px -8px rgba(6, 78, 59, 0.5),
+      inset 0 1px 1px rgba(255, 255, 255, 0.35);
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, filter 180ms ease;
+  }
+
+  .liquid-glass-btn-primary:hover {
+    filter: brightness(1.06);
+    box-shadow:
+      0 14px 28px -8px rgba(6, 78, 59, 0.58),
+      inset 0 1px 1px rgba(255, 255, 255, 0.45);
+  }
+
+  .liquid-glass-btn-primary:active {
+    transform: scale(0.97);
+  }
+
+  .liquid-glass-chip {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    box-shadow: 0 4px 12px -6px rgba(11, 28, 24, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease;
+  }
+
+  .dark .liquid-glass-chip {
+    background: rgba(20, 32, 30, 0.72);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+
   .card-luxe:hover {
     box-shadow: var(--shadow-card-hover);
+  }
+
+  /* ==================== SENIOR-FRIENDLY / HIGH-CLARITY ACCESSIBILITY MODE ==================== */
+  html[data-senior-mode="true"] {
+    font-size: 116%;
+  }
+
+  html[data-senior-mode="true"] body {
+    line-height: 1.85;
+  }
+
+  html[data-senior-mode="true"] button,
+  html[data-senior-mode="true"] a[role="button"],
+  html[data-senior-mode="true"] input,
+  html[data-senior-mode="true"] select {
+    min-height: 48px;
+  }
+
+  html[data-senior-mode="true"] .card-luxe,
+  html[data-senior-mode="true"] .liquid-glass-panel {
+    border-width: 1.5px;
+    border-color: rgba(6, 95, 70, 0.35);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: #ffffff;
+  }
+
+  html.dark[data-senior-mode="true"] .card-luxe,
+  html.dark[data-senior-mode="true"] .liquid-glass-panel {
+    border-color: rgba(52, 211, 153, 0.35);
+    background: #141b19;
+  }
+
+  /* ==================== LOW-END DEVICE & REDUCED MOTION SAFEGUARD ==================== */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 
   .card-meta-panel {

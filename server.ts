@@ -672,10 +672,51 @@ function verifyAdminToken(token?: string): { valid: boolean; payload?: TokenPayl
   }
 }
 
-// Authentication & Authorization middlewares
+const ADMIN_SESSION_COOKIE = 'shaha_admin_session';
+
+function parseCookies(cookieHeader?: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    const k = part.slice(0, eq).trim();
+    const v = part.slice(eq + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function setAdminSessionCookie(res: express.Response, token: string) {
+  const parts = [
+    `${ADMIN_SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'Path=/api',
+    'SameSite=Lax',
+    'Max-Age=86400'
+  ];
+  if (isProd) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearAdminSessionCookie(res: express.Response) {
+  const parts = [
+    `${ADMIN_SESSION_COOKIE}=`,
+    'HttpOnly',
+    'Path=/api',
+    'SameSite=Lax',
+    'Max-Age=0'
+  ];
+  if (isProd) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+// Authentication & Authorization middlewares (supports Bearer token OR HttpOnly session cookie)
 function requireAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
   const authHeader = req.headers.authorization;
-  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
+  const cookieToken = parseCookies(req.headers.cookie)[ADMIN_SESSION_COOKIE];
+  const token = bearerToken || cookieToken;
   const verification = verifyAdminToken(token);
 
   if (!verification.valid || !verification.payload) {
@@ -719,7 +760,7 @@ function requireOwner(req: express.Request, res: express.Response, next: express
 
 // ==================== API Endpoints ====================
 
-// 1. Admin login with password
+// 1. Admin login with password (sets HttpOnly SameSite session cookie + returns token)
 app.post('/api/admin/login', (req, res) => {
   const clientIp = getClientIp(req);
 
@@ -753,6 +794,7 @@ app.post('/api/admin/login', (req, res) => {
 
   recordSuccessfulLogin(clientIp);
   const token = generateAdminToken('admin@shaha-directory.eg', 'super_admin', 'مدير النظام الرئيسي', ALL_PERMISSIONS);
+  setAdminSessionCookie(res, token);
   appendAuditLog({
     action: 'LOGIN_SUCCESS',
     adminUser: 'مدير النظام الرئيسي',
@@ -770,6 +812,11 @@ app.post('/api/admin/login', (req, res) => {
       permissions: ALL_PERMISSIONS
     }
   });
+});
+
+app.post('/api/admin/logout', (_req, res) => {
+  clearAdminSessionCookie(res);
+  return res.json({ success: true });
 });
 
 // 2. Firebase Auth admin verification & RBAC check.

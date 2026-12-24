@@ -31,6 +31,7 @@ import {
   Wallet,
   Info,
   Layers,
+  Eye,
   type LucideIcon
 } from 'lucide-react';
 import { useDirectory } from '../../context/DirectoryContext';
@@ -38,6 +39,7 @@ import { BrandMark } from '../common/BrandMark';
 import { HorizontalScrollStrip } from '../common/HorizontalScrollStrip';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { notify } from '../../lib/notify';
+import { getSeniorMode, setSeniorMode } from '../../utils/seniorMode';
 
 interface HeaderProps {
   onOpenAddService: () => void;
@@ -96,6 +98,19 @@ export const Header: React.FC<HeaderProps> = ({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [logoutConfirmMode, setLogoutConfirmMode] = useState<'user' | 'admin' | null>(null);
+  const [seniorMode, setSeniorModeState] = useState<boolean>(() => getSeniorMode());
+
+  const handleToggleSeniorMode = () => {
+    const next = !seniorMode;
+    setSeniorModeState(next);
+    setSeniorMode(next);
+    notify(
+      next
+        ? 'تم تفعيل وضع كبار السن (خط أكبر وتباين أعلى وأزرار أوضح)'
+        : 'تم الرجوع إلى العرض القياسي للمنصة',
+      'info'
+    );
+  };
 
   const handleNav = (tab: string) => {
     onNavigateTab(tab);
@@ -687,7 +702,26 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
 
             {/* Drawer footer */}
-            <div className="border-t border-slate-100 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-900/80">
+            <div className="border-t border-slate-100 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-900/80 space-y-2.5">
+              <button
+                type="button"
+                onClick={handleToggleSeniorMode}
+                aria-pressed={seniorMode}
+                className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-2xl px-3.5 py-2 text-xs font-black border transition-colors cursor-pointer ${
+                  seniorMode
+                    ? 'bg-emerald-700 text-white border-emerald-600 shadow-xs'
+                    : 'bg-white/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700 hover:border-emerald-400'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                  <span>وضع كبار السن (خط كبير وواضح)</span>
+                </span>
+                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-black/10 dark:bg-white/10">
+                  {seniorMode ? 'مفعّل ✓' : 'إيقاف'}
+                </span>
+              </button>
+
               {currentUser ? (
                 <div className="flex items-center justify-between gap-2">
                   <div className="max-w-[190px] truncate text-sm text-slate-600 dark:text-slate-300">

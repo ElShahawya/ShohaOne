@@ -82,6 +82,8 @@ export function validateImageFile(file: File, maxUploadBytes = 15 * 1024 * 1024)
   return { valid: true };
 }
 
+import { verifyUploadedImageFile } from './fileSecurity';
+
 /**
  * Optimize an uploaded File into a compact WebP/JPEG data URL
  */
@@ -92,6 +94,11 @@ export async function optimizeProfileImage(
   const validation = validateImageFile(file);
   if (!validation.valid) {
     throw new Error(validation.error || 'ملف الصورة غير صالح');
+  }
+
+  const magicCheck = await verifyUploadedImageFile(file);
+  if (!magicCheck.valid) {
+    throw new Error(magicCheck.error || 'تم رفض الملف لأسباب أمنية');
   }
 
   const limits = ASSET_LIMITS[assetType];

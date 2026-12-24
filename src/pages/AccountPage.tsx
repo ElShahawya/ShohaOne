@@ -470,7 +470,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
         </aside>
 
         {/* LEFT MAIN DETAIL CANVAS */}
-        <main className="lg:col-span-8 xl:col-span-8 space-y-4 min-w-0">
+        <section aria-label="تفاصيل الحساب" className="lg:col-span-8 xl:col-span-8 space-y-4 min-w-0">
           {/* ==================== SECTION 1: OVERVIEW & WORKSPACE ==================== */}
           {section === 'overview' && (
             <div className="space-y-4">
@@ -1197,7 +1197,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
               </div>
             </div>
           )}
-        </main>
+        </section>
       </div>
 
       {/* Custom Liquid Glass Logout Confirmation Modal */}
