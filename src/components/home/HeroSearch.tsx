@@ -202,38 +202,32 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
       className="relative overflow-visible rounded-[2rem] shadow-xl shadow-emerald-950/15"
       dir="rtl"
     >
-      {/* Clipped Emerald-Gold Hero Background Layer */}
-      <div className="absolute inset-0 overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#06241f] via-[#0c352e] to-[#0b1513] border border-emerald-500/25 pointer-events-none">
-        <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/75 to-transparent" />
+      {/* Clipped Deep Emerald Hero Background Layer */}
+      <div className="absolute inset-0 overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#062b24] via-[#0a3c32] to-[#081d19] border border-emerald-500/20 pointer-events-none">
+        <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-300/60 to-transparent" />
         <div
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(circle at 86% 14%, rgba(251, 191, 36, 0.20) 0%, transparent 45%), radial-gradient(circle at 14% 88%, rgba(16, 185, 129, 0.24) 0%, transparent 48%)'
+              'radial-gradient(circle at 88% 12%, rgba(245, 158, 11, 0.14) 0%, transparent 44%), radial-gradient(circle at 12% 90%, rgba(16, 185, 129, 0.18) 0%, transparent 48%)'
           }}
         />
       </div>
 
       {/* Foreground Content */}
       <div className="relative z-10 p-4 sm:p-6 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="space-y-0.5">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-black text-amber-200">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>محرك بحث ذكي موحد • عربي وإنجليزي وفرانكو</span>
-            </div>
-            <h1 className="font-display text-lg sm:text-2xl font-black text-white leading-tight">
-              شها كلها.. في مكان واحد
-            </h1>
-          </div>
-          <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[10.5px] font-bold text-emerald-100/90">
-            يبحث بالاسم أو العائلة أو بالإنجليزي أو الرقم
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="font-display text-lg sm:text-2xl font-black text-white leading-tight">
+            شها كلها.. في مكان واحد
+          </h1>
+          <span className="text-[11px] font-bold text-emerald-200/85">
+            دليل وخدمات شها
           </span>
         </div>
 
-        {/* Apple Liquid Glass Search Input Bar (auto RTL/LTR direction) */}
-        <div className="relative flex items-center gap-2 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-white/80 dark:border-emerald-500/30 p-1.5 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.32),inset_0_1px_1px_rgba(255,255,255,0.9)] focus-within:ring-2 focus-within:ring-amber-300/80 transition-all">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-800 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+        {/* Liquid Glass Search Input Bar */}
+        <div className="relative flex items-center gap-2 rounded-2xl bg-white/96 dark:bg-slate-900/95 backdrop-blur-2xl border border-white/85 dark:border-emerald-500/25 p-1.5 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.28),inset_0_1px_1px_rgba(255,255,255,0.9)] focus-within:ring-2 focus-within:ring-amber-300/75 transition-all">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-emerald-700 to-emerald-900 text-white flex items-center justify-center shrink-0 shadow-xs">
             <Search className="w-4.5 h-4.5" />
           </div>
 
@@ -244,8 +238,8 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
             onFocus={() => setIsFocused(true)}
             onChange={e => applyQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="ابحث بأي لغة أو حرفين: دكتور، صيدلية، Ahmed، الشهاوي، قطار، صدقة..."
-            aria-label="ابحث في جميع خدمات وأقسام شها ون"
+            placeholder="ابحث عن طبيب، صيدلية، محل، قطار أو رقم..."
+            aria-label="ابحث في شها ون"
             className="flex-1 min-w-0 bg-transparent px-1.5 py-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
           />
 

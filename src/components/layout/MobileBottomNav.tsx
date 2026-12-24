@@ -76,16 +76,16 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           <span className="whitespace-nowrap text-[10.5px] leading-none">الأقسام</span>
         </button>
 
-        {/* Center Liquid Glass Luminous Action Orb */}
+        {/* Center Liquid Glass Emerald Action Orb */}
         <div className="-mt-6 flex items-center justify-center">
           <button
             type="button"
             onClick={onOpenAddService}
-            className="relative flex h-14 w-14 items-center justify-center rounded-full border-2 border-white/85 bg-gradient-to-tr from-[#064e3b] via-emerald-600 to-amber-400 text-white shadow-[0_12px_28px_-4px_rgba(6,78,59,0.55),inset_0_2px_4px_rgba(255,255,255,0.55)] transition-transform duration-200 hover:scale-105 active:scale-90 dark:border-slate-800/90 cursor-pointer"
+            className="relative flex h-14 w-14 items-center justify-center rounded-full border-2 border-white/90 bg-gradient-to-b from-emerald-600 via-emerald-700 to-emerald-900 text-white ring-2 ring-amber-400/50 shadow-[0_10px_24px_-4px_rgba(6,95,70,0.55),inset_0_2px_4px_rgba(255,255,255,0.4)] transition-transform duration-200 hover:scale-105 active:scale-90 dark:border-slate-900 dark:from-emerald-500 dark:via-emerald-700 dark:to-teal-900 dark:ring-amber-300/45 cursor-pointer"
             title="إضافة رقم أو خدمة جديدة"
             aria-label="إضافة رقم أو خدمة جديدة"
           >
-            <Plus className="h-7 w-7 stroke-[2.8]" aria-hidden="true" />
+            <Plus className="h-7 w-7 stroke-[2.7]" aria-hidden="true" />
           </button>
         </div>
 

@@ -29,12 +29,16 @@ import {
   Info,
   RefreshCw,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  ArrowRight,
+  Eye,
+  SlidersHorizontal
 } from 'lucide-react';
 import { useDirectory } from '../context/DirectoryContext';
 import { useCommunityHub } from '../context/CommunityHubContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { getFavoriteIds } from '../utils/favorites';
+import { getSeniorMode, setSeniorMode } from '../utils/seniorMode';
 import {
   getPushPermissionState,
   getPushDiagnostics,
@@ -105,9 +109,24 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
   const [section, setSection] = useState<AccountSection>(
     initialTab === 'profile' ? 'overview' : initialTab
   );
+  const [mobileSubScreenOpen, setMobileSubScreenOpen] = useState<boolean>(initialTab !== 'profile');
+  const [seniorMode, setSeniorModeState] = useState<boolean>(() => getSeniorMode());
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  const openMobileSection = (target: AccountSection) => {
+    setSection(target);
+    setMobileSubScreenOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleToggleSeniorMode = () => {
+    const next = !seniorMode;
+    setSeniorModeState(next);
+    setSeniorMode(next);
+    onShowToast?.(next ? 'تم تفعيل وضع كبار السن (خط أكبر وأوضح)' : 'تم العودة لحجم الخط القياسي', 'info');
+  };
 
   // Background push & reminder states
   const [pushPermission, setPushPermission] = useState<PushSupportState>(() => getPushPermissionState());
@@ -295,26 +314,39 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
     { id: 'settings', label: 'الإعدادات والأمان', shortLabel: 'الإعدادات', desc: 'المظهر، التشفير، والحساب', Icon: Settings }
   ];
 
+  const activeNavMeta = NAV_SECTIONS.find(item => item.id === section) || NAV_SECTIONS[0];
+
   return (
-    <div className="space-y-5 pb-28 md:pb-10" dir="rtl">
+    <div className="space-y-4 pb-28 md:pb-10" dir="rtl">
       <NativeTopBar
-        title="حسابي والملف الشخصي"
-        subtitle="منظم ومناسب للهاتف والتابلت والكمبيوتر"
-        onBack={() => goBack()}
+        title={mobileSubScreenOpen ? activeNavMeta.label : 'حسابي'}
+        subtitle={mobileSubScreenOpen ? activeNavMeta.desc : 'الملف الشخصي والإشعارات والإعدادات'}
+        onBack={() => {
+          if (mobileSubScreenOpen && window.innerWidth < 1024) {
+            setMobileSubScreenOpen(false);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          } else {
+            goBack();
+          }
+        }}
         onShare={handleShareApp}
       />
 
-      {/* ==================== RESPONSIVE 2-COLUMN MASTER-DETAIL LAYOUT (Mobile Stacked / Tablet & Desktop Split) ==================== */}
+      {/* ==================== RESPONSIVE 2-COLUMN MASTER-DETAIL LAYOUT (Mobile Native Android Stacked / Desktop Split) ==================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* RIGHT RAIL (Sticky Profile Card + Desktop/iPad Navigation) */}
-        <aside className="lg:col-span-4 xl:col-span-4 lg:sticky lg:top-24 space-y-4">
-          {/* Identity Card (Single Source of Truth — Zero Duplication) */}
-          <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#062823] via-[#0c3a32] to-[#0b1312] text-white border border-emerald-400/25 shadow-xl p-5 space-y-4">
+        {/* RIGHT RAIL (Sticky Profile Card + Desktop Vertical Nav + Mobile Android Grouped Lists) */}
+        <aside
+          className={`lg:col-span-4 xl:col-span-4 lg:sticky lg:top-24 space-y-4 ${
+            mobileSubScreenOpen ? 'hidden lg:block' : 'block'
+          }`}
+        >
+          {/* Identity Card (Compact Native Header Card) */}
+          <div className="relative overflow-hidden rounded-[1.85rem] bg-gradient-to-br from-[#062823] via-[#0c3a32] to-[#0a1412] text-white border border-emerald-400/20 shadow-xl p-4 sm:p-5 space-y-4">
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
                 background:
-                  'radial-gradient(circle at 85% 15%, rgba(251, 191, 36, 0.22) 0%, transparent 48%), radial-gradient(circle at 12% 90%, rgba(16, 185, 129, 0.24) 0%, transparent 50%)'
+                  'radial-gradient(circle at 85% 15%, rgba(251, 191, 36, 0.2) 0%, transparent 48%), radial-gradient(circle at 12% 90%, rgba(16, 185, 129, 0.22) 0%, transparent 50%)'
               }}
             />
             <div className="relative z-10 flex items-center gap-3.5">
@@ -322,22 +354,20 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
                 <img
                   src={currentUser.photoURL}
                   alt={currentUser.displayName || 'المستخدم'}
-                  className="w-16 h-16 rounded-2xl object-cover ring-2 ring-amber-300/70 shadow-lg shrink-0"
+                  className="w-15 h-15 rounded-2xl object-cover ring-2 ring-amber-300/70 shadow-lg shrink-0"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-600 to-amber-400 text-white flex items-center justify-center font-display font-black text-2xl ring-2 ring-white/25 shadow-lg shrink-0">
+                <div className="w-15 h-15 rounded-2xl bg-gradient-to-tr from-emerald-600 to-amber-400 text-white flex items-center justify-center font-display font-black text-2xl ring-2 ring-white/25 shadow-lg shrink-0">
                   {currentUser?.displayName?.charAt(0) || 'ش'}
                 </div>
               )}
 
               <div className="min-w-0 flex-1 space-y-1">
+                <h1 className="font-display text-base sm:text-lg font-black truncate">
+                  {currentUser?.displayName || 'أهلاً بك في شها ون'}
+                </h1>
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <h1 className="font-display text-base sm:text-lg font-black truncate">
-                    {currentUser?.displayName || 'أهلاً بك في شها ون'}
-                  </h1>
-                </div>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-black">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/35 text-amber-200 text-[10px] font-black">
                     {isAdmin ? (
                       <>
                         <Crown className="w-3 h-3" /> إدارة المنصة
@@ -345,12 +375,14 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
                     ) : currentUser ? (
                       'حساب موثّق'
                     ) : (
-                      'وضع الزائر'
+                      'زائر'
                     )}
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-emerald-100 text-[10px] font-bold">
-                    {activityConfig.labelAr}
-                  </span>
+                  {isWorkspaceActivated && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-emerald-100 text-[10px] font-bold">
+                      {activityConfig.labelAr}
+                    </span>
+                  )}
                 </div>
                 <p className="text-[11px] text-emerald-100/80 truncate">
                   {currentUser?.email || 'سجّل الدخول بحساب جوجل لحفظ ومزامنة بياناتك'}
@@ -358,34 +390,30 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
               </div>
             </div>
 
-            {/* Compact 4-Metric Strip */}
-            <div className="relative z-10 grid grid-cols-4 gap-1.5 pt-2 border-t border-white/10">
+            {/* Interactive 4-Metric Strip */}
+            <div className="relative z-10 grid grid-cols-4 gap-1.5 pt-2.5 border-t border-white/10">
               {[
-                { label: 'المفضلة', val: favoriteListings.length, icon: Heart, color: 'text-rose-300' },
-                { label: 'الطلبات', val: orders.length, icon: ShoppingBag, color: 'text-amber-300' },
-                { label: 'الحجوزات', val: doctorBookings.length, icon: Calendar, color: 'text-sky-300' },
-                { label: 'كاش باك', val: `${totalCashbackAvailable}`, icon: Percent, color: 'text-emerald-300' }
+                { label: 'المفضلة', val: favoriteListings.length, icon: Heart, color: 'text-rose-300', onClick: () => openMobileSection('activity') },
+                { label: 'الطلبات', val: orders.length, icon: ShoppingBag, color: 'text-amber-300', onClick: () => navigateTo({ page: 'orders' }) },
+                { label: 'الحجوزات', val: doctorBookings.length, icon: Calendar, color: 'text-sky-300', onClick: () => openMobileSection('activity') },
+                { label: 'كاش باك', val: `${totalCashbackAvailable}`, icon: Percent, color: 'text-emerald-300', onClick: () => navigateTo({ page: 'orders' }) }
               ].map(m => (
-                <div key={m.label} className="rounded-2xl bg-white/[0.08] border border-white/10 py-2 px-1.5 text-center">
+                <button
+                  key={m.label}
+                  type="button"
+                  onClick={m.onClick}
+                  className="rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] active:scale-95 border border-white/10 py-2 px-1.5 text-center transition-all cursor-pointer"
+                >
                   <m.icon className={`w-3.5 h-3.5 mx-auto mb-0.5 ${m.color}`} />
                   <div className="text-sm font-black tabular-nums leading-tight">{m.val}</div>
                   <div className="text-[9.5px] text-emerald-100/75 font-bold truncate">{m.label}</div>
-                </div>
+                </button>
               ))}
             </div>
 
-            {/* Primary Auth CTA (Login or Confirmed Sign-Out) */}
-            <div className="relative z-10 pt-1">
-              {currentUser ? (
-                <button
-                  type="button"
-                  onClick={() => setShowLogoutConfirm(true)}
-                  className="w-full py-2.5 px-4 rounded-2xl bg-white/10 hover:bg-rose-500/30 border border-white/15 text-xs font-black inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>تسجيل الخروج بأمان</span>
-                </button>
-              ) : (
+            {/* Primary Login CTA for Guests (or Desktop Sign-Out) */}
+            {!currentUser ? (
+              <div className="relative z-10 pt-1">
                 <button
                   type="button"
                   onClick={() => void signInWithGoogle()}
@@ -394,8 +422,19 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
                   <LogIn className="w-4 h-4" />
                   <span>تسجيل الدخول بحساب جوجل</span>
                 </button>
-              )}
-            </div>
+              </div>
+            ) : (
+              <div className="relative z-10 pt-1 hidden lg:block">
+                <button
+                  type="button"
+                  onClick={() => setShowLogoutConfirm(true)}
+                  className="w-full py-2.5 px-4 rounded-2xl bg-white/10 hover:bg-rose-500/30 border border-white/15 text-xs font-black inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>تسجيل الخروج بأمان</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Desktop / iPad Landscape Vertical Sidebar Navigation */}
@@ -443,34 +482,354 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
             })}
           </nav>
 
-          {/* Mobile & Portrait Tablet Segmented Pill Switcher */}
-          <div className="lg:hidden grid grid-cols-4 gap-1 p-1.5 rounded-2xl liquid-glass-panel">
-            {NAV_SECTIONS.map(item => {
-              const active = section === item.id;
-              return (
+          {/* ==================== MOBILE NATIVE ANDROID VERTICAL GROUPED LISTS ==================== */}
+          <div className="lg:hidden space-y-4">
+            {/* Group 1: نشاطي وخدماتي */}
+            <div className="space-y-1.5">
+              <h2 className="px-2 text-[11px] font-black text-slate-500 dark:text-slate-400">
+                نشاطي وخدماتي
+              </h2>
+              <div className="card-luxe overflow-hidden divide-y divide-slate-200/70 dark:divide-slate-800/70">
                 <button
-                  key={item.id}
                   type="button"
-                  onClick={() => setSection(item.id)}
-                  className={`relative py-2.5 px-1.5 rounded-xl text-[11px] font-black flex flex-col sm:flex-row items-center justify-center gap-1 transition-all cursor-pointer ${
-                    active
-                      ? 'bg-emerald-700 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                  }`}
+                  onClick={() => openMobileSection('notifications')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 active:bg-slate-100/80 dark:active:bg-slate-800/70 transition-colors cursor-pointer"
                 >
-                  <item.Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{item.shortLabel}</span>
-                  {item.badge && (
-                    <span className="absolute top-1 left-1.5 w-2 h-2 rounded-full bg-rose-500" />
-                  )}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                      <Bell className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <span>الإشعارات والتذكيرات</span>
+                        {pushPermission === 'granted' && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[9px] font-black">
+                            مفعّلة
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        تنبيهات الجهاز، التذكيرات، وساعات الهدوء
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {unreadCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black tabular-nums">
+                        {unreadCount}
+                      </span>
+                    )}
+                    <ChevronLeft className="w-4 h-4 text-slate-400" />
+                  </div>
                 </button>
-              );
-            })}
+
+                <button
+                  type="button"
+                  onClick={() => openMobileSection('activity')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 active:bg-slate-100/80 dark:active:bg-slate-800/70 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                      <Heart className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-white">المفضلة والطلبات والحجوزات</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {favoriteListings.length} مفضلة · {orders.length} طلب · {doctorBookings.length} حجز
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateTo({ page: 'orders' })}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 active:bg-slate-100/80 dark:active:bg-slate-800/70 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-amber-500/12 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                      <ShoppingBag className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-white">السلة والطلبات والكاش باك</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        متابعة طلباتك ورصيد الكاش باك ({totalCashbackAvailable} ج.م)
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateTo({ page: 'wallet' })}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 active:bg-slate-100/80 dark:active:bg-slate-800/70 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-teal-500/12 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
+                      <Wallet className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-white">المحفظة الشخصية للميزانية</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {walletEntries.length} بند مسجّل لتنظيم مصروفاتك
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateTo({ page: 'chat' })}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 active:bg-slate-100/80 dark:active:bg-slate-800/70 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                      <MessageCircle className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-white">المحادثات والرسائل</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        تواصل مع مقدمي الخدمات أو إدارة المنصة
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+              </div>
+            </div>
+
+            {/* Group 2: المظهر والتخصيص */}
+            <div className="space-y-1.5">
+              <h2 className="px-2 text-[11px] font-black text-slate-500 dark:text-slate-400">
+                المظهر والتخصيص
+              </h2>
+              <div className="card-luxe overflow-hidden divide-y divide-slate-200/70 dark:divide-slate-800/70">
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+                      {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-white">المظهر</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {theme === 'dark' ? 'الوضع الداكن مفعّل' : 'الوضع الفاتح مفعّل'}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center ${
+                      theme === 'dark' ? 'bg-emerald-600 justify-start' : 'bg-slate-300 dark:bg-slate-700 justify-end'
+                    }`}
+                  >
+                    <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleSeniorMode}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-sky-500/12 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
+                      <Eye className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-white">وضع كبار السن</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        خطوط أكبر وتباين أوضح لراحة العين
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center ${
+                      seniorMode ? 'bg-emerald-600 justify-start' : 'bg-slate-300 dark:bg-slate-700 justify-end'
+                    }`}
+                  >
+                    <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openOnboarding}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-violet-500/12 text-violet-700 dark:text-violet-300 flex items-center justify-center shrink-0">
+                      <SlidersHorizontal className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-white">اهتماماتي وتخصيص الرئيسية</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        اختيار الأقسام التي تهمك في الصفحة الرئيسية
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openMobileSection('settings')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                      <Settings className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-white">الإعدادات والأمان والخصوصية</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        التشفير، حجم الخط، وحذف البيانات
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+              </div>
+            </div>
+
+            {/* Group 3: مساحة العمل والمنصة */}
+            <div className="space-y-1.5">
+              <h2 className="px-2 text-[11px] font-black text-slate-500 dark:text-slate-400">
+                العمل والمنصة
+              </h2>
+              <div className="card-luxe overflow-hidden divide-y divide-slate-200/70 dark:divide-slate-800/70">
+                <button
+                  type="button"
+                  onClick={() => navigateTo({ page: 'workspace' })}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                        isWorkspaceActivated
+                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Briefcase className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-white">
+                        {isWorkspaceActivated ? activityConfig.workspaceTitleAr : 'تفعيل نظام إدارة لنشاطي'}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {isWorkspaceActivated
+                          ? 'معزول ويعمل بدون إنترنت'
+                          : 'لأصحاب المحلات والعيادات والصيدليات والمدرسين (اختياري)'}
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => navigateTo({ page: 'admin' })}
+                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                        <Crown className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-slate-900 dark:text-white">لوحة إدارة المنصة</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          إدارة الأقسام، الإشعارات، والأخبار
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => navigateTo({ page: 'about' })}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                      <Info className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-white">حول شها ون</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        قصة المنصة، المطور، وسياسة الخصوصية
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleShareApp()}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                      <Share2 className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 dark:text-white">مشاركة شها ون</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        شارك المنصة مع أهالي القرية
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+              </div>
+            </div>
+
+            {/* Bottom Sign-Out Action (Native Android Profile Pattern) */}
+            {currentUser && (
+              <button
+                type="button"
+                onClick={() => setShowLogoutConfirm(true)}
+                className="w-full py-3.5 px-4 rounded-2xl bg-rose-50 dark:bg-rose-950/35 hover:bg-rose-100 dark:hover:bg-rose-950/55 border border-rose-200/80 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-black inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>تسجيل الخروج بأمان</span>
+              </button>
+            )}
           </div>
         </aside>
 
-        {/* LEFT MAIN DETAIL CANVAS */}
-        <section aria-label="تفاصيل الحساب" className="lg:col-span-8 xl:col-span-8 space-y-4 min-w-0">
+        {/* LEFT MAIN DETAIL CANVAS (Desktop always visible; Mobile visible only when inside a focused sub-screen) */}
+        <section
+          aria-label="تفاصيل الحساب"
+          className={`lg:col-span-8 xl:col-span-8 space-y-4 min-w-0 ${
+            mobileSubScreenOpen ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          {/* Mobile Sub-Screen Quick Return Bar */}
+          {mobileSubScreenOpen && (
+            <div className="lg:hidden flex items-center justify-between gap-2 pb-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileSubScreenOpen(false);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/85 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 text-xs font-black text-emerald-800 dark:text-emerald-300 shadow-sm active:scale-95 transition-all cursor-pointer"
+              >
+                <ArrowRight className="w-4 h-4" />
+                <span>الرجوع إلى حسابي</span>
+              </button>
+            </div>
+          )}
           {/* ==================== SECTION 1: OVERVIEW & WORKSPACE ==================== */}
           {section === 'overview' && (
             <div className="space-y-4">
