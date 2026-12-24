@@ -37,7 +37,10 @@ import {
   HardHat,
   Scissors,
   Upload,
-  FolderArchive
+  FolderArchive,
+  Building2,
+  QrCode,
+  KeyRound
 } from 'lucide-react';
 import {
   useWorkspace,
@@ -59,6 +62,8 @@ import {
 } from '../utils/shahaBackup';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { CustomSelect } from '../components/common/CustomSelect';
+import { MemberPassCardModal } from '../components/workspace/MemberPassCardModal';
+import { PassCheckInKioskModal } from '../components/workspace/PassCheckInKioskModal';
 import { navigateTo } from '../utils/navigation';
 
 interface WorkspacePageProps {
@@ -72,6 +77,7 @@ const ROLE_ICONS: Record<UserRoleType, React.FC<{ className?: string }>> = {
   doctor: Stethoscope,
   lab: FlaskConical,
   teacher: GraduationCap,
+  edu_center: Building2,
   stationery: BookOpen,
   lawyer: Scale,
   workshop: Wrench,
@@ -131,6 +137,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
     deleteWorkspaceItem,
     upsertWorkspaceClient,
     deleteWorkspaceClient,
+    regenerateClientPassPin,
+    toggleClientPassActive,
+    checkInWithPassCard,
     upsertWorkspaceRecord,
     deleteWorkspaceRecord,
     addLedgerEntry,
@@ -155,6 +164,8 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
   const [isExportingZip, setIsExportingZip] = useState(false);
   const [restoreInspection, setRestoreInspection] = useState<BackupInspectionResult | null>(null);
   const [isInspectingBackup, setIsInspectingBackup] = useState(false);
+  const [activePassClientId, setActivePassClientId] = useState<string | null>(null);
+  const [showCheckInKiosk, setShowCheckInKiosk] = useState(false);
 
   // One-time initial activation state (ONLY shown if user registered as citizen without a locked business activity)
   const [initialRolePick, setInitialRolePick] = useState<UserRoleType>('shop');
@@ -405,7 +416,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
               type="text"
               value={initialBizName}
               onChange={e => setInitialBizName(e.target.value)}
-              placeholder="اسم النشاط / العيادة / المعمل / المحل (اختياري)"
+              placeholder={WORKSPACE_ACTIVITY_REGISTRY[initialRolePick]?.businessPlaceholderAr || 'اسم نشاطك (اختياري)'}
               className="px-3.5 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-bold"
             />
             {initialRolePick === 'other' && (
@@ -488,7 +499,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
     if (workspace.activityType === 'lab') kind = 'lab_test';
     else if (workspace.activityType === 'doctor') kind = doctorRecMode;
     else if (workspace.activityType === 'pharmacy') kind = 'prescription';
-    else if (workspace.activityType === 'teacher') kind = teacherRecMode;
+    else if (workspace.activityType === 'teacher' || workspace.activityType === 'edu_center') kind = teacherRecMode;
     else if (workspace.activityType === 'workshop') kind = 'work_order';
     else if (workspace.activityType === 'lawyer') kind = 'session';
     else if (workspace.activityType === 'transport') kind = 'trip';
@@ -774,6 +785,17 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
                 className="px-3 py-1.5 rounded-xl bg-white text-emerald-950 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" /> مزامنة
+              </button>
+            )}
+
+            {activityConfig.features.memberPassCard && (
+              <button
+                type="button"
+                onClick={() => setShowCheckInKiosk(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-colors"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>{activityConfig.entityLabels.checkInLabel || 'بوابة الحضور'}</span>
               </button>
             )}
 
@@ -1186,7 +1208,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
         <div className="space-y-4">
           <form onSubmit={handleAddLedger} className="card-luxe p-4 sm:p-5 space-y-3">
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => { setLedgerType('income'); setLedgerCategory('مبيعات / إيراد يومي'); }} className={`py-2.5 rounded-xl text-xs font-black cursor-pointer ${ledgerType === 'income' ? 'bg-emerald-700 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>
+              <button type="button" onClick={() => { setLedgerType('income'); setLedgerCategory(activityConfig.defaultLedgerCategoryAr); }} className={`py-2.5 rounded-xl text-xs font-black cursor-pointer ${ledgerType === 'income' ? 'bg-emerald-700 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>
                 + تسجيل إيراد
               </button>
               <button type="button" onClick={() => { setLedgerType('expense'); setLedgerCategory('مصروفات تشغيل'); }} className={`py-2.5 rounded-xl text-xs font-black cursor-pointer ${ledgerType === 'expense' ? 'bg-rose-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>
@@ -1199,8 +1221,8 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
               <CustomSelect options={PAYMENT_METHOD_OPTIONS} value={ledgerMethod} onChange={v => setLedgerMethod(v as any)} searchable={false} size="sm" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <input value={ledgerCategory} onChange={e => setLedgerCategory(e.target.value)} placeholder="البند / التصنيف" className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
-              <input value={ledgerParty} onChange={e => setLedgerParty(e.target.value)} placeholder="اسم العميل / المورد (اختياري)" className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+              <input value={ledgerCategory} onChange={e => setLedgerCategory(e.target.value)} placeholder="التصنيف" className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+              <input value={ledgerParty} onChange={e => setLedgerParty(e.target.value)} placeholder={`اسم ${activityConfig.entityLabels.client} (اختياري)`} className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
             </div>
             <button type="submit" className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer">
               قيد في الحسابات اليومية
@@ -1244,15 +1266,15 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
           <form onSubmit={handleAddDebt} className="card-luxe p-4 sm:p-5 space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setDebtDirection('receivable')} className={`py-2.5 rounded-xl text-xs font-black cursor-pointer ${debtDirection === 'receivable' ? 'bg-emerald-700 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>
-                مستحق لنا (عند عميل / طالب / مريض)
+                مستحق لنا (عند {activityConfig.entityLabels.client})
               </button>
               <button type="button" onClick={() => setDebtDirection('payable')} className={`py-2.5 rounded-xl text-xs font-black cursor-pointer ${debtDirection === 'payable' ? 'bg-rose-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>
-                مستحق علينا (لمورد / شركة)
+                مستحق علينا (التزامات وموردين)
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <input required value={debtParty} onChange={e => setDebtParty(e.target.value)} placeholder="الاسم *" className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
-              <input required value={debtTitle} onChange={e => setDebtTitle(e.target.value)} placeholder="البيان (مثلاً: قسط شهر 12 / فاتورة آجل) *" className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
+              <input required value={debtParty} onChange={e => setDebtParty(e.target.value)} placeholder={`اسم ${activityConfig.entityLabels.client} *`} className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
+              <input required value={debtTitle} onChange={e => setDebtTitle(e.target.value)} placeholder={workspace.activityType === 'teacher' || workspace.activityType === 'edu_center' ? 'البيان (مثال: اشتراك شهر ديسمبر) *' : 'البيان أو وصف المستحق *'} className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
               <input type="tel" value={debtPhone} onChange={e => setDebtPhone(e.target.value)} placeholder="الهاتف (اختياري)" className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1261,7 +1283,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
               <input type="date" value={debtDueDate} onChange={e => setDebtDueDate(e.target.value)} className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
             </div>
             <button type="submit" className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer">
-              تسجيل الدين / القسط
+              تسجيل المستحق
             </button>
           </form>
 
@@ -1329,17 +1351,38 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
         </div>
       )}
 
-      {/* ── TAB: CLIENTS / PATIENTS / STUDENTS & GUARDIANS ───────────── */}
+      {/* ── TAB: MEMBERS / STUDENTS / PATIENTS / CLIENTS + DIGITAL PASS CARDS ── */}
       {activeTab === 'clients' && (
         <div className="space-y-4">
           <form onSubmit={handleAddClient} className="card-luxe p-4 sm:p-5 space-y-3">
-            <h3 className="font-display text-sm sm:text-base font-black flex items-center gap-2">
-              <Users className="w-4 h-4 text-emerald-600" /> إضافة {activityConfig.entityLabels.client} جديد
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-sm sm:text-base font-black flex items-center gap-2">
+                <Users className="w-4 h-4 text-emerald-600" /> إضافة {activityConfig.entityLabels.client} جديد
+              </h3>
+              {activityConfig.features.memberPassCard && (
+                <span className="text-[10.5px] font-black px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 inline-flex items-center gap-1">
+                  <KeyRound className="w-3 h-3" />
+                  <span>يُصدر له {activityConfig.entityLabels.passCardTitle || 'كارنيه رقمي'} بباسورد تلقائيًا</span>
+                </span>
+              )}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <input required value={clientName} onChange={e => setClientName(e.target.value)} placeholder={`اسم ${activityConfig.entityLabels.client} *`} className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
               <input type="tel" value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="رقم الهاتف" className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" />
-              <input value={clientTag} onChange={e => setClientTag(e.target.value)} placeholder={workspace.activityType === 'teacher' ? 'الصف / المجموعة' : 'التصنيف / الملف'} className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
+              <input
+                value={clientTag}
+                onChange={e => setClientTag(e.target.value)}
+                placeholder={
+                  workspace.activityType === 'teacher'
+                    ? 'الصف والمجموعة (مثال: 3 ثانوي — سبت)'
+                    : workspace.activityType === 'edu_center'
+                    ? 'الدورة أو القاعة (مثال: دورة إنجليزي)'
+                    : workspace.activityType === 'doctor' || workspace.activityType === 'lab'
+                    ? 'رقم الملف الطبي أو السن'
+                    : 'التصنيف'
+                }
+                className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+              />
             </div>
             {activityConfig.features.guardians && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1354,21 +1397,71 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
           </form>
 
           <div className="card-luxe p-4 sm:p-5 space-y-2.5">
-            <h3 className="font-display text-sm font-black">{activityConfig.entityLabels.clientsPlural} ({filteredClients.length})</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-black">{activityConfig.entityLabels.clientsPlural} ({filteredClients.length})</h3>
+              {activityConfig.features.memberPassCard && filteredClients.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowCheckInKiosk(true)}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span>{activityConfig.entityLabels.checkInLabel || 'بوابة الحضور بالكارنيه'}</span>
+                </button>
+              )}
+            </div>
             {filteredClients.length > 0 ? (
               filteredClients.map(c => (
-                <div key={c.id} className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between gap-2 text-xs">
-                  <div className="space-y-0.5">
-                    <div className="font-black text-sm">{c.name} {c.groupOrTag && <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">({c.groupOrTag})</span>}</div>
+                <div key={c.id} className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                  <div className="space-y-0.5 min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-black text-sm text-slate-900 dark:text-white">{c.name}</span>
+                      {c.groupOrTag && (
+                        <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                          {c.groupOrTag}
+                        </span>
+                      )}
+                      {activityConfig.features.memberPassCard && c.passCode && (
+                        <span
+                          dir="ltr"
+                          className={`text-[10px] font-black px-2 py-0.5 rounded-full tabular-nums ${
+                            c.passActive === false
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                              : 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300'
+                          }`}
+                        >
+                          {c.passCode}
+                        </span>
+                      )}
+                    </div>
                     {c.phone && <div className="font-mono text-slate-500">{c.phone}</div>}
                     {c.guardianName && <div className="text-slate-600 dark:text-slate-300">ولي الأمر: {c.guardianName} {c.guardianPhone ? `(${c.guardianPhone})` : ''}</div>}
                     {c.notes && <div className="text-slate-500">{c.notes}</div>}
                   </div>
-                  <button type="button" onClick={() => deleteWorkspaceClient(c.id)} className="p-2 text-rose-500 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {activityConfig.features.memberPassCard && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!c.passCode || !c.passPin) {
+                            regenerateClientPassPin(c.id);
+                          }
+                          setActivePassClientId(c.id);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-200 border border-emerald-200/70 dark:border-emerald-800/50 text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                        <span>الكارنيه والباسورد</span>
+                      </button>
+                    )}
+                    <button type="button" onClick={() => deleteWorkspaceClient(c.id)} className="p-2 text-rose-500 cursor-pointer" aria-label="حذف">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               ))
             ) : (
-              <div className="py-8 text-center text-xs text-slate-500">لا توجد ملفات مسجلة بعد.</div>
+              <div className="py-8 text-center text-xs text-slate-500">لا توجد ملفات مسجلة لـ {activityConfig.entityLabels.clientsPlural} بعد.</div>
             )}
           </div>
         </div>
@@ -1680,6 +1773,33 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => 
             )}
           </div>
         </div>
+      )}
+      {/* Digital Member / Student / Patient ID Card Modal */}
+      {activePassClientId && (() => {
+        const targetClient = workspace.clients.find(c => c.id === activePassClientId);
+        if (!targetClient) return null;
+        return (
+          <MemberPassCardModal
+            client={targetClient}
+            businessName={workspace.businessName}
+            activityConfig={activityConfig}
+            onClose={() => setActivePassClientId(null)}
+            onRegeneratePin={(cid, customPin) => regenerateClientPassPin(cid, customPin)}
+            onToggleActive={toggleClientPassActive}
+            onShowToast={onShowToast}
+          />
+        );
+      })()}
+
+      {/* PIN / QR Attendance & Arrival Check-In Kiosk Modal */}
+      {showCheckInKiosk && (
+        <PassCheckInKioskModal
+          activityConfig={activityConfig}
+          businessName={workspace.businessName}
+          records={workspace.records}
+          onCheckIn={(codeOrPhone, pin) => checkInWithPassCard(codeOrPhone, pin)}
+          onClose={() => setShowCheckInKiosk(false)}
+        />
       )}
     </div>
   );

@@ -100,7 +100,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
     walletEntries,
     clearAllUserLocalData
   } = useCommunityHub();
-  const { onboarding, openOnboarding, activityConfig, resetLocalWorkspaceAndOnboarding } = useWorkspace();
+  const { onboarding, openOnboarding, isWorkspaceActivated, activityConfig, resetLocalWorkspaceAndOnboarding } = useWorkspace();
 
   const [section, setSection] = useState<AccountSection>(
     initialTab === 'profile' ? 'overview' : initialTab
@@ -474,35 +474,61 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
           {/* ==================== SECTION 1: OVERVIEW & WORKSPACE ==================== */}
           {section === 'overview' && (
             <div className="space-y-4">
-              {/* Featured Private Workspace Banner (Appears ONLY ONCE) */}
-              <div className="relative overflow-hidden rounded-[1.85rem] bg-gradient-to-l from-amber-500/15 via-emerald-500/10 to-white/70 dark:from-amber-500/15 dark:via-emerald-950/60 dark:to-slate-900/80 border border-amber-400/40 dark:border-amber-500/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-                <div className="flex items-start gap-3.5 min-w-0">
-                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-300 text-slate-950 flex items-center justify-center shadow-md shrink-0">
-                    <Briefcase className="w-6 h-6" />
-                  </div>
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                        مساحة العمل الخاصة بك
-                      </h2>
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-                        معزولة وتعمل بدون إنترنت
-                      </span>
+              {/* Workspace Entry — ONLY appears prominently after explicit user activation */}
+              {isWorkspaceActivated ? (
+                <div className="relative overflow-hidden rounded-[1.85rem] bg-gradient-to-l from-amber-500/15 via-emerald-500/10 to-white/70 dark:from-amber-500/15 dark:via-emerald-950/60 dark:to-slate-900/80 border border-amber-400/40 dark:border-amber-500/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-300 text-slate-950 flex items-center justify-center shadow-md shrink-0">
+                      <Briefcase className="w-6 h-6" />
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300">
-                      {activityConfig.workspaceTitleAr} — إدارة عملائك ومخزونك وحساباتك بخصوصية تامة.
-                    </p>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                          {activityConfig.workspaceTitleAr}
+                        </h2>
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                          معزول ويعمل بدون إنترنت
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-300">
+                        {activityConfig.descriptionAr}
+                      </p>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo({ page: 'workspace' })}
+                    className="px-5 py-2.5 rounded-2xl bg-gradient-to-l from-emerald-800 to-teal-700 hover:from-emerald-900 hover:to-teal-800 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all cursor-pointer shrink-0"
+                  >
+                    <span>فتح النظام الآن</span>
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => navigateTo({ page: 'workspace' })}
-                  className="px-5 py-2.5 rounded-2xl bg-gradient-to-l from-emerald-800 to-teal-700 hover:from-emerald-900 hover:to-teal-800 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all cursor-pointer shrink-0"
-                >
-                  <span>فتح مساحة العمل</span>
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-              </div>
+              ) : (
+                <div className="rounded-3xl bg-white/80 dark:bg-slate-900/70 border border-dashed border-slate-300/80 dark:border-slate-700/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                      <Briefcase className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                        هل تدير محلًا، عيادة، صيدلية، دروسًا أو مركزًا تعليميًا؟
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        مساحة العمل لا تظهر تلقائيًا — يمكنك تفعيل نظام إدارة مخصص لنشاطك عند رغبتك فقط.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo({ page: 'workspace' })}
+                    className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 hover:opacity-90 transition-opacity"
+                  >
+                    <span>تفعيل نظام لنشاطي</span>
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
               {/* Clean Personal Tools Grid (No Duplicates) */}
               <div className="card-luxe p-4 sm:p-5 space-y-3">
@@ -770,6 +796,11 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
                 {pushDiag?.status === 'permission_denied' && (
                   <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs font-bold text-rose-800 dark:text-rose-200 leading-relaxed">
                     تم حظر إذن الإشعارات في إعدادات المتصفح. افتح أيقونة القفل بجانب عنوان الموقع وغيّر «الإشعارات» إلى «سماح» ثم أعد المحاولة.
+                  </div>
+                )}
+                {pushDiag?.status === 'vapid_missing' && (
+                  <div className="p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/60 text-xs font-bold text-sky-900 dark:text-sky-200 leading-relaxed">
+                    إذن الإشعارات مفعّل على جهازك ✓ — ولإيصال إشعارات الدفع الفوري حتى عند إغلاق المتصفح تمامًا، يلزم ضبط مفتاحي <code className="px-1 py-0.5 rounded bg-sky-100 dark:bg-sky-900">VAPID_PUBLIC_KEY</code> و<code className="px-1 py-0.5 rounded bg-sky-100 dark:bg-sky-900">FIREBASE_SERVICE_ACCOUNT_JSON</code> في إعدادات خادم شها ون.
                   </div>
                 )}
 

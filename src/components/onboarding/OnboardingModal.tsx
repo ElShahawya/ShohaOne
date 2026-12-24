@@ -46,6 +46,7 @@ const ROLE_ICONS: Record<UserRoleType, React.FC<{ className?: string }>> = {
   doctor: Stethoscope,
   lab: FlaskConical,
   teacher: GraduationCap,
+  edu_center: BookOpen,
   stationery: BookOpen,
   lawyer: Scale,
   workshop: Wrench,

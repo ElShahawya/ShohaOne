@@ -1900,67 +1900,187 @@ export default {
       });
     }
 
-    if (pathname === '/api/push/broadcast' && request.method === 'POST') {
-      const body = (await request.json().catch(() => ({}))) as {
-        id?: string;
-        title?: string;
-        body?: string;
-        category?: string;
-        targetPage?: string;
-      };
-      const title = String(body.title || '').trim().slice(0, 160);
-      const msgBody = String(body.body || '').trim().slice(0, 1000);
-      if (!title || !msgBody) {
-        return jsonResponse(request, env, { error: 'العنوان ونص الإشعار مطلوبان' }, 400);
-      }
+    if (pathname === '/api/push/stats' && request.method === 'GET') {
       const devices = await readKvJson<Array<{ key: string; fcmToken?: string }>>(
         env.SHAHA_KV,
         'shaha_push_devices_v1',
         []
       );
       const envRec = env as unknown as Record<string, string | undefined>;
-      const fcmServerKey = (envRec.FCM_SERVER_KEY || '').trim();
-      let delivered = 0;
-      if (fcmServerKey) {
-        const tokens = devices.map(d => d.fcmToken).filter((t): t is string => Boolean(t));
-        if (tokens.length > 0) {
-          try {
-            const fcmRes = await fetch('https://fcm.googleapis.com/fcm/send', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `key=${fcmServerKey}`
-              },
-              body: JSON.stringify({
-                registration_ids: tokens,
-                notification: {
-                  title,
-                  body: msgBody,
-                  icon: './brand-icon.svg',
-                  click_action: body.targetPage ? `./?page=${body.targetPage}` : './'
-                },
-                data: {
-                  id: body.id || `bc_${Date.now()}`,
-                  title,
-                  body: msgBody,
-                  category: body.category || 'general',
-                  targetPage: body.targetPage || '',
-                  urgent: body.category === 'urgent' ? 'true' : 'false'
-                }
-              })
-            });
-            if (fcmRes.ok) {
-              const parsed = (await fcmRes.json()) as { success?: number };
-              delivered = Number(parsed.success || 0);
-            }
-          } catch {}
-        }
-      }
       return jsonResponse(request, env, {
         ok: true,
         registeredDevices: devices.length,
+        fcmAdminReady: Boolean((envRec.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim()),
+        vapidConfigured: Boolean((envRec.VAPID_PUBLIC_KEY || envRec.VITE_FIREBASE_VAPID_KEY || '').trim())
+      });
+    }
+
+    if (pathname === '/api/push/broadcast' && request.method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as {
+        id?: string;
+        idempotencyKey?: string;
+        title?: string;
+        body?: string;
+        category?: string;
+        targetPage?: string;
+        url?: string;
+        urgent?: boolean;
+        dataOnly?: boolean;
+      };
+      const title = String(body.title || '').trim().slice(0, 160);
+      const msgBody = String(body.body || '').trim().slice(0, 1000);
+      if (!title || !msgBody) {
+        return jsonResponse(request, env, { error: 'العنوان ونص الإشعار مطلوبان' }, 400);
+      }
+
+      const notifId = (body.id || body.idempotencyKey || `bc_${Date.now()}`).trim();
+      const devices = await readKvJson<Array<{ key: string; deviceId?: string; fcmToken?: string; userId?: string; updatedAt: string }>>(
+        env.SHAHA_KV,
+        'shaha_push_devices_v1',
+        []
+      );
+      const envRec = env as unknown as Record<string, string | undefined>;
+      const saRaw = (envRec.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim();
+      let delivered = 0;
+      let failed = 0;
+      let cleanedTokens = 0;
+      let fcmAdminReady = false;
+
+      if (saRaw) {
+        try {
+          const sa = JSON.parse(saRaw) as { client_email: string; private_key: string; project_id?: string };
+          if (sa.client_email && sa.private_key) {
+            fcmAdminReady = true;
+            const projectId = sa.project_id || env.FIREBASE_PROJECT_ID || 'shoha-one';
+            // Mint short-lived Google OAuth2 access token using Web Crypto RS256
+            const pemBody = sa.private_key
+              .replace(/-----BEGIN PRIVATE KEY-----/g, '')
+              .replace(/-----END PRIVATE KEY-----/g, '')
+              .replace(/\s+/g, '');
+            const binDer = atob(pemBody);
+            const derBuf = new ArrayBuffer(binDer.length);
+            const derView = new Uint8Array(derBuf);
+            for (let i = 0; i < binDer.length; i++) derView[i] = binDer.charCodeAt(i);
+
+            const signingKey = await crypto.subtle.importKey(
+              'pkcs8',
+              derBuf,
+              { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+              false,
+              ['sign']
+            );
+            const iat = Math.floor(Date.now() / 1000);
+            const headerB64 = toBase64Url(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+            const claimB64 = toBase64Url(
+              new TextEncoder().encode(
+                JSON.stringify({
+                  iss: sa.client_email,
+                  scope: 'https://www.googleapis.com/auth/firebase.messaging',
+                  aud: 'https://oauth2.googleapis.com/token',
+                  iat,
+                  exp: iat + 3600
+                })
+              )
+            );
+            const sigBytes = await crypto.subtle.sign(
+              'RSASSA-PKCS1-v1_5',
+              signingKey,
+              new TextEncoder().encode(`${headerB64}.${claimB64}`)
+            );
+            const jwtAssertion = `${headerB64}.${claimB64}.${toBase64Url(new Uint8Array(sigBytes))}`;
+
+            const oauthRes = await fetch('https://oauth2.googleapis.com/token', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${encodeURIComponent(jwtAssertion)}`
+            });
+
+            if (oauthRes.ok) {
+              const oauthJson = (await oauthRes.json()) as { access_token?: string };
+              const accessToken = oauthJson.access_token;
+              const tokens = devices.map(d => d.fcmToken).filter((t): t is string => Boolean(t));
+              const staleTokens = new Set<string>();
+              const targetUrl =
+                body.url || (body.targetPage ? `./?page=${encodeURIComponent(body.targetPage)}` : './');
+              const isUrgent = Boolean(body.urgent || body.category === 'urgent' || body.category === 'emergency');
+
+              if (accessToken && tokens.length > 0) {
+                const endpoint = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`;
+                await Promise.all(
+                  tokens.map(async tok => {
+                    const fcmBody = JSON.stringify({
+                      message: {
+                        token: tok,
+                        data: {
+                          id: notifId,
+                          tag: `shaha-push-${notifId}`,
+                          title,
+                          body: msgBody,
+                          category: body.category || 'general',
+                          targetPage: body.targetPage || '',
+                          url: targetUrl,
+                          urgent: isUrgent ? 'true' : 'false',
+                          sentAt: new Date().toISOString()
+                        },
+                        webpush: {
+                          headers: {
+                            Urgency: isUrgent ? 'high' : 'normal',
+                            TTL: isUrgent ? '3600' : '86400'
+                          },
+                          fcm_options: {
+                            link: targetUrl
+                          }
+                        }
+                      }
+                    });
+
+                    for (let attempt = 0; attempt < 2; attempt++) {
+                      const resp = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${accessToken}`
+                        },
+                        body: fcmBody
+                      });
+                      if (resp.ok) {
+                        delivered++;
+                        return;
+                      }
+                      const errText = await resp.text().catch(() => '');
+                      if (resp.status === 404 || errText.includes('UNREGISTERED') || errText.includes('INVALID_ARGUMENT')) {
+                        staleTokens.add(tok);
+                        failed++;
+                        return;
+                      }
+                      if (resp.status < 500 && resp.status !== 429) {
+                        failed++;
+                        return;
+                      }
+                    }
+                    failed++;
+                  })
+                );
+
+                if (staleTokens.size > 0) {
+                  const kept = devices.filter(d => !d.fcmToken || !staleTokens.has(d.fcmToken));
+                  cleanedTokens = devices.length - kept.length;
+                  await writeKvJson(env.SHAHA_KV, 'shaha_push_devices_v1', kept);
+                }
+              }
+            }
+          }
+        } catch {}
+      }
+
+      return jsonResponse(request, env, {
+        ok: true,
+        notificationId: notifId,
+        registeredDevices: devices.length - cleanedTokens,
         delivered,
-        fcmConfigured: Boolean(fcmServerKey)
+        failed,
+        cleanedTokens,
+        fcmAdminReady
       });
     }
 

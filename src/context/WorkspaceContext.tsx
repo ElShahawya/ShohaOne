@@ -3,7 +3,7 @@ import { useDirectory } from './DirectoryContext';
 import { recordCategoryInterest } from '../utils/categoryInterest';
 import { apiUrl } from '../lib/net';
 
-// ── 13 Professional Activity Types Registry (extensible) ─────────────
+// ── 14 Professional Activity Types Registry (extensible, 100% tailored terminology) ──
 export type UserRoleType =
   | 'citizen'
   | 'shop'
@@ -11,6 +11,7 @@ export type UserRoleType =
   | 'doctor'
   | 'lab'
   | 'teacher'
+  | 'edu_center'
   | 'stationery'
   | 'lawyer'
   | 'workshop'
@@ -38,6 +39,8 @@ export interface ActivityTypeConfig {
   descriptionAr: string;
   hasWorkspace: boolean;
   workspaceTitleAr: string;
+  businessPlaceholderAr: string;
+  defaultLedgerCategoryAr: string;
   tabs: { id: WorkspaceTabId; labelAr: string }[];
   entityLabels: {
     item: string;
@@ -46,6 +49,9 @@ export interface ActivityTypeConfig {
     clientsPlural: string;
     record: string;
     recordsPlural: string;
+    passCardTitle?: string;
+    checkInLabel?: string;
+    passCodePrefix?: string;
   };
   features: {
     inventory?: boolean;
@@ -60,6 +66,7 @@ export interface ActivityTypeConfig {
     staff?: boolean;
     medicalPrivacy?: boolean;
     progressTracking?: boolean;
+    memberPassCard?: boolean;
   };
   recommendedCategories: string[];
 }
@@ -67,11 +74,13 @@ export interface ActivityTypeConfig {
 export const WORKSPACE_ACTIVITY_REGISTRY: Record<UserRoleType, ActivityTypeConfig> = {
   citizen: {
     id: 'citizen',
-    labelAr: 'مستخدم عادي / من أهالي شها',
+    labelAr: 'مستخدم من أهالي شها',
     shortLabelAr: 'مستخدم عادي',
     descriptionAr: 'تصفح الخدمات والأطباء والمحلات والأخبار والسوق والطلبات',
     hasWorkspace: false,
     workspaceTitleAr: 'مساحة العمل الشخصية',
+    businessPlaceholderAr: 'اسم النشاط',
+    defaultLedgerCategoryAr: 'إيراد عام',
     tabs: [
       { id: 'overview', labelAr: 'نظرة عامة' },
       { id: 'items', labelAr: 'العناصر' },
@@ -92,29 +101,31 @@ export const WORKSPACE_ACTIVITY_REGISTRY: Record<UserRoleType, ActivityTypeConfi
   },
   shop: {
     id: 'shop',
-    labelAr: 'محل تجاري / مطعم / بقالة',
-    shortLabelAr: 'محل / مطعم',
-    descriptionAr: 'المنتجات والمخزون والباركود والمبيعات والمشتريات والموردين والعملاء والديون والأرباح',
+    labelAr: 'محل تجاري وبقالة ومطعم',
+    shortLabelAr: 'محل تجاري',
+    descriptionAr: 'إدارة المنتجات والمخزون والباركود والمبيعات والموردين والعملاء والديون والأرباح',
     hasWorkspace: true,
     workspaceTitleAr: 'نظام إدارة المحل والمبيعات',
+    businessPlaceholderAr: 'اسم المحل أو المطعم (مثال: سوبر ماركت الأمانة)',
+    defaultLedgerCategoryAr: 'مبيعات يومية',
     tabs: [
-      { id: 'overview', labelAr: 'لوحة الأداء' },
+      { id: 'overview', labelAr: 'لوحة المبيعات' },
       { id: 'items', labelAr: 'المنتجات والمخزون' },
-      { id: 'records', labelAr: 'المبيعات والطلبات' },
-      { id: 'accounts', labelAr: 'الحسابات اليومية' },
-      { id: 'debts', labelAr: 'الديون والآجل' },
-      { id: 'clients', labelAr: 'العملاء' },
+      { id: 'records', labelAr: 'فواتير المبيعات' },
+      { id: 'accounts', labelAr: 'الخزينة اليومية' },
+      { id: 'debts', labelAr: 'الآجل والديون' },
+      { id: 'clients', labelAr: 'عملاء المحل' },
       { id: 'suppliers', labelAr: 'الموردين' },
       { id: 'staff', labelAr: 'الموظفين' },
-      { id: 'reports', labelAr: 'التقارير والأرباح' }
+      { id: 'reports', labelAr: 'تقارير الأرباح' }
     ],
     entityLabels: {
       item: 'منتج',
       itemsPlural: 'المنتجات والمخزون',
       client: 'عميل',
-      clientsPlural: 'العملاء',
-      record: 'فاتورة / طلب',
-      recordsPlural: 'المبيعات والطلبات'
+      clientsPlural: 'عملاء المحل',
+      record: 'فاتورة مبيعات',
+      recordsPlural: 'فواتير المبيعات'
     },
     features: { inventory: true, barcode: true, suppliers: true, staff: true },
     recommendedCategories: ['groceries', 'restaurants', 'delivery']
@@ -123,138 +134,190 @@ export const WORKSPACE_ACTIVITY_REGISTRY: Record<UserRoleType, ActivityTypeConfi
     id: 'pharmacy',
     labelAr: 'صيدلية',
     shortLabelAr: 'صيدلية',
-    descriptionAr: 'الأدوية والباركود والمخزون والصلاحية والتنبيهات والموردين والمبيعات والوصفات والديون',
+    descriptionAr: 'إدارة الأدوية والباركود والمخزون وتواريخ الصلاحية والنواقص والشركات الموردة والوصفات',
     hasWorkspace: true,
     workspaceTitleAr: 'نظام إدارة الصيدلية',
+    businessPlaceholderAr: 'اسم الصيدلية (مثال: صيدلية الشفاء)',
+    defaultLedgerCategoryAr: 'مبيعات الأدوية',
     tabs: [
       { id: 'overview', labelAr: 'لوحة الصيدلية' },
       { id: 'items', labelAr: 'الأدوية والمخزون' },
       { id: 'alerts', labelAr: 'الصلاحية والنواقص' },
-      { id: 'records', labelAr: 'المبيعات والوصفات' },
-      { id: 'accounts', labelAr: 'الحسابات اليومية' },
-      { id: 'debts', labelAr: 'الديون والآجل' },
-      { id: 'suppliers', labelAr: 'الموردين والشركات' },
-      { id: 'clients', labelAr: 'العملاء' },
-      { id: 'staff', labelAr: 'الصيادلة والموظفين' },
+      { id: 'records', labelAr: 'صرف الوصفات' },
+      { id: 'accounts', labelAr: 'حسابات الصيدلية' },
+      { id: 'debts', labelAr: 'الحساب الآجل' },
+      { id: 'suppliers', labelAr: 'شركات التوزيع' },
+      { id: 'clients', labelAr: 'رواد الصيدلية' },
+      { id: 'staff', labelAr: 'الصيادلة والمساعدين' },
       { id: 'reports', labelAr: 'التقارير' }
     ],
     entityLabels: {
       item: 'صنف دوائي',
       itemsPlural: 'الأدوية والأصناف',
-      client: 'عميل / مريض',
-      clientsPlural: 'العملاء',
-      record: 'وصفة / مبيعة',
-      recordsPlural: 'المبيعات والوصفات'
+      client: 'عميل الصيدلية',
+      clientsPlural: 'رواد الصيدلية',
+      record: 'روشتة دوائية',
+      recordsPlural: 'سجل صرف الوصفات'
     },
     features: { inventory: true, barcode: true, expiry: true, prescriptions: true, suppliers: true, staff: true, medicalPrivacy: true },
     recommendedCategories: ['pharmacies', 'doctors', 'laboratories']
   },
   doctor: {
     id: 'doctor',
-    labelAr: 'طبيب / عيادة طبية',
-    shortLabelAr: 'طبيب / عيادة',
-    descriptionAr: 'المرضى والمواعيد والحجوزات والطابور وسجلات الزيارات والوصفات والحسابات بخصوصية طبية كاملة',
+    labelAr: 'طبيب وعيادة خاصة',
+    shortLabelAr: 'عيادة طبية',
+    descriptionAr: 'ملفات المرضى، كارت المتابعة الرقمي، الحجوزات والطابور، الروشتات، وحسابات العيادة بخصوصية طبية تامة',
     hasWorkspace: true,
     workspaceTitleAr: 'نظام إدارة العيادة الطبية',
+    businessPlaceholderAr: 'اسم العيادة (مثال: عيادة د. أحمد للباطنة)',
+    defaultLedgerCategoryAr: 'إيراد الكشوفات',
     tabs: [
       { id: 'overview', labelAr: 'لوحة العيادة' },
       { id: 'records', labelAr: 'الحجوزات والطابور' },
       { id: 'clients', labelAr: 'ملفات المرضى' },
-      { id: 'items', labelAr: 'الكشوفات والخدمات' },
-      { id: 'accounts', labelAr: 'إيرادات ومصروفات' },
-      { id: 'debts', labelAr: 'المستحقات والديون' },
+      { id: 'items', labelAr: 'أنواع الكشوفات' },
+      { id: 'accounts', labelAr: 'حسابات العيادة' },
+      { id: 'debts', labelAr: 'المستحقات' },
       { id: 'staff', labelAr: 'التمريض والسكرتارية' },
-      { id: 'reports', labelAr: 'التقارير الطبية والمالية' }
+      { id: 'reports', labelAr: 'التقارير الطبية' }
     ],
     entityLabels: {
-      item: 'خدمة / نوع كشف',
-      itemsPlural: 'الكشوفات والخدمات',
+      item: 'نوع كشف',
+      itemsPlural: 'أنواع الكشوفات',
       client: 'مريض',
       clientsPlural: 'ملفات المرضى',
-      record: 'كشف / موعد / وصفة',
-      recordsPlural: 'الحجوزات والزيارات والوصفات'
+      record: 'حجز كشف',
+      recordsPlural: 'الحجوزات والزيارات',
+      passCardTitle: 'كارت متابعة المريض',
+      checkInLabel: 'تسجيل وصول مريض',
+      passCodePrefix: 'PT'
     },
-    features: { queue: true, prescriptions: true, staff: true, medicalPrivacy: true },
+    features: { queue: true, prescriptions: true, staff: true, medicalPrivacy: true, memberPassCard: true },
     recommendedCategories: ['doctors', 'pharmacies', 'laboratories']
   },
   lab: {
     id: 'lab',
-    labelAr: 'معمل تحاليل / مركز أشعة',
+    labelAr: 'معمل تحاليل وأشعة',
     shortLabelAr: 'معمل تحاليل',
-    descriptionAr: 'تسجيل المرضى، أنواع التحاليل، طلبات التحاليل والعينات، النتائج والتقارير، والمدفوعات بخصوصية كاملة',
+    descriptionAr: 'تسجيل المرضى، كارت استلام النتائج السري، تتبع مراحل العينات والنتائج، ودليل التحاليل',
     hasWorkspace: true,
     workspaceTitleAr: 'نظام إدارة المعمل الطبي',
+    businessPlaceholderAr: 'اسم المعمل (مثال: معمل النيل للتحاليل)',
+    defaultLedgerCategoryAr: 'إيراد التحاليل',
     tabs: [
       { id: 'overview', labelAr: 'لوحة المعمل' },
       { id: 'records', labelAr: 'العينات والنتائج' },
-      { id: 'items', labelAr: 'دليل التحاليل والأسعار' },
-      { id: 'clients', labelAr: 'المرضى' },
-      { id: 'accounts', labelAr: 'الحسابات اليومية' },
+      { id: 'items', labelAr: 'دليل التحاليل' },
+      { id: 'clients', labelAr: 'سجل المرضى' },
+      { id: 'accounts', labelAr: 'حسابات المعمل' },
       { id: 'debts', labelAr: 'المتبقي والمستحقات' },
-      { id: 'staff', labelAr: 'الفنيين والكيميائيين' },
+      { id: 'staff', labelAr: 'الكيميائيين والفنيين' },
       { id: 'reports', labelAr: 'التقارير' }
     ],
     entityLabels: {
-      item: 'تحليل / فحص',
+      item: 'تحليل طبي',
       itemsPlural: 'دليل التحاليل والأسعار',
       client: 'مريض',
       clientsPlural: 'سجل المرضى',
-      record: 'طلب تحليل / عينة',
-      recordsPlural: 'طلبات التحاليل والعينات والنتائج'
+      record: 'طلب تحليل',
+      recordsPlural: 'طلبات التحاليل والعينات',
+      passCardTitle: 'كارت التحاليل السري',
+      checkInLabel: 'تسجيل حضور للسحب',
+      passCodePrefix: 'LB'
     },
-    features: { labSamples: true, staff: true, medicalPrivacy: true },
+    features: { labSamples: true, staff: true, medicalPrivacy: true, memberPassCard: true },
     recommendedCategories: ['laboratories', 'doctors', 'pharmacies']
   },
   teacher: {
     id: 'teacher',
-    labelAr: 'مدرس / مدرسة / مركز تعليمي',
-    shortLabelAr: 'مدرس / مركز تعليمي',
-    descriptionAr: 'الطلاب وأولياء الأمور والمجموعات والمواد والجداول والحضور والغياب والمصروفات والأقساط والامتحانات والدرجات',
+    labelAr: 'مدرس خاص',
+    shortLabelAr: 'مدرس خاص',
+    descriptionAr: 'إدارة طلابك ومجموعاتك الخاصة، إصدار كارنيه بباسورد لكل طالب، تسجيل الحضور بالكارنيه، الامتحانات والمصروفات',
     hasWorkspace: true,
-    workspaceTitleAr: 'نظام إدارة التدريس والطلاب',
+    workspaceTitleAr: 'نظام المدرس الخاص',
+    businessPlaceholderAr: 'اسمك أو مادتك (مثال: أ. محمد — رياضيات)',
+    defaultLedgerCategoryAr: 'مصروفات الحصص',
     tabs: [
       { id: 'overview', labelAr: 'لوحة المدرس' },
-      { id: 'items', labelAr: 'المجموعات والجداول' },
-      { id: 'clients', labelAr: 'الطلاب وأولياء الأمور' },
-      { id: 'records', labelAr: 'الحضور والامتحانات والواجبات' },
-      { id: 'debts', labelAr: 'المصروفات والأقساط والمتأخرات' },
-      { id: 'accounts', labelAr: 'الإيرادات والمصروفات' },
-      { id: 'reports', labelAr: 'التقارير' }
+      { id: 'items', labelAr: 'المجموعات الدراسية' },
+      { id: 'clients', labelAr: 'الطلاب والكارنيهات' },
+      { id: 'records', labelAr: 'الحضور والامتحانات' },
+      { id: 'debts', labelAr: 'المصروفات والأقساط' },
+      { id: 'accounts', labelAr: 'حسابات الدروس' },
+      { id: 'reports', labelAr: 'تقارير الطلاب' }
     ],
     entityLabels: {
-      item: 'مجموعة / مادة',
-      itemsPlural: 'المجموعات الدراسية والجداول',
+      item: 'مجموعة دراسية',
+      itemsPlural: 'المجموعات الدراسية',
       client: 'طالب',
-      clientsPlural: 'الطلاب وأولياء الأمور',
-      record: 'حضور / امتحان / واجب',
-      recordsPlural: 'الحضور والامتحانات والواجبات'
+      clientsPlural: 'الطلاب',
+      record: 'سجل حصة',
+      recordsPlural: 'الحضور والامتحانات',
+      passCardTitle: 'كارنيه الطالب الرقمي',
+      checkInLabel: 'بوابة حضور الطلاب',
+      passCodePrefix: 'ST'
     },
-    features: { attendanceAndExams: true, guardians: true },
+    features: { attendanceAndExams: true, guardians: true, memberPassCard: true },
+    recommendedCategories: ['teachers', 'schools', 'stationery']
+  },
+  edu_center: {
+    id: 'edu_center',
+    labelAr: 'مركز تعليمي وسنتر تدريبي',
+    shortLabelAr: 'مركز تعليمي',
+    descriptionAr: 'إدارة القاعات والدورات والمدرسين، إصدار كارنيهات بباسورد للمتدربين، بوابة الحضور، والاشتراكات الشهرية',
+    hasWorkspace: true,
+    workspaceTitleAr: 'نظام إدارة المركز التعليمي',
+    businessPlaceholderAr: 'اسم المركز (مثال: سنتر النخبة التعليمي)',
+    defaultLedgerCategoryAr: 'اشتراكات الدورات',
+    tabs: [
+      { id: 'overview', labelAr: 'لوحة المركز' },
+      { id: 'items', labelAr: 'الدورات والقاعات' },
+      { id: 'clients', labelAr: 'المتدربين والكارنيهات' },
+      { id: 'records', labelAr: 'الحضور والمحاضرات' },
+      { id: 'debts', labelAr: 'الاشتراكات والأقساط' },
+      { id: 'accounts', labelAr: 'خزينة المركز' },
+      { id: 'staff', labelAr: 'المدرسين والإدارة' },
+      { id: 'reports', labelAr: 'تقارير المركز' }
+    ],
+    entityLabels: {
+      item: 'دورة تدريبية',
+      itemsPlural: 'الدورات والقاعات',
+      client: 'متدرب',
+      clientsPlural: 'المتدربين',
+      record: 'سجل محاضرة',
+      recordsPlural: 'الحضور والمحاضرات',
+      passCardTitle: 'كارنيه المتدرب الرقمي',
+      checkInLabel: 'بوابة حضور المركز',
+      passCodePrefix: 'CT'
+    },
+    features: { attendanceAndExams: true, guardians: true, staff: true, memberPassCard: true },
     recommendedCategories: ['teachers', 'schools', 'stationery']
   },
   stationery: {
     id: 'stationery',
-    labelAr: 'مكتبة / مركز طباعة وتصوير',
-    shortLabelAr: 'مكتبة / طباعة',
-    descriptionAr: 'أدوات مكتبية ومخزون، طلبات الطباعة والتصوير والأبحاث، العملاء، الديون، والحسابات اليومية',
+    labelAr: 'مكتبة ومركز طباعة',
+    shortLabelAr: 'مكتبة وطباعة',
+    descriptionAr: 'الأدوات المكتبية والمذكرات والمخزون، طلبات الطباعة والتصوير، الموردين، والحسابات اليومية',
     hasWorkspace: true,
     workspaceTitleAr: 'نظام إدارة المكتبة والطباعة',
+    businessPlaceholderAr: 'اسم المكتبة (مثال: مكتبة القلم)',
+    defaultLedgerCategoryAr: 'مبيعات وطباعة',
     tabs: [
       { id: 'overview', labelAr: 'لوحة المكتبة' },
-      { id: 'items', labelAr: 'الأصناف والمخزون' },
-      { id: 'records', labelAr: 'طلبات الطباعة والمبيعات' },
-      { id: 'accounts', labelAr: 'الحسابات اليومية' },
+      { id: 'items', labelAr: 'الأصناف والمذكرات' },
+      { id: 'records', labelAr: 'طلبات الطباعة' },
+      { id: 'accounts', labelAr: 'حسابات المكتبة' },
       { id: 'debts', labelAr: 'الديون والآجل' },
-      { id: 'clients', labelAr: 'العملاء والمدرسين' },
+      { id: 'clients', labelAr: 'العملاء' },
       { id: 'suppliers', labelAr: 'الموردين' },
       { id: 'reports', labelAr: 'التقارير' }
     ],
     entityLabels: {
-      item: 'صنف / مذكرة',
-      itemsPlural: 'الأصناف والمخزون',
+      item: 'صنف مكتبي',
+      itemsPlural: 'الأصناف والمذكرات',
       client: 'عميل',
       clientsPlural: 'العملاء',
-      record: 'طلب طباعة / فاتورة',
+      record: 'طلب طباعة',
       recordsPlural: 'طلبات الطباعة والمبيعات'
     },
     features: { inventory: true, barcode: true, suppliers: true },
@@ -262,84 +325,90 @@ export const WORKSPACE_ACTIVITY_REGISTRY: Record<UserRoleType, ActivityTypeConfi
   },
   lawyer: {
     id: 'lawyer',
-    labelAr: 'محامي / مكتب قانوني',
+    labelAr: 'محامي ومكتب قانوني',
     shortLabelAr: 'مكتب محاماة',
-    descriptionAr: 'القضايا والملفات القانونية، مواعيد الجلسات، الموكلين، الأتعاب والأقساط، والمصروفات الإدارية',
+    descriptionAr: 'إدارة القضايا والملفات القانونية، جدول الجلسات، الموكلين، الأتعاب والأقساط، والمحامين المساعدين',
     hasWorkspace: true,
     workspaceTitleAr: 'نظام إدارة المكتب القانوني',
+    businessPlaceholderAr: 'اسم المكتب (مثال: مكتب المستشار القانوني)',
+    defaultLedgerCategoryAr: 'أتعاب قضايا',
     tabs: [
       { id: 'overview', labelAr: 'لوحة المكتب' },
       { id: 'items', labelAr: 'القضايا والملفات' },
-      { id: 'records', labelAr: 'الجلسات والمواعيد' },
+      { id: 'records', labelAr: 'جدول الجلسات' },
       { id: 'clients', labelAr: 'الموكلين' },
       { id: 'debts', labelAr: 'الأتعاب والأقساط' },
-      { id: 'accounts', labelAr: 'الحسابات والمصروفات' },
+      { id: 'accounts', labelAr: 'حسابات المكتب' },
       { id: 'staff', labelAr: 'المحامين المساعدين' },
       { id: 'reports', labelAr: 'التقارير' }
     ],
     entityLabels: {
-      item: 'قضية / ملف',
+      item: 'قضية قانونية',
       itemsPlural: 'القضايا والملفات',
       client: 'موكل',
       clientsPlural: 'الموكلين',
-      record: 'جلسة / إجراء قانوني',
-      recordsPlural: 'الجلسات والمواعيد'
+      record: 'جلسة قضائية',
+      recordsPlural: 'جدول الجلسات'
     },
     features: { staff: true, progressTracking: true },
     recommendedCategories: ['lawyers']
   },
   workshop: {
     id: 'workshop',
-    labelAr: 'ورشة / حرفي / مركز صيانة',
-    shortLabelAr: 'ورشة / صيانة',
-    descriptionAr: 'أوامر الشغل والصيانة، قطع الغيار والمخزون، العملاء، المقايسات والمدفوعات الجزئية والديون والحسابات',
+    labelAr: 'ورشة وحرفي ومركز صيانة',
+    shortLabelAr: 'ورشة صيانة',
+    descriptionAr: 'أوامر الشغل والصيانة، قطع الغيار والمخزون، العملاء، المقايسات والمدفوعات الجزئية والفنيين',
     hasWorkspace: true,
     workspaceTitleAr: 'نظام إدارة الورشة والصيانة',
+    businessPlaceholderAr: 'اسم الورشة أو المركز',
+    defaultLedgerCategoryAr: 'إيرادات الصيانة',
     tabs: [
       { id: 'overview', labelAr: 'لوحة الورشة' },
-      { id: 'records', labelAr: 'أوامر الشغل والصيانة' },
-      { id: 'items', labelAr: 'قطع الغيار والمخزون' },
-      { id: 'clients', labelAr: 'العملاء' },
-      { id: 'debts', labelAr: 'الديون والمتبقي' },
-      { id: 'accounts', labelAr: 'الحسابات اليومية' },
-      { id: 'suppliers', labelAr: 'الموردين' },
+      { id: 'records', labelAr: 'أوامر الصيانة' },
+      { id: 'items', labelAr: 'قطع الغيار' },
+      { id: 'clients', labelAr: 'عملاء الورشة' },
+      { id: 'debts', labelAr: 'المتبقي والآجل' },
+      { id: 'accounts', labelAr: 'حسابات الورشة' },
+      { id: 'suppliers', labelAr: 'موردي القطع' },
       { id: 'staff', labelAr: 'الفنيين' },
       { id: 'reports', labelAr: 'التقارير' }
     ],
     entityLabels: {
-      item: 'قطعة غيار / خدمة',
-      itemsPlural: 'قطع الغيار والخدمات',
+      item: 'قطعة غيار',
+      itemsPlural: 'قطع الغيار والمخزون',
       client: 'عميل',
-      clientsPlural: 'العملاء',
-      record: 'أمر شغل / صيانة',
-      recordsPlural: 'أوامر الشغل والصيانة'
+      clientsPlural: 'عملاء الورشة',
+      record: 'أمر صيانة',
+      recordsPlural: 'أوامر الصيانة'
     },
     features: { inventory: true, suppliers: true, staff: true, progressTracking: true },
     recommendedCategories: ['craftsmen', 'transport']
   },
   transport: {
     id: 'transport',
-    labelAr: 'شركة نقل / توصيل / سائق',
+    labelAr: 'نقل وتوصيل وسائقين',
     shortLabelAr: 'نقل وتوصيل',
-    descriptionAr: 'الرحلات وطلبات التوصيل، المركبات والسائقين، العملاء، التحصيل والديون، ومصروفات الوقود والصيانة',
+    descriptionAr: 'الرحلات وطلبات التوصيل، المركبات وخطوط السير، السائقين، التحصيل، ومصروفات الوقود والصيانة',
     hasWorkspace: true,
     workspaceTitleAr: 'نظام إدارة النقل والتوصيل',
+    businessPlaceholderAr: 'اسم خدمة النقل أو التوصيل',
+    defaultLedgerCategoryAr: 'إيرادات التوصيل',
     tabs: [
       { id: 'overview', labelAr: 'لوحة التشغيل' },
       { id: 'records', labelAr: 'الرحلات والتوصيلات' },
-      { id: 'items', labelAr: 'المركبات وخطوط السير' },
-      { id: 'clients', labelAr: 'العملاء والمتاجر' },
-      { id: 'accounts', labelAr: 'الإيرادات والوقود والصيانة' },
-      { id: 'debts', labelAr: 'التحصيل والديون' },
+      { id: 'items', labelAr: 'المركبات والخطوط' },
+      { id: 'clients', labelAr: 'العملاء' },
+      { id: 'accounts', labelAr: 'الإيرادات والوقود' },
+      { id: 'debts', labelAr: 'التحصيل والآجل' },
       { id: 'staff', labelAr: 'السائقين والمناديب' },
       { id: 'reports', labelAr: 'التقارير' }
     ],
     entityLabels: {
-      item: 'مركبة / خط سير',
+      item: 'مركبة',
       itemsPlural: 'المركبات والخطوط',
-      client: 'عميل / متجر',
-      clientsPlural: 'العملاء والمتاجر',
-      record: 'رحلة / توصيلة',
+      client: 'عميل',
+      clientsPlural: 'العملاء',
+      record: 'رحلة توصيل',
       recordsPlural: 'الرحلات والتوصيلات'
     },
     features: { staff: true },
@@ -347,27 +416,29 @@ export const WORKSPACE_ACTIVITY_REGISTRY: Record<UserRoleType, ActivityTypeConfi
   },
   contractor: {
     id: 'contractor',
-    labelAr: 'مقاول / مكتب هندسي / تشطيبات',
+    labelAr: 'مقاولات وتشطيبات وهندسة',
     shortLabelAr: 'مقاولات وهندسة',
-    descriptionAr: 'المشاريع والمواقع ونسب الإنجاز، الخامات والموردين، العمال، المستخلصات والمدفوعات الجزئية والحسابات',
+    descriptionAr: 'المشاريع ونسب الإنجاز، موردي الخامات، العمال، المستخلصات والدفعات الجزئية والحسابات',
     hasWorkspace: true,
     workspaceTitleAr: 'نظام إدارة المشاريع والمقاولات',
+    businessPlaceholderAr: 'اسم المكتب الهندسي أو المقاول',
+    defaultLedgerCategoryAr: 'دفعات المشاريع',
     tabs: [
       { id: 'overview', labelAr: 'لوحة المشاريع' },
       { id: 'items', labelAr: 'المشاريع والمواقع' },
       { id: 'records', labelAr: 'المستخلصات والمهام' },
-      { id: 'clients', labelAr: 'العملاء والعمال' },
+      { id: 'clients', labelAr: 'أصحاب المشاريع' },
       { id: 'suppliers', labelAr: 'موردي الخامات' },
       { id: 'debts', labelAr: 'الدفعات والمتبقي' },
-      { id: 'accounts', labelAr: 'الإيرادات والمصروفات' },
+      { id: 'accounts', labelAr: 'حسابات المشاريع' },
       { id: 'reports', labelAr: 'التقارير' }
     ],
     entityLabels: {
-      item: 'مشروع / موقع',
+      item: 'مشروع',
       itemsPlural: 'المشاريع والمواقع',
-      client: 'عميل / عامل',
-      clientsPlural: 'العملاء والعمال',
-      record: 'مستخلص / مهمة',
+      client: 'صاحب مشروع',
+      clientsPlural: 'أصحاب المشاريع',
+      record: 'مستخلص عمل',
       recordsPlural: 'المستخلصات والمهام'
     },
     features: { suppliers: true, progressTracking: true, staff: true },
@@ -375,42 +446,49 @@ export const WORKSPACE_ACTIVITY_REGISTRY: Record<UserRoleType, ActivityTypeConfi
   },
   beauty: {
     id: 'beauty',
-    labelAr: 'مركز تجميل / حلاقة / خدمات شخصية',
-    shortLabelAr: 'تجميل وخدمات',
-    descriptionAr: 'الخدمات والباقات، الحجوزات والمواعيد، المستلزمات، العملاء، الحسابات اليومية وطاقم العمل',
+    labelAr: 'مركز تجميل وحلاقة وعناية',
+    shortLabelAr: 'تجميل وعناية',
+    descriptionAr: 'الخدمات والباقات، الحجوزات والمواعيد، كارنيهات العضوية بالباسورد، المستلزمات، وحسابات المركز',
     hasWorkspace: true,
-    workspaceTitleAr: 'نظام إدارة مركز التجميل والخدمات',
+    workspaceTitleAr: 'نظام إدارة مركز التجميل والعناية',
+    businessPlaceholderAr: 'اسم المركز أو الصالون',
+    defaultLedgerCategoryAr: 'إيرادات الجلسات',
     tabs: [
       { id: 'overview', labelAr: 'لوحة المركز' },
-      { id: 'records', labelAr: 'الحجوزات والمواعيد' },
-      { id: 'items', labelAr: 'الخدمات والباقات والمستلزمات' },
-      { id: 'clients', labelAr: 'العملاء' },
-      { id: 'accounts', labelAr: 'الإيرادات والمصروفات' },
-      { id: 'debts', labelAr: 'الآجل والمدفوعات' },
+      { id: 'records', labelAr: 'الحجوزات والجلسات' },
+      { id: 'items', labelAr: 'الباقات والمستلزمات' },
+      { id: 'clients', labelAr: 'الأعضاء والكارنيهات' },
+      { id: 'accounts', labelAr: 'حسابات المركز' },
+      { id: 'debts', labelAr: 'الاشتراكات المتبقية' },
       { id: 'staff', labelAr: 'طاقم العمل' },
       { id: 'reports', labelAr: 'التقارير' }
     ],
     entityLabels: {
-      item: 'خدمة / باقة / مستلزم',
-      itemsPlural: 'الخدمات والمستلزمات',
-      client: 'عميل',
-      clientsPlural: 'العملاء',
-      record: 'حجز / موعد',
-      recordsPlural: 'الحجوزات والمواعيد'
+      item: 'باقة عناية',
+      itemsPlural: 'الباقات والمستلزمات',
+      client: 'عضو',
+      clientsPlural: 'الأعضاء والعملاء',
+      record: 'حجز جلسة',
+      recordsPlural: 'الحجوزات والجلسات',
+      passCardTitle: 'كارنيه العضوية الرقمي',
+      checkInLabel: 'تسجيل حضور جلسة',
+      passCodePrefix: 'MB'
     },
-    features: { inventory: true, staff: true },
+    features: { inventory: true, staff: true, memberPassCard: true },
     recommendedCategories: ['craftsmen']
   },
   other: {
     id: 'other',
-    labelAr: 'مهنة أو نشاط محلي آخر',
+    labelAr: 'نشاط مهني خاص',
     shortLabelAr: 'نشاط خاص',
-    descriptionAr: 'نظام إداري متكامل مرن لإدارة الخدمات والعملاء والحسابات اليومية والديون والتقارير',
+    descriptionAr: 'نظام إداري مرن لإدارة خدماتك وعملائك وحساباتك اليومية والديون والتقارير بخصوصية تامة',
     hasWorkspace: true,
     workspaceTitleAr: 'نظام إدارة النشاط الخاص',
+    businessPlaceholderAr: 'اسم نشاطك التجاري أو المهني',
+    defaultLedgerCategoryAr: 'إيرادات النشاط',
     tabs: [
       { id: 'overview', labelAr: 'لوحة الأداء' },
-      { id: 'items', labelAr: 'الخدمات والعناصر' },
+      { id: 'items', labelAr: 'الخدمات والبنود' },
       { id: 'records', labelAr: 'العمليات والمواعيد' },
       { id: 'clients', labelAr: 'العملاء' },
       { id: 'accounts', labelAr: 'الحسابات اليومية' },
@@ -419,11 +497,11 @@ export const WORKSPACE_ACTIVITY_REGISTRY: Record<UserRoleType, ActivityTypeConfi
       { id: 'reports', labelAr: 'التقارير' }
     ],
     entityLabels: {
-      item: 'خدمة / بند',
-      itemsPlural: 'الخدمات والعناصر',
+      item: 'خدمة',
+      itemsPlural: 'الخدمات والبنود',
       client: 'عميل',
       clientsPlural: 'العملاء',
-      record: 'عملية / موعد',
+      record: 'عملية',
       recordsPlural: 'العمليات والمواعيد'
     },
     features: { inventory: true, staff: true },
@@ -452,9 +530,9 @@ export interface WorkspaceItem {
   barcode?: string;
   expiryDate?: string;
   supplierName?: string;
-  scheduleText?: string; // Teacher group schedule / Court name / Vehicle plate
-  normalRange?: string; // Lab test reference range
-  progressPercent?: number; // Contractor / Lawyer case progress
+  scheduleText?: string;
+  normalRange?: string;
+  progressPercent?: number;
   notes?: string;
   updatedAt: string;
 }
@@ -468,8 +546,20 @@ export interface WorkspaceClient {
   fileCode?: string;
   groupOrTag?: string;
   notes?: string;
+  // Digital Member / Student / Patient ID Card credentials
+  passCode?: string;
+  passPin?: string;
+  passActive?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PassCheckInResult {
+  ok: boolean;
+  alreadyCheckedIn?: boolean;
+  client?: WorkspaceClient;
+  record?: WorkspaceRecord;
+  message: string;
 }
 
 export type LabSampleStage = 'registered' | 'collected' | 'testing' | 'ready' | 'delivered';
@@ -662,6 +752,7 @@ interface WorkspaceContextType {
   updateInterests: (interests: string[]) => void;
 
   workspace: WorkspaceData;
+  isWorkspaceActivated: boolean;
   activityConfig: ActivityTypeConfig;
   syncStatus: SyncStatus;
   pendingOpsCount: number;
@@ -676,6 +767,9 @@ interface WorkspaceContextType {
 
   upsertWorkspaceClient: (client: Omit<WorkspaceClient, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => WorkspaceClient;
   deleteWorkspaceClient: (id: string) => void;
+  regenerateClientPassPin: (clientId: string, customPin?: string) => WorkspaceClient | null;
+  toggleClientPassActive: (clientId: string) => void;
+  checkInWithPassCard: (codeOrPhone: string, pin: string, note?: string) => PassCheckInResult;
 
   upsertWorkspaceRecord: (rec: Omit<WorkspaceRecord, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => WorkspaceRecord;
   deleteWorkspaceRecord: (id: string) => void;
@@ -954,9 +1048,32 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (client: Omit<WorkspaceClient, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): WorkspaceClient => {
       const now = new Date().toISOString();
       const existing = client.id ? workspace.clients.find(c => c.id === client.id) : undefined;
+      const cfg = WORKSPACE_ACTIVITY_REGISTRY[workspace.activityType] || WORKSPACE_ACTIVITY_REGISTRY.other;
+      const needsPass = Boolean(cfg.features.memberPassCard);
+
+      let passCode = client.passCode || existing?.passCode;
+      let passPin = client.passPin || existing?.passPin;
+      if (needsPass) {
+        if (!passCode) {
+          const prefix = cfg.entityLabels.passCodePrefix || 'ID';
+          const usedCodes = new Set(workspace.clients.map(c => (c.passCode || '').toUpperCase()));
+          let candidate = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+          for (let tries = 0; tries < 20 && usedCodes.has(candidate); tries++) {
+            candidate = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+          }
+          passCode = candidate;
+        }
+        if (!passPin) {
+          passPin = String(Math.floor(1000 + Math.random() * 9000));
+        }
+      }
+
       const entry: WorkspaceClient = {
         ...client,
         id: client.id || `wsc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        passCode,
+        passPin,
+        passActive: client.passActive ?? existing?.passActive ?? (needsPass ? true : undefined),
         createdAt: existing?.createdAt || now,
         updatedAt: now
       };
@@ -966,6 +1083,137 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       persistWorkspace({ ...workspace, clients: nextClients, updatedAt: now });
       enqueueOp('client', 'upsert', entry);
       return entry;
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const regenerateClientPassPin = useCallback(
+    (clientId: string, customPin?: string): WorkspaceClient | null => {
+      const existing = workspace.clients.find(c => c.id === clientId);
+      if (!existing) return null;
+      const cfg = WORKSPACE_ACTIVITY_REGISTRY[workspace.activityType] || WORKSPACE_ACTIVITY_REGISTRY.other;
+      const prefix = cfg.entityLabels.passCodePrefix || 'ID';
+      const cleanPin = (customPin || '').replace(/\s+/g, '').slice(0, 12);
+      const nextPin = cleanPin.length >= 4 ? cleanPin : String(Math.floor(1000 + Math.random() * 9000));
+      const nextCode = existing.passCode || `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const now = new Date().toISOString();
+      const updated: WorkspaceClient = {
+        ...existing,
+        passCode: nextCode,
+        passPin: nextPin,
+        passActive: true,
+        updatedAt: now
+      };
+      const nextClients = workspace.clients.map(c => (c.id === clientId ? updated : c));
+      persistWorkspace({ ...workspace, clients: nextClients, updatedAt: now });
+      enqueueOp('client', 'upsert', updated);
+      return updated;
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const toggleClientPassActive = useCallback(
+    (clientId: string) => {
+      const existing = workspace.clients.find(c => c.id === clientId);
+      if (!existing) return;
+      const now = new Date().toISOString();
+      const updated: WorkspaceClient = {
+        ...existing,
+        passActive: existing.passActive === false ? true : false,
+        updatedAt: now
+      };
+      const nextClients = workspace.clients.map(c => (c.id === clientId ? updated : c));
+      persistWorkspace({ ...workspace, clients: nextClients, updatedAt: now });
+      enqueueOp('client', 'upsert', updated);
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const checkInWithPassCard = useCallback(
+    (codeOrPhone: string, pin: string, note?: string): PassCheckInResult => {
+      const cleanIdentifier = codeOrPhone.trim().toUpperCase();
+      const cleanPhoneDigits = codeOrPhone.replace(/\D/g, '');
+      const cleanPin = pin.trim();
+      const cfg = WORKSPACE_ACTIVITY_REGISTRY[workspace.activityType] || WORKSPACE_ACTIVITY_REGISTRY.other;
+      const memberWord = cfg.entityLabels.client;
+
+      if (!cleanIdentifier || !cleanPin) {
+        return { ok: false, message: 'يرجى إدخال رقم الكارنيه وكلمة المرور.' };
+      }
+
+      const matched = workspace.clients.find(c => {
+        const codeMatch = (c.passCode || '').trim().toUpperCase() === cleanIdentifier;
+        const phoneMatch = cleanPhoneDigits.length >= 8 && (c.phone || '').replace(/\D/g, '') === cleanPhoneDigits;
+        return codeMatch || phoneMatch;
+      });
+
+      if (!matched) {
+        return { ok: false, message: `لم يتم العثور على ${memberWord} بهذا الكود أو الرقم.` };
+      }
+      if (matched.passActive === false) {
+        return { ok: false, message: `تم إيقاف كارنيه ${matched.name} مؤقتًا. يرجى مراجعة الإدارة.` };
+      }
+      if ((matched.passPin || '').trim() !== cleanPin) {
+        return { ok: false, message: 'كلمة المرور (PIN) غير صحيحة. يرجى التأكد وإعادة المحاولة.' };
+      }
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const timeStr = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+
+      // Prevent duplicate check-in for the same person on the same day
+      const existingToday = workspace.records.find(
+        r =>
+          (r.kind === 'attendance' || r.kind === 'appointment') &&
+          r.date === todayStr &&
+          r.clientName === matched.name &&
+          r.attendanceStatus === 'present'
+      );
+      if (existingToday) {
+        return {
+          ok: true,
+          alreadyCheckedIn: true,
+          client: matched,
+          record: existingToday,
+          message: `تم تسجيل حضور ${matched.name} بالفعل اليوم (${existingToday.timeSlot || timeStr}).`
+        };
+      }
+
+      const now = new Date().toISOString();
+      const isClinicOrLab = workspace.activityType === 'doctor' || workspace.activityType === 'lab';
+      const sameDayQueue = isClinicOrLab
+        ? workspace.records.filter(r => r.date === todayStr && r.status !== 'cancelled').length + 1
+        : undefined;
+
+      const record: WorkspaceRecord = {
+        id: `wsr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        kind: isClinicOrLab ? 'appointment' : 'attendance',
+        title: isClinicOrLab
+          ? `وصول ${memberWord} بالكارنيه (${matched.passCode || ''})`
+          : `حضور ${matched.groupOrTag ? `— ${matched.groupOrTag}` : 'بالكارنيه الرقمي'}`,
+        clientName: matched.name,
+        clientPhone: matched.phone,
+        date: todayStr,
+        timeSlot: timeStr,
+        queueNumber: sameDayQueue,
+        status: isClinicOrLab ? 'in_progress' : 'completed',
+        attendanceStatus: 'present',
+        details: note?.trim() || `تم التحقق بالكارنيه ${matched.passCode || ''}`,
+        createdAt: now,
+        updatedAt: now
+      };
+
+      persistWorkspace({ ...workspace, records: [record, ...workspace.records], updatedAt: now });
+      enqueueOp('record', 'upsert', record);
+
+      return {
+        ok: true,
+        alreadyCheckedIn: false,
+        client: matched,
+        record,
+        message: isClinicOrLab
+          ? `تم تسجيل وصول ${matched.name} بنجاح (دور رقم ${sameDayQueue} • ${timeStr}).`
+          : `تم تسجيل حضور ${matched.name} بنجاح الساعة ${timeStr}!`
+      };
     },
     [workspace, persistWorkspace, enqueueOp]
   );
@@ -1295,6 +1543,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const activityConfig =
     WORKSPACE_ACTIVITY_REGISTRY[workspace.activityType] || WORKSPACE_ACTIVITY_REGISTRY.other;
+  const isWorkspaceActivated = Boolean(workspace.activityLocked && workspace.activityType !== 'citizen');
 
   return (
     <WorkspaceContext.Provider
@@ -1306,6 +1555,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         completeOnboarding,
         updateInterests,
         workspace,
+        isWorkspaceActivated,
         activityConfig,
         syncStatus,
         pendingOpsCount: pendingOps.length,
@@ -1316,6 +1566,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         deleteWorkspaceItem,
         upsertWorkspaceClient,
         deleteWorkspaceClient,
+        regenerateClientPassPin,
+        toggleClientPassActive,
+        checkInWithPassCard,
         upsertWorkspaceRecord,
         deleteWorkspaceRecord,
         addLedgerEntry,

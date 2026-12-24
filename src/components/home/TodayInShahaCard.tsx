@@ -50,7 +50,7 @@ export const TodayInShahaCard: React.FC<TodayInShahaCardProps> = ({
 }) => {
   const { currentUser, bloodRequests, villageNews, isOnline } = useDirectory();
   const { notifications, cart } = useCommunityHub();
-  const { onboarding } = useWorkspace();
+  const { isWorkspaceActivated, activityConfig } = useWorkspace();
 
   const [now, setNow] = useState(() => new Date());
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
@@ -129,15 +129,15 @@ export const TodayInShahaCard: React.FC<TodayInShahaCardProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
-          {onboarding.role !== 'citizen' && (
+          {isWorkspaceActivated && (
             <button
               type="button"
               onClick={() => navigateTo({ page: 'workspace' })}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs font-black transition-all active:scale-95 cursor-pointer"
-              title="فتح مساحة العمل الخاصة بك"
+              title={activityConfig.workspaceTitleAr}
             >
               <Briefcase className="w-4 h-4" />
-              <span>مساحة العمل</span>
+              <span>{activityConfig.shortLabelAr}</span>
             </button>
           )}
 
