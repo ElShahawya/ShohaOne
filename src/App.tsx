@@ -599,11 +599,14 @@ function DirectoryMain() {
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={`${currentRoute.page}-${'categoryId' in currentRoute ? currentRoute.categoryId : ''}-${'listingId' in currentRoute ? currentRoute.listingId : ''}`}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="w-full max-w-full"
+              initial={isFullScreenSubPage ? { opacity: 0, x: -20 } : { opacity: 0.72, y: 4 }}
+              animate={{ opacity: 1, x: 0, y: 0 }}
+              exit={isFullScreenSubPage ? { opacity: 0, x: 14 } : { opacity: 0.72, y: -3 }}
+              transition={{
+                duration: isFullScreenSubPage ? 0.22 : 0.15,
+                ease: [0.22, 1, 0.36, 1]
+              }}
+              className="w-full max-w-full will-change-transform"
             >
           {/* Page 1: HOME */}
         {currentRoute.page === 'home' && (

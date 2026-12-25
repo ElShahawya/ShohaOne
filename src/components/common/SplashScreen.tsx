@@ -33,7 +33,7 @@ export function shouldShowSplashScreen(): boolean {
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({
   onComplete,
-  minDurationMs = 740
+  minDurationMs = 1350
 }) => {
   const [phase, setPhase] = useState<'in' | 'out' | 'done'>('in');
   const isStandalonePwa =
@@ -42,11 +42,19 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       window.matchMedia?.('(display-mode: standalone)').matches ||
         (window.navigator as { standalone?: boolean }).standalone
     );
-  const effectiveDurationMs = isStandalonePwa ? Math.min(minDurationMs, 520) : minDurationMs;
+  const effectiveDurationMs = isStandalonePwa ? Math.min(minDurationMs, 1150) : minDurationMs;
+  const exitDurationMs = 360;
 
   const dismissNow = useCallback(() => {
-    setPhase((prev) => (prev === 'in' ? 'out' : prev));
-  }, []);
+    setPhase((prev) => {
+      if (prev !== 'in') return prev;
+      window.setTimeout(() => {
+        setPhase('done');
+        onComplete?.();
+      }, exitDurationMs);
+      return 'out';
+    });
+  }, [onComplete]);
 
   useEffect(() => {
     try {
@@ -60,7 +68,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     const completeTimer = window.setTimeout(() => {
       setPhase('done');
       onComplete?.();
-    }, effectiveDurationMs + 220);
+    }, effectiveDurationMs + exitDurationMs);
 
     return () => {
       window.clearTimeout(dismissTimer);
@@ -76,9 +84,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       role="status"
       aria-label="جاري فتح شها ون"
       onClick={dismissNow}
-      className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center overflow-hidden select-none px-6 transition-all duration-250 ease-out cursor-pointer will-change-transform ${
+      className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center overflow-hidden select-none px-6 transition-all duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer will-change-transform ${
         phase === 'out'
-          ? 'opacity-0 scale-[1.035] pointer-events-none'
+          ? 'opacity-0 scale-[1.045] pointer-events-none'
           : 'opacity-100 scale-100'
       }`}
       style={{

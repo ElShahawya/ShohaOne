@@ -754,35 +754,55 @@ select:focus-visible {
 }
 
 .splash-logo-in {
-  animation: shahaSplashLogoIn 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: shahaSplashLogoIn 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .splash-sheen {
-  animation: shahaSplashSheen 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+  animation: shahaSplashSheen 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both;
 }
 
 .splash-ring-1 {
-  animation: shahaSplashRing 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+  animation: shahaSplashRing 1.25s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
 }
 
 .splash-ring-2 {
-  animation: shahaSplashRing 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.24s both;
+  animation: shahaSplashRing 1.4s cubic-bezier(0.16, 1, 0.3, 1) 0.34s both;
 }
 
 .splash-text-1 {
-  animation: shahaSplashTextIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+  animation: shahaSplashTextIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
 }
 
 .splash-line {
-  animation: shahaSplashLine 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+  animation: shahaSplashLine 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.38s both;
 }
 
 .splash-text-2 {
-  animation: shahaSplashTextIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+  animation: shahaSplashTextIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.48s both;
 }
 
 .splash-orb {
   animation: shahaSplashOrb 3.2s ease-in-out infinite;
+}
+
+/* ==================== NATIVE APP TOUCH & SCROLL FEEL ==================== */
+html,
+body {
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+nav,
+header {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

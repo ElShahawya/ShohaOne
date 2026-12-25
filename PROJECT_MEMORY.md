@@ -73,9 +73,10 @@
   - **ترقية PWA إلى محرك الفتح الفوري (`sw.js v10` + `manifest.json` + `public/icons/`):**
     - استبدال انتظار الشبكة (3.5 ثانية) بـ **Instant Stale-While-Revalidate** لصفحة التطبيق + **Cache-First فوري (0ms)** لملفات Vite الـ Hashed + كاش مستقل لخطوط Google Fonts (`shaha-one-fonts-v1`) + تقليم تلقائي لكاش الصور (120 صورة كحد أقصى).
     - توليد 4 أيقونات PNG عالية الدقة (`192`, `512`, `maskable-512`, `apple-touch-icon-180`) وتفعيل `launch_handler: focus-existing` للفتح الفوري بدون إعادة تحميل، وإخفاء بنر التثبيت تلقائيًا عند تشغيل الـ PWA المثبّت (`useAppInstallState`).
-  - **توحيد الهوية البصرية والتصميم:**
+  - **توحيد الهوية البصرية والتجربة النيتف:**
     - ترقية `BrandMark.tsx` إلى الزمردي العميق والذهبي بدل الأزرق القديم، وتوحيد `NativeTopBar.tsx` ورابط التخطي في `App.tsx`.
-    - شاشة بداية `SplashScreen.tsx` بأنيميشن **Liquid Glass** بسرعة `60fps` تتسارع تلقائيًا إلى `520ms` داخل الـ PWA المثبّت.
+    - شاشة بداية `SplashScreen.tsx` بأنيميشن **Liquid Glass** متكامل بمدة مريحة (`1.35s` في المتصفح و`1.15s` في الـ PWA المثبّت مع انتقال سلس `360ms` وإمكانية التخطي باللمس).
+    - تنقّل شاشات نيتف بالعربية (`RTL Slide-In` للصفحات الفرعية و`Cross-Fade` فوري لتبويبات الشريط السفلي) مع إزالة وميض اللمس الافتراضي وضبط `overscroll-behavior`.
 - **الموبايل (`ShohaOne-Mobile`):**
   - نجاح بناء ملف **Android APK** تلقائيًا عبر GitHub Actions (`Build SHAHA ONE Android APK` — أخضر 100%)، ومزامنة جميع ترقيات الـ PWA والشعار وشاشة البداية إلى Android و iOS.
 
