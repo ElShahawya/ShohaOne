@@ -70,11 +70,12 @@
 ## 4. نقطة التوقف الحالية (أين وصلنا الآن؟)
 - **تاريخ آخر تحديث:** 25 ديسمبر 2026.
 - **الويب (`ShohaOne`):**
-  - إعادة تصميم شاشة البداية (`SplashScreen.tsx`) بتصميم زمردي زجاجي هادئ بدون شارة `6.0` وبدون مكتبة `motion/react` وبمدة فورية (`420ms`) مع إمكانية التخطي باللمس.
-  - تسريع الدخول والتحميل الأولي جذريًا: إزالة حجب Google Fonts في `index.html` + إضافة Pre-boot shell فوري لمنع الشاشة البيضاء + تحديد سقف انتظار `initFirebaseConfig` بـ `450ms` في `src/main.tsx`.
+  - ترقية شاشة البداية (`SplashScreen.tsx` + `src/index.css`) بأنيميشن **Liquid Glass** احترافي بسرعة `60fps` (حلقات هالة زمردية/ذهبية، لمعة زجاجية قطرية، دخول مرن للشعار، ظهور متدرّج للعنوان والفاصل الذهبي، وشريط تقدم فوري بمدة `740ms` مع تخطي باللمس ودعم `prefers-reduced-motion`).
+  - تسريع الدخول والتحميل الأولي: إزالة حجب Google Fonts في `index.html` + Pre-boot shell فوري + سقف انتظار `initFirebaseConfig` بـ `450ms` في `src/main.tsx`.
   - ترقية `CategoryPage.tsx` بالبحث الذكي وإصلاح فلتر «مفتوح الآن» وتوحيد ألوان Liquid Glass.
 - **الموبايل (`ShohaOne-Mobile`):**
-  - مزامنة شاشة البداية السريعة (`450ms` في `capacitor.config.ts`) وتحسينات الأداء و`CategoryPage.tsx`، مع إصلاح `android/build.gradle` لبناء الـ APK تلقائيًا عبر GitHub Actions.
+  - نجاح بناء ملف **Android APK** تلقائيًا عبر GitHub Actions (`Build SHAHA ONE Android APK` — أخضر 100% وجاهز للتحميل كـ Artifact باسم `shaha-one-android-apk`)، وحذف `cd.yml` الخاص بـ GitHub Pages لإبقاء كل workflows الموبايل خضراء بالكامل.
+  - مزامنة أنيميشن شاشة البداية وتحسينات الأداء و`CategoryPage.tsx` إلى Android و iOS.
 
 ---
 

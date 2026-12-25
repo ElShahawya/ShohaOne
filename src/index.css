@@ -672,5 +672,132 @@ select:focus-visible {
   animation: shahaRevealUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* ==================== FLAGSHIP LIQUID GLASS SPLASH ANIMATIONS (60fps GPU-only) ==================== */
+@keyframes shahaSplashLogoIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.76);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes shahaSplashSheen {
+  0% {
+    transform: translate3d(140%, -30%, 0) rotate(24deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(-160%, 30%, 0) rotate(24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes shahaSplashRing {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.82);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.68);
+  }
+}
+
+@keyframes shahaSplashTextIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes shahaSplashLine {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes shahaSplashBar {
+  0% {
+    transform: scaleX(0.06);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes shahaSplashOrb {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) scale(1.06);
+  }
+}
+
+.splash-logo-in {
+  animation: shahaSplashLogoIn 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.splash-sheen {
+  animation: shahaSplashSheen 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+
+.splash-ring-1 {
+  animation: shahaSplashRing 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+}
+
+.splash-ring-2 {
+  animation: shahaSplashRing 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.24s both;
+}
+
+.splash-text-1 {
+  animation: shahaSplashTextIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+.splash-line {
+  animation: shahaSplashLine 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+
+.splash-text-2 {
+  animation: shahaSplashTextIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+}
+
+.splash-orb {
+  animation: shahaSplashOrb 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-logo-in,
+  .splash-sheen,
+  .splash-ring-1,
+  .splash-ring-2,
+  .splash-text-1,
+  .splash-line,
+  .splash-text-2,
+  .splash-orb {
+    animation: none !important;
+  }
+}
+
 /* Copyright (c) 2026 MeDoAnDrOiD. All Rights Reserved. */
+
 
