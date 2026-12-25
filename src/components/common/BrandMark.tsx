@@ -20,7 +20,7 @@ const sizeMap = {
 export const BrandMark: React.FC<BrandMarkProps> = ({ size = 'md', className = '', withRing = false }) => {
   return (
     <span
-      className={`relative inline-flex items-center justify-center bg-gradient-to-br from-blue-800 via-blue-600 to-emerald-500 text-white shadow-lg shadow-blue-900/20 shrink-0 ${sizeMap[size]} ${className}`}
+      className={`relative inline-flex items-center justify-center bg-gradient-to-br from-[#062823] via-emerald-700 to-teal-500 text-white ring-1 ring-amber-300/35 shadow-lg shadow-emerald-950/25 shrink-0 ${sizeMap[size]} ${className}`}
       aria-hidden="true"
     >
       <svg viewBox="0 0 48 48" className="w-[72%] h-[72%]" fill="none" xmlns="http://www.w3.org/2000/svg">

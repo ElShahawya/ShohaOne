@@ -70,12 +70,14 @@
 ## 4. نقطة التوقف الحالية (أين وصلنا الآن؟)
 - **تاريخ آخر تحديث:** 25 ديسمبر 2026.
 - **الويب (`ShohaOne`):**
-  - ترقية شاشة البداية (`SplashScreen.tsx` + `src/index.css`) بأنيميشن **Liquid Glass** احترافي بسرعة `60fps` (حلقات هالة زمردية/ذهبية، لمعة زجاجية قطرية، دخول مرن للشعار، ظهور متدرّج للعنوان والفاصل الذهبي، وشريط تقدم فوري بمدة `740ms` مع تخطي باللمس ودعم `prefers-reduced-motion`).
-  - تسريع الدخول والتحميل الأولي: إزالة حجب Google Fonts في `index.html` + Pre-boot shell فوري + سقف انتظار `initFirebaseConfig` بـ `450ms` في `src/main.tsx`.
-  - ترقية `CategoryPage.tsx` بالبحث الذكي وإصلاح فلتر «مفتوح الآن» وتوحيد ألوان Liquid Glass.
+  - **ترقية PWA إلى محرك الفتح الفوري (`sw.js v10` + `manifest.json` + `public/icons/`):**
+    - استبدال انتظار الشبكة (3.5 ثانية) بـ **Instant Stale-While-Revalidate** لصفحة التطبيق + **Cache-First فوري (0ms)** لملفات Vite الـ Hashed + كاش مستقل لخطوط Google Fonts (`shaha-one-fonts-v1`) + تقليم تلقائي لكاش الصور (120 صورة كحد أقصى).
+    - توليد 4 أيقونات PNG عالية الدقة (`192`, `512`, `maskable-512`, `apple-touch-icon-180`) وتفعيل `launch_handler: focus-existing` للفتح الفوري بدون إعادة تحميل، وإخفاء بنر التثبيت تلقائيًا عند تشغيل الـ PWA المثبّت (`useAppInstallState`).
+  - **توحيد الهوية البصرية والتصميم:**
+    - ترقية `BrandMark.tsx` إلى الزمردي العميق والذهبي بدل الأزرق القديم، وتوحيد `NativeTopBar.tsx` ورابط التخطي في `App.tsx`.
+    - شاشة بداية `SplashScreen.tsx` بأنيميشن **Liquid Glass** بسرعة `60fps` تتسارع تلقائيًا إلى `520ms` داخل الـ PWA المثبّت.
 - **الموبايل (`ShohaOne-Mobile`):**
-  - نجاح بناء ملف **Android APK** تلقائيًا عبر GitHub Actions (`Build SHAHA ONE Android APK` — أخضر 100% وجاهز للتحميل كـ Artifact باسم `shaha-one-android-apk`)، وحذف `cd.yml` الخاص بـ GitHub Pages لإبقاء كل workflows الموبايل خضراء بالكامل.
-  - مزامنة أنيميشن شاشة البداية وتحسينات الأداء و`CategoryPage.tsx` إلى Android و iOS.
+  - نجاح بناء ملف **Android APK** تلقائيًا عبر GitHub Actions (`Build SHAHA ONE Android APK` — أخضر 100%)، ومزامنة جميع ترقيات الـ PWA والشعار وشاشة البداية إلى Android و iOS.
 
 ---
 

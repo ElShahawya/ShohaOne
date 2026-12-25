@@ -99,12 +99,14 @@ import { PullToRefresh } from './components/common/PullToRefresh';
 // Utilities
 import { AppRoute, parseCurrentRoute, navigateTo, updateSeoMeta } from './utils/navigation';
 import { initForegroundPushListener, syncPushTokenForCurrentUser } from './utils/pushNotifications';
+import { useAppInstallState } from './hooks/useAppInstallState';
 import { scheduleIdleTask } from './lib/net';
 import { Listing, AdminMessageTopic } from './types';
 import { ShieldCheck, X, AlertTriangle, Smartphone } from 'lucide-react';
 
 function DirectoryMain() {
   const { isAdmin, isOnline, isInitializing, listings, refreshData } = useDirectory();
+  const { isStandalone, isInstalled } = useAppInstallState();
   const [showInitialSplash, setShowInitialSplash] = useState(() => shouldShowSplashScreen());
   const [splashTimedOut, setSplashTimedOut] = useState(false);
 
@@ -497,7 +499,7 @@ function DirectoryMain() {
       )}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:right-3 focus:z-[100] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-blue-700 focus:text-white focus:font-bold focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:right-3 focus:z-[100] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-emerald-800 focus:text-white focus:font-bold focus:shadow-lg"
       >
         تخطَّ إلى المحتوى الرئيسي
       </a>
@@ -509,7 +511,7 @@ function DirectoryMain() {
         </div>
       )}
 
-      {showInstallBanner && !isFullScreenSubPage && deferredPrompt && (
+      {showInstallBanner && !isStandalone && !isInstalled && !isFullScreenSubPage && deferredPrompt && (
         <div className="bg-gradient-to-l from-[#062823] via-[#0d3e37] to-slate-950 text-white px-3 sm:px-6 py-2.5 border-b border-emerald-500/25 shadow-sm z-50">
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">

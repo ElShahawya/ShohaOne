@@ -27,7 +27,7 @@ export const NativeTopBar: React.FC<NativeTopBarProps> = ({
   onBack,
   category,
   badgeText,
-  badgeVariant = 'blue',
+  badgeVariant = 'emerald',
   onShare,
   actions,
   showHomeShortcut = true,

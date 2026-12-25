@@ -1,18 +1,23 @@
 // DevMeDoAnDrOiD
-// SHAHA ONE | شها ون — Progressive Web App Service Worker (v9)
-// Includes: Network-first chunk protection + Background Push + Firestore Periodic Sync + Local Reminder Watchdog
+// SHAHA ONE | شها ون — Progressive Web App Service Worker (v10 Instant-Launch)
+// Includes: Instant App-Shell SWR + Immutable Hashed Asset Cache-First + Font Cache + Background Push
 
-const CACHE_NAME = 'shaha-one-v9';
+const CACHE_NAME = 'shaha-one-v10';
+const ASSETS_CACHE = 'shaha-one-assets-v1';
+const FONT_CACHE = 'shaha-one-fonts-v1';
 const IMAGE_CACHE = 'shaha-one-images-v2';
 const PUBLIC_API_CACHE = 'shaha-one-public-api-v2';
 const SW_DB_NAME = 'shaha_sw_bg_v1';
 const SW_STORE_NAME = 'kv';
+const MAX_CACHED_IMAGES = 120;
 
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
-  './brand-icon.svg'
+  './brand-icon.svg',
+  './icons/icon-192.png',
+  './icons/icon-512.png'
 ];
 
 const PUBLIC_CACHEABLE_API_PATHS = [
@@ -66,6 +71,17 @@ async function swKvSet(key, value) {
   } catch {}
 }
 
+async function trimCache(cacheName, maxItems) {
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    if (keys.length > maxItems) {
+      const toDelete = keys.slice(0, keys.length - maxItems);
+      await Promise.all(toDelete.map((k) => cache.delete(k)));
+    }
+  } catch {}
+}
+
 // ==================== LIFECYCLE ====================
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -74,7 +90,7 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  const validCaches = new Set([CACHE_NAME, IMAGE_CACHE, PUBLIC_API_CACHE]);
+  const validCaches = new Set([CACHE_NAME, ASSETS_CACHE, FONT_CACHE, IMAGE_CACHE, PUBLIC_API_CACHE]);
   event.waitUntil(
     caches
       .keys()
@@ -117,13 +133,34 @@ function fetchWithFastFallback(request, timeoutMs) {
   });
 }
 
-// ==================== FETCH STRATEGY ====================
+// ==================== FETCH STRATEGY (INSTANT PWA LAUNCH) ====================
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
 
+  // 1. Google Fonts — Cache-First so Arabic typography loads in 0ms offline & repeat visits
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    event.respondWith(
+      caches.open(FONT_CACHE).then((cache) =>
+        cache.match(request).then((cached) => {
+          if (cached) return cached;
+          return fetch(request)
+            .then((res) => {
+              if (res && (res.status === 200 || res.type === 'opaque')) {
+                cache.put(request, res.clone());
+              }
+              return res;
+            })
+            .catch(() => cached || new Response('', { status: 504 }));
+        })
+      )
+    );
+    return;
+  }
+
+  // 2. Public cacheable API endpoints — Stale-While-Revalidate
   if (PUBLIC_CACHEABLE_API_PATHS.includes(url.pathname)) {
     event.respondWith(
       caches.open(PUBLIC_API_CACHE).then((cache) =>
@@ -143,6 +180,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // 3. Bypass dynamic APIs & Firebase real-time endpoints
   if (
     url.pathname.startsWith('/api/') ||
     url.hostname.includes('firestore.googleapis.com') ||
@@ -153,39 +191,59 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // 4. HTML Navigation — Instant Stale-While-Revalidate (0ms PWA open + silent background refresh)
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetchWithFastFallback(new Request(request.url, { cache: 'no-store' }), 3500)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match('./index.html').then((cachedHtml) => {
+          const networkRefresh = fetchWithFastFallback(new Request('./index.html', { cache: 'no-store' }), 2500)
+            .then((res) => {
+              if (res && res.status === 200) {
+                const ct = (res.headers.get('content-type') || '').toLowerCase();
+                if (ct.includes('text/html')) {
+                  cache.put('./index.html', res.clone());
+                }
+              }
+              return res;
+            })
+            .catch(() => cachedHtml);
+
+          // Return cached shell immediately if available; update cache silently in background
+          if (cachedHtml) {
+            event.waitUntil(networkRefresh);
+            return cachedHtml;
           }
-          return res;
+          return networkRefresh;
         })
-        .catch(() => caches.match('./index.html'))
+      )
     );
     return;
   }
 
-  if (url.pathname.includes('/assets/') && (request.destination === 'script' || request.destination === 'style')) {
+  // 5. Vite Content-Hashed Bundles (/assets/*.js, /assets/*.css) — Immutable Cache-First (0ms disk serve)
+  if (url.pathname.includes('/assets/') && (request.destination === 'script' || request.destination === 'style' || request.destination === 'font')) {
     event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const ct = (res.headers.get('content-type') || '').toLowerCase();
-            if (!ct.includes('text/html')) {
-              const copy = res.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-            }
-          }
-          return res;
+      caches.open(ASSETS_CACHE).then((cache) =>
+        cache.match(request).then((cached) => {
+          if (cached) return cached;
+          return fetch(request)
+            .then((res) => {
+              if (res && res.status === 200) {
+                const ct = (res.headers.get('content-type') || '').toLowerCase();
+                if (!ct.includes('text/html')) {
+                  cache.put(request, res.clone());
+                }
+              }
+              return res;
+            })
+            .catch(() => cached);
         })
-        .catch(() => caches.match(request))
+      )
     );
     return;
   }
 
+  // 6. Images — Cache-First with bounded storage eviction
   if (request.destination === 'image') {
     event.respondWith(
       caches.open(IMAGE_CACHE).then((cache) =>
@@ -194,6 +252,7 @@ self.addEventListener('fetch', (event) => {
           return fetch(request).then((res) => {
             if (res && (res.status === 200 || res.type === 'opaque')) {
               cache.put(request, res.clone());
+              event.waitUntil(trimCache(IMAGE_CACHE, MAX_CACHED_IMAGES));
             }
             return res;
           });
@@ -203,6 +262,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // 7. Default — Stale-While-Revalidate
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       const fetchPromise = fetch(request)

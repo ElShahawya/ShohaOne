@@ -36,6 +36,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   minDurationMs = 740
 }) => {
   const [phase, setPhase] = useState<'in' | 'out' | 'done'>('in');
+  const isStandalonePwa =
+    typeof window !== 'undefined' &&
+    Boolean(
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+        (window.navigator as { standalone?: boolean }).standalone
+    );
+  const effectiveDurationMs = isStandalonePwa ? Math.min(minDurationMs, 520) : minDurationMs;
 
   const dismissNow = useCallback(() => {
     setPhase((prev) => (prev === 'in' ? 'out' : prev));
@@ -48,18 +55,18 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
     const dismissTimer = window.setTimeout(() => {
       setPhase('out');
-    }, minDurationMs);
+    }, effectiveDurationMs);
 
     const completeTimer = window.setTimeout(() => {
       setPhase('done');
       onComplete?.();
-    }, minDurationMs + 240);
+    }, effectiveDurationMs + 220);
 
     return () => {
       window.clearTimeout(dismissTimer);
       window.clearTimeout(completeTimer);
     };
-  }, [minDurationMs, onComplete]);
+  }, [effectiveDurationMs, onComplete]);
 
   if (phase === 'done') return null;
 
@@ -149,7 +156,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           <div
             className="h-full w-full origin-right rounded-full bg-gradient-to-l from-amber-300 via-emerald-300 to-teal-300"
             style={{
-              animation: `shahaSplashBar ${minDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1) forwards`
+              animation: `shahaSplashBar ${effectiveDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1) forwards`
             }}
           />
         </div>
