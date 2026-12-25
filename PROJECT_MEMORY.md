@@ -68,9 +68,13 @@
 ---
 
 ## 4. نقطة التوقف الحالية (أين وصلنا الآن؟)
-- **تاريخ آخر تحديث:** 24 ديسمبر 2026.
-- **الويب (`ShohaOne`):** محدّث ومختبر على الهاتف (`390×844`)، يشمل ترقية `CategoryPage.tsx` بالبحث الذكي وإصلاح فلتر «مفتوح الآن» وتوحيد ألوان Liquid Glass، وجاهز للنشر على GitHub Pages.
-- **الموبايل (`ShohaOne-Mobile`):** محدّث بنفس ترقية `CategoryPage.tsx`، مع إصلاح `android/build.gradle` وحذف workflow الـ Pages غير المطلوب؛ فور الرفع سيبني GitHub Actions ملف `APK` سليمًا وجاهزًا للتحميل.
+- **تاريخ آخر تحديث:** 25 ديسمبر 2026.
+- **الويب (`ShohaOne`):**
+  - إعادة تصميم شاشة البداية (`SplashScreen.tsx`) بتصميم زمردي زجاجي هادئ بدون شارة `6.0` وبدون مكتبة `motion/react` وبمدة فورية (`420ms`) مع إمكانية التخطي باللمس.
+  - تسريع الدخول والتحميل الأولي جذريًا: إزالة حجب Google Fonts في `index.html` + إضافة Pre-boot shell فوري لمنع الشاشة البيضاء + تحديد سقف انتظار `initFirebaseConfig` بـ `450ms` في `src/main.tsx`.
+  - ترقية `CategoryPage.tsx` بالبحث الذكي وإصلاح فلتر «مفتوح الآن» وتوحيد ألوان Liquid Glass.
+- **الموبايل (`ShohaOne-Mobile`):**
+  - مزامنة شاشة البداية السريعة (`450ms` في `capacitor.config.ts`) وتحسينات الأداء و`CategoryPage.tsx`، مع إصلاح `android/build.gradle` لبناء الـ APK تلقائيًا عبر GitHub Actions.
 
 ---
 

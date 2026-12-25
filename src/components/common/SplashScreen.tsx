@@ -1,14 +1,12 @@
 // DevMeDoAnDrOiD
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { ShieldCheck, HeartHandshake, PhoneCall, Sparkles } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
 
 interface SplashScreenProps {
   onComplete?: () => void;
   minDurationMs?: number;
 }
 
-const SPLASH_SESSION_KEY = 'shaha_native_splash_v3';
+const SPLASH_SESSION_KEY = 'shaha_native_splash_v4';
 
 export function shouldShowSplashScreen(): boolean {
   if (typeof window === 'undefined') return false;
@@ -26,14 +24,6 @@ export function shouldShowSplashScreen(): boolean {
       }
     }
 
-    if (window.performance && window.performance.navigation) {
-      const navType = window.performance.navigation.type;
-      if (navType === 1 || navType === 2) {
-        sessionStorage.setItem(SPLASH_SESSION_KEY, '1');
-        return false;
-      }
-    }
-
     sessionStorage.setItem(SPLASH_SESSION_KEY, '1');
     return true;
   } catch {
@@ -43,9 +33,13 @@ export function shouldShowSplashScreen(): boolean {
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({
   onComplete,
-  minDurationMs = 1150
+  minDurationMs = 420
 }) => {
-  const [isVisible, setIsVisible] = useState(true);
+  const [phase, setPhase] = useState<'in' | 'out' | 'done'>('in');
+
+  const dismissNow = useCallback(() => {
+    setPhase((prev) => (prev === 'in' ? 'out' : prev));
+  }, []);
 
   useEffect(() => {
     try {
@@ -53,12 +47,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     } catch {}
 
     const dismissTimer = window.setTimeout(() => {
-      setIsVisible(false);
+      setPhase('out');
     }, minDurationMs);
 
     const completeTimer = window.setTimeout(() => {
+      setPhase('done');
       onComplete?.();
-    }, minDurationMs + 280);
+    }, minDurationMs + 220);
 
     return () => {
       window.clearTimeout(dismissTimer);
@@ -66,114 +61,74 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     };
   }, [minDurationMs, onComplete]);
 
+  if (phase === 'done') return null;
+
   return (
-    <AnimatePresence>
-      {isVisible && (
-        <motion.div
-          dir="rtl"
-          role="dialog"
-          aria-modal="true"
-          aria-label="شاشة بدء منصة شها ون"
-          className="fixed inset-0 z-[9999] flex flex-col items-center justify-between overflow-hidden bg-[#030712] text-white select-none px-6 py-10 sm:py-14 will-change-transform"
-          initial={{ opacity: 1 }}
-          exit={{ opacity: 0, scale: 1.03 }}
-          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 42%, rgba(16, 185, 129, 0.16) 0%, rgba(20, 184, 166, 0.06) 35%, transparent 70%)'
-            }}
-          />
+    <div
+      dir="rtl"
+      role="status"
+      aria-label="جاري فتح شها ون"
+      onClick={dismissNow}
+      className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center overflow-hidden select-none px-6 transition-all duration-200 ease-out cursor-pointer ${
+        phase === 'out' ? 'opacity-0 scale-[1.02] pointer-events-none' : 'opacity-100 scale-100'
+      }`}
+      style={{
+        background:
+          'radial-gradient(circle at 50% 34%, #0f4c42 0%, #062823 55%, #041614 100%)'
+      }}
+    >
+      {/* Subtle ambient gold + emerald aura */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(circle at 75% 22%, rgba(251, 191, 36, 0.14) 0%, transparent 42%), radial-gradient(circle at 25% 78%, rgba(16, 185, 129, 0.18) 0%, transparent 48%)'
+        }}
+      />
 
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.06] border border-white/10 z-10"
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            <span className="text-[11px] font-black text-emerald-300 tracking-wider">قرية شها • المنصورة</span>
-          </motion.div>
-
-          <div className="flex flex-col items-center text-center my-auto z-10 max-w-sm">
-            <motion.div
-              className="relative mb-6"
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-            >
-              <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-[28px] p-1 bg-gradient-to-tr from-emerald-500 via-teal-400 to-emerald-600 shadow-2xl shadow-emerald-500/30">
-                <div className="w-full h-full rounded-[24px] bg-[#030712] flex items-center justify-center p-3.5 border border-white/10 overflow-hidden">
-                  <img
-                    src="./brand-icon.svg"
-                    alt="شعار شها ون"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-              </div>
-
-              <div className="absolute -bottom-2 -left-2 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-[10px] font-black text-white shadow-lg border border-white/20 flex items-center gap-1">
-                <Sparkles className="w-2.5 h-2.5" />
-                <span>6.0</span>
-              </div>
-            </motion.div>
-
-            <motion.div
-              initial={{ y: 10, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.08, duration: 0.3 }}
-              className="space-y-2"
-            >
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-white via-slate-100 to-emerald-200 bg-clip-text text-transparent">
-                شها ون <span className="text-emerald-400 font-extrabold tracking-normal text-2xl sm:text-3xl font-mono">| SHAHA ONE</span>
-              </h1>
-              <p className="text-xs sm:text-sm font-semibold text-slate-300/90 leading-relaxed">
-                المنصة الرقمية الموحدة لأهالي قرية شها
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ y: 8, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.16, duration: 0.3 }}
-              className="flex flex-wrap items-center justify-center gap-2 mt-5"
-            >
-              <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/[0.06] border border-white/10 text-[11px] font-medium text-slate-300">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                <span>دليل موثق</span>
-              </div>
-              <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/[0.06] border border-white/10 text-[11px] font-medium text-slate-300">
-                <PhoneCall className="w-3.5 h-3.5 text-red-400" />
-                <span>طوارئ لحظية</span>
-              </div>
-              <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/[0.06] border border-white/10 text-[11px] font-medium text-slate-300">
-                <HeartHandshake className="w-3.5 h-3.5 text-rose-400" />
-                <span>تكافل أهلي</span>
-              </div>
-            </motion.div>
-          </div>
-
-          <div className="w-full max-w-xs flex flex-col items-center gap-2.5 z-10">
-            <div className="w-full space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 px-1">
-                <span>جارٍ تشغيل المنصة…</span>
-                <span className="font-mono text-emerald-400 font-bold">SHAHA ONE</span>
-              </div>
-              <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden p-0.5 border border-white/10">
-                <motion.div
-                  className="h-full w-full origin-right rounded-full bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400"
-                  initial={{ scaleX: 0.1 }}
-                  animate={{ scaleX: 1 }}
-                  transition={{ duration: minDurationMs / 1000, ease: [0.22, 1, 0.36, 1] }}
-                />
-              </div>
+      {/* Minimal Native App Launch Centerpiece */}
+      <div className="relative z-10 flex flex-col items-center text-center gap-5">
+        <div className="relative">
+          <div className="w-22 h-22 sm:w-24 sm:h-24 rounded-[26px] p-[2px] bg-gradient-to-br from-emerald-300/70 via-white/25 to-amber-300/60 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.65)]">
+            <div className="w-full h-full rounded-[24px] bg-[#062823]/90 backdrop-blur-xl flex items-center justify-center p-3.5 border border-white/10">
+              <img
+                src="./brand-icon.svg"
+                alt="شعار شها ون"
+                width={68}
+                height={68}
+                decoding="sync"
+                fetchPriority="high"
+                className="w-full h-full object-contain"
+              />
             </div>
           </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        </div>
+
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white">
+            شها ون
+          </h1>
+          <p className="text-xs sm:text-sm font-semibold text-emerald-100/80">
+            شها كلها.. في مكان واحد
+          </p>
+        </div>
+
+        {/* Ultra-slim fast loading bar */}
+        <div className="w-32 h-1 rounded-full bg-white/12 overflow-hidden mt-1">
+          <div
+            className="h-full w-full origin-right rounded-full bg-gradient-to-l from-amber-300 via-emerald-300 to-teal-300 animate-pulse"
+          />
+        </div>
+      </div>
+
+      {/* Subtle village footer caption */}
+      <div className="absolute bottom-8 inset-x-0 flex justify-center z-10">
+        <span className="text-[11px] font-bold text-emerald-200/60 tracking-wide">
+          قرية شها • المنصورة
+        </span>
+      </div>
+    </div>
   );
 };
 

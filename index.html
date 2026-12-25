@@ -45,7 +45,15 @@
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Readex+Pro:wght@400;500;600;700&display=swap"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Readex+Pro:wght@400;500;600;700&display=swap"
+      />
+    </noscript>
 
     <script>
       // Apply the saved (or system) theme before first paint to avoid a flash.
@@ -81,7 +89,12 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 34%,#0f4c42 0%,#062823 55%,#041614 100%);color:#fff;font-family:system-ui,-apple-system,sans-serif;direction:rtl;">
+        <img src="./brand-icon.svg" alt="شها ون" width="64" height="64" style="border-radius:18px;box-shadow:0 16px 40px rgba(0,0,0,0.45);" />
+        <div style="font-size:20px;font-weight:900;letter-spacing:-0.01em;">شها ون</div>
+      </div>
+    </div>
     <noscript>
       <div style="padding: 2rem; font-family: system-ui, sans-serif; text-align: center; direction: rtl;">
         <h1>شها ون | SHAHA ONE</h1>

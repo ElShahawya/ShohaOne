@@ -22,13 +22,18 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   });
 }
 
-void initFirebaseConfig()
-  .then(() => {
-    void syncServiceWorkerBackgroundState();
-  })
-  .catch((err) => {
-    console.warn('Firebase runtime config notice:', err);
-  })
-  .finally(() => {
-    createRoot(document.getElementById('root')!).render(<App />);
-  });
+// Mount immediately when Firebase config is ready (or within 450ms max so slow networks never stall first paint)
+const fastBootTimeout = new Promise<void>((resolve) => window.setTimeout(resolve, 450));
+
+void Promise.race([
+  initFirebaseConfig()
+    .then(() => {
+      void syncServiceWorkerBackgroundState();
+    })
+    .catch((err) => {
+      console.warn('Firebase runtime config notice:', err);
+    }),
+  fastBootTimeout
+]).finally(() => {
+  createRoot(document.getElementById('root')!).render(<App />);
+});
