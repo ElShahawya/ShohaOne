@@ -130,6 +130,8 @@ function DirectoryMain() {
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [targetListingForReport, setTargetListingForReport] = useState<Listing | null>(null);
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
+  const [authModalTab, setAuthModalTab] = useState<'signin' | 'signup' | 'reset'>('signin');
+  const [authModalContext, setAuthModalContext] = useState<'admin' | 'user'>('admin');
   const [isContactAdminOpen, setIsContactAdminOpen] = useState(false);
   const [contactAdminTopic, setContactAdminTopic] = useState<AdminMessageTopic>('inquiry');
   const [contactAdminSubject, setContactAdminSubject] = useState('');
@@ -559,7 +561,11 @@ function DirectoryMain() {
             setDefaultAddCatId(undefined);
             setIsAddServiceOpen(true);
           }}
-          onOpenAdminLogin={() => setIsAdminLoginOpen(true)}
+          onOpenAdminLogin={() => {
+            setAuthModalContext('admin');
+            setAuthModalTab('signin');
+            setIsAdminLoginOpen(true);
+          }}
           onOpenSpotlightSearch={() => setIsSpotlightOpen(true)}
           onNavigateTab={handleGlobalNavigateTab}
           activeTab={activeTabKey}
@@ -767,7 +773,15 @@ function DirectoryMain() {
         {/* Page 16: USER ACCOUNT, NOTIFICATIONS & SETTINGS */}
         {currentRoute.page === 'account' && (
           <ErrorBoundary moduleName="حسابي والإعدادات">
-            <AccountPage initialTab={currentRoute.tab} onShowToast={addToast} />
+            <AccountPage
+              initialTab={currentRoute.tab}
+              onShowToast={addToast}
+              onOpenAuthModal={(tab = 'signin') => {
+                setAuthModalContext('user');
+                setAuthModalTab(tab);
+                setIsAdminLoginOpen(true);
+              }}
+            />
           </ErrorBoundary>
         )}
 
@@ -845,10 +859,15 @@ function DirectoryMain() {
         {isAdminLoginOpen && (
           <AdminLoginModal
             isOpen={isAdminLoginOpen}
+            initialTab={authModalTab}
             onClose={() => setIsAdminLoginOpen(false)}
             onLoginSuccess={() => {
-              navigateTo({ page: 'admin' });
-              addToast('مرحباً بك في لوحة تحكم منصة شها ون!', 'success');
+              if (authModalContext === 'admin') {
+                navigateTo({ page: 'admin' });
+                addToast('مرحباً بك في لوحة تحكم منصة شها ون!', 'success');
+              } else {
+                addToast('مرحباً بك في شها ون — تم تسجيل دخولك بأمان!', 'success');
+              }
             }}
           />
         )}

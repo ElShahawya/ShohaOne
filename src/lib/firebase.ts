@@ -8,6 +8,8 @@ import {
   getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  sendEmailVerification,
   updateProfile,
   signOut,
   User,
@@ -234,7 +236,7 @@ export async function loginWithEmailPassword(email: string, pass: string): Promi
 }
 
 /**
- * Register a new user with Email and Password.
+ * Register a new user with Email and Password and trigger an email verification link.
  */
 export async function registerWithEmailPassword(email: string, pass: string, displayName?: string): Promise<User> {
   if (!auth) await initFirebaseConfig();
@@ -243,7 +245,38 @@ export async function registerWithEmailPassword(email: string, pass: string, dis
     if (displayName && displayName.trim()) {
       await updateProfile(cred.user, { displayName: displayName.trim() }).catch(() => {});
     }
+    // Send verification email automatically (best-effort, non-blocking)
+    void sendEmailVerification(cred.user).catch(() => {});
     return cred.user;
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? '';
+    throw new AuthFlowError(getAuthErrorMessage(code), code);
+  }
+}
+
+/**
+ * Send official Firebase Password Reset link via email (zero unauthorized SMS/OTP).
+ */
+export async function sendAccountPasswordReset(email: string): Promise<void> {
+  if (!auth) await initFirebaseConfig();
+  try {
+    await sendPasswordResetEmail(auth, email.trim());
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? '';
+    throw new AuthFlowError(getAuthErrorMessage(code), code);
+  }
+}
+
+/**
+ * Resend Firebase Email Verification link for the currently signed-in user.
+ */
+export async function sendAccountEmailVerification(): Promise<void> {
+  if (!auth) await initFirebaseConfig();
+  if (!auth?.currentUser) {
+    throw new AuthFlowError('يرجى تسجيل الدخول أولاً لإرسال رابط تأكيد البريد.', 'auth/no-current-user');
+  }
+  try {
+    await sendEmailVerification(auth.currentUser);
   } catch (err) {
     const code = (err as { code?: string })?.code ?? '';
     throw new AuthFlowError(getAuthErrorMessage(code), code);
@@ -267,7 +300,7 @@ export function getAuthErrorMessage(code?: string): string {
     case 'auth/invalid-email':
       return 'صيغة البريد الإلكتروني غير صحيحة. يرجى إدخال بريد صالح.';
     case 'auth/weak-password':
-      return 'كلمة المرور ضعيفة جداً. يجب أن تحتوي على 6 أحرف على الأقل.';
+      return 'كلمة المرور ضعيفة جداً. يجب أن تحتوي على 8 أحرف على الأقل مع أرقام.';
     case 'auth/wrong-password':
       return 'كلمة المرور غير صحيحة. يرجى التأكد وإعادة المحاولة.';
     case 'auth/user-not-found':
@@ -283,13 +316,17 @@ export function getAuthErrorMessage(code?: string): string {
     case 'auth/network-request-failed':
       return 'تعذر الاتصال بالإنترنت. تحقق من الشبكة ثم حاول مجدداً.';
     case 'auth/too-many-requests':
-      return 'محاولات كثيرة خلال وقت قصير. انتظر قليلاً ثم حاول مجدداً.';
+      return 'محاولات كثيرة خلال وقت قصير. انتظر قليلاً ثم حاول مجدداً لحماية حسابك.';
     case 'auth/user-disabled':
       return 'تم تعطيل هذا الحساب. تواصل مع إدارة المنصة.';
     case 'auth/account-exists-with-different-credential':
       return 'هذا البريد مسجّل بطريقة دخول أخرى. استخدم نفس طريقة الدخول السابقة.';
+    case 'auth/requires-recent-login':
+      return 'تتطلب هذه العملية الحساسة إعادة تسجيل الدخول حديثاً للتحقق من هويتك.';
+    case 'auth/expired-action-code':
+      return 'انتهت صلاحية هذا الرابط. يرجى طلب رابط جديد.';
     default:
-      return 'تعذر إكمال تسجيل الدخول. تحقق من اتصالك وحاول مرة أخرى.';
+      return 'تعذر إكمال العملية. تحقق من اتصالك وحاول مرة أخرى.';
   }
 }
 

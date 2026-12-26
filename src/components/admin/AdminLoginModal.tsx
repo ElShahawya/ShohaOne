@@ -1,5 +1,5 @@
 // DevMeDoAnDrOiD
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
   Lock,
@@ -8,34 +8,38 @@ import {
   KeyRound,
   Eye,
   EyeOff,
-  Smartphone,
-  Wifi,
-  WifiOff,
   Sun,
   Moon,
   ArrowRight,
-  Download,
-  Sparkles,
-  Zap,
   CheckCircle2,
   Loader2,
   UserPlus,
   LogIn,
   Mail,
-  User
+  User,
+  Clock,
+  WifiOff,
+  Download
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import { useDirectory } from '../../context/DirectoryContext';
 import { useAppInstallState } from '../../hooks/useAppInstallState';
+import { BrandMark } from '../common/BrandMark';
+import {
+  checkAuthLockout,
+  evaluatePasswordStrength,
+  formatLockoutCountdown,
+  isValidEmailAddress
+} from '../../utils/authSecurity';
 
 interface AdminLoginModalProps {
   isOpen: boolean;
   onClose: () => void;
   onLoginSuccess: (mustChangePassword?: boolean) => void;
   variant?: 'modal' | 'page';
+  initialTab?: AuthTab;
 }
 
-type AuthTab = 'signin' | 'signup';
+export type AuthTab = 'signin' | 'signup' | 'reset';
 
 const GoogleMark: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
@@ -62,13 +66,14 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   isOpen,
   onClose,
   onLoginSuccess,
-  variant = 'modal'
+  variant = 'modal',
+  initialTab = 'signin'
 }) => {
   const {
     signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
-    currentUser,
+    sendPasswordReset,
     isOnline,
     isInstallable,
     installApp,
@@ -76,23 +81,49 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
     toggleTheme
   } = useDirectory();
 
-  const { isStandalone, isInstalled, prefersReducedMotion } = useAppInstallState();
-  const isAppMode = isStandalone;
+  const { isStandalone, isInstalled } = useAppInstallState();
 
-  const [activeTab, setActiveTab] = useState<AuthTab>('signin');
-
-  // Form states
+  const [activeTab, setActiveTab] = useState<AuthTab>(initialTab);
   const [userEmail, setUserEmail] = useState('');
   const [userPassword, setUserPassword] = useState('');
   const [userName, setUserName] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-
   const [showPassword, setShowPassword] = useState(false);
+
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [errorPulseKey, setErrorPulseKey] = useState(0);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [lockSeconds, setLockSeconds] = useState(0);
+  const [resetCooldown, setResetCooldown] = useState(0);
 
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+      setErrorMessage('');
+      setSuccessMessage('');
+    }
+  }, [isOpen, initialTab]);
+
+  // Live Brute-Force lockout countdown ticker
+  useEffect(() => {
+    if (lockSeconds <= 0) return;
+    const t = window.setInterval(() => {
+      setLockSeconds((s) => (s <= 1 ? 0 : s - 1));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [lockSeconds]);
+
+  // Live Password Reset cooldown ticker
+  useEffect(() => {
+    if (resetCooldown <= 0) return;
+    const t = window.setInterval(() => {
+      setResetCooldown((s) => (s <= 1 ? 0 : s - 1));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [resetCooldown]);
+
+  // Escape key close for modal variant
   useEffect(() => {
     if (!isOpen || variant !== 'modal') return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -104,654 +135,615 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, variant, isLoading, isGoogleLoading, onClose]);
 
+  const strength = useMemo(() => evaluatePasswordStrength(userPassword), [userPassword]);
+
   if (!isOpen) return null;
 
-  const triggerError = (msg: string) => {
-    setErrorMessage(msg);
-    setErrorPulseKey((prev) => prev + 1);
-  };
-
-  const handleUserSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const switchTab = (next: AuthTab) => {
+    setActiveTab(next);
     setErrorMessage('');
-
-    if (!userEmail.trim()) {
-      triggerError('يرجى إدخال البريد الإلكتروني');
-      return;
-    }
-    if (!userPassword) {
-      triggerError('يرجى إدخال كلمة المرور');
-      return;
-    }
-
-    setIsLoading(true);
-    const result = await signInWithEmail(userEmail, userPassword);
-    setIsLoading(false);
-
-    if (result.success) {
-      onLoginSuccess(false);
-      onClose();
-      setUserPassword('');
-    } else {
-      triggerError(result.error || 'فشل تسجيل الدخول. تحقق من بياناتك.');
-    }
-  };
-
-  const handleUserSignUp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage('');
-
-    if (!userName.trim() || userName.trim().length < 2) {
-      triggerError('يرجى إدخال اسمك الكريم (حرفين على الأقل)');
-      return;
-    }
-    if (!userEmail.trim() || !userEmail.includes('@')) {
-      triggerError('يرجى إدخال بريد إلكتروني صالح');
-      return;
-    }
-    if (!userPassword || userPassword.length < 6) {
-      triggerError('كلمة المرور يجب ألا تقل عن 6 أحرف أو أرقام');
-      return;
-    }
-    if (userPassword !== confirmPassword) {
-      triggerError('كلمتا المرور غير متطابقتين');
-      return;
-    }
-
-    setIsLoading(true);
-    const result = await signUpWithEmail(userEmail, userPassword, userName);
-    setIsLoading(false);
-
-    if (result.success) {
-      onLoginSuccess(false);
-      onClose();
-      setUserPassword('');
-      setConfirmPassword('');
-    } else {
-      triggerError(result.error || 'فشل إنشاء الحساب. حاول مجدداً.');
-    }
+    setSuccessMessage('');
   };
 
   const handleGoogleAuth = async () => {
     setErrorMessage('');
+    setSuccessMessage('');
+    if (!isOnline) {
+      setErrorMessage('يرجى الاتصال بالإنترنت لإتمام تسجيل الدخول بحساب جوجل.');
+      return;
+    }
     setIsGoogleLoading(true);
     try {
       const result = await signInWithGoogle();
-
-      if (result.redirected) {
-        return;
+      if (result.redirected) return;
+      if (result.user) {
+        onLoginSuccess(false);
+        onClose();
       }
-
-      if (!result.user) {
-        setIsGoogleLoading(false);
-        triggerError('لم يكتمل تسجيل الدخول. حاول مرة أخرى.');
-        return;
-      }
-
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'تعذر تسجيل الدخول بحساب جوجل.');
+    } finally {
       setIsGoogleLoading(false);
+    }
+  };
+
+  const handleSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage('');
+    setSuccessMessage('');
+
+    const cleanEmail = userEmail.trim();
+    if (!isValidEmailAddress(cleanEmail)) {
+      setErrorMessage('يرجى إدخال بريد إلكتروني صحيح.');
+      return;
+    }
+    if (!userPassword) {
+      setErrorMessage('يرجى إدخال كلمة المرور.');
+      return;
+    }
+
+    const preLock = checkAuthLockout(cleanEmail);
+    if (!preLock.allowed) {
+      setLockSeconds(preLock.remainingSeconds);
+      setErrorMessage(`تم تفعيل الحماية مؤقتاً. انتظر ${formatLockoutCountdown(preLock.remainingSeconds)}.`);
+      return;
+    }
+
+    setIsLoading(true);
+    const result = await signInWithEmail(cleanEmail, userPassword);
+    setIsLoading(false);
+
+    if (result.success) {
+      setUserPassword('');
+      setLockSeconds(0);
       onLoginSuccess(false);
       onClose();
-    } catch (err) {
-      setIsGoogleLoading(false);
-      triggerError(
-        err instanceof Error && err.message ? err.message : 'فشل تسجيل الدخول بحساب Google'
+    } else {
+      if (result.lockedSeconds) setLockSeconds(result.lockedSeconds);
+      setErrorMessage(result.error || 'تعذر تسجيل الدخول. تحقق من بياناتك.');
+    }
+  };
+
+  const handleSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage('');
+    setSuccessMessage('');
+
+    const cleanName = userName.trim();
+    const cleanEmail = userEmail.trim();
+
+    if (cleanName.length < 2) {
+      setErrorMessage('يرجى إدخال اسمك الكامل (حرفين على الأقل).');
+      return;
+    }
+    if (!isValidEmailAddress(cleanEmail)) {
+      setErrorMessage('يرجى إدخال بريد إلكتروني صحيح.');
+      return;
+    }
+    if (userPassword.length < 8) {
+      setErrorMessage('يجب أن تتكون كلمة المرور من 8 أحرف على الأقل لحماية حسابك.');
+      return;
+    }
+    if (userPassword !== confirmPassword) {
+      setErrorMessage('كلمتا المرور غير متطابقتين.');
+      return;
+    }
+
+    setIsLoading(true);
+    const result = await signUpWithEmail(cleanEmail, userPassword, cleanName);
+    setIsLoading(false);
+
+    if (result.success) {
+      setUserPassword('');
+      setConfirmPassword('');
+      onLoginSuccess(false);
+      onClose();
+    } else {
+      setErrorMessage(result.error || 'تعذر إنشاء الحساب. حاول مجدداً.');
+    }
+  };
+
+  const handlePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage('');
+    setSuccessMessage('');
+
+    const cleanEmail = userEmail.trim();
+    if (!isValidEmailAddress(cleanEmail)) {
+      setErrorMessage('يرجى إدخال البريد الإلكتروني المسجل بحسابك.');
+      return;
+    }
+
+    setIsLoading(true);
+    const result = await sendPasswordReset(cleanEmail);
+    setIsLoading(false);
+
+    if (result.success) {
+      setResetCooldown(result.cooldownSeconds || 60);
+      setSuccessMessage(
+        'تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني بنجاح. تحقق من البريد الوارد أو الرسائل غير المرغوب فيها.'
       );
+    } else {
+      if (result.cooldownSeconds) setResetCooldown(result.cooldownSeconds);
+      setErrorMessage(result.error || 'تعذر إرسال رابط الاستعادة.');
     }
   };
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: prefersReducedMotion
-        ? { duration: 0.01 }
-        : { staggerChildren: 0.05, delayChildren: 0.04 }
-    }
-  };
-
-  const itemVariants = {
-    hidden: prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 12 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: prefersReducedMotion
-        ? { duration: 0.01 }
-        : { type: 'spring' as const, stiffness: 320, damping: 28 }
-    }
-  };
-
-  const busy = isLoading || isGoogleLoading;
-
-  const showcaseFeatures = [
-    {
-      icon: ShieldCheck,
-      title: 'حماية وحسابات موثقة',
-      desc: 'تسجيل دخول آمن للمواطنين والمشرفين مع حفظ بياناتك ومفضلتك.'
-    },
-    {
-      icon: Zap,
-      title: 'مزامنة لحظية فائقة',
-      desc: 'إمكانية إضافة أرقامك وخدماتك والتفاعل مع إعلانات وأخبار القرية.'
-    },
-    {
-      icon: Smartphone,
-      title: isAppMode ? 'وضع التطبيق الأصلي نشط' : 'تجربة Native سريعة',
-      desc: isAppMode
-        ? 'تم التعرف على التطبيق وتفعيل الدخول السريع المتوافق.'
-        : 'متجاوب بالكامل مع الهواتف والشاشات اللوحية والكمبيوتر.'
-    }
-  ];
-
-  const outerWrapperClass =
-    variant === 'page'
-      ? 'relative min-h-[100dvh] w-full overflow-x-hidden flex flex-col justify-between bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100'
-      : 'fixed inset-0 z-50 overflow-y-auto overflow-x-hidden flex flex-col justify-between bg-slate-50/98 dark:bg-slate-950/98 text-slate-900 dark:text-slate-100';
-
-  return (
-    <AnimatePresence>
-      <motion.div
-        dir="rtl"
-        initial={prefersReducedMotion ? false : { opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={prefersReducedMotion ? undefined : { opacity: 0 }}
-        transition={{ duration: 0.18 }}
-        className={outerWrapperClass}
+  const cardBody = (
+    <div
+      dir="rtl"
+      className={`relative w-full overflow-hidden rounded-[2rem] border border-white/25 dark:border-white/12 bg-white/94 dark:bg-[#071614]/95 backdrop-blur-2xl shadow-[0_28px_80px_-16px_rgba(4,24,20,0.55)] ${
+        variant === 'page' ? 'max-w-md mx-auto' : 'max-w-[440px] max-h-[92dvh] overflow-y-auto'
+      }`}
+    >
+      {/* Top Deep Emerald Brand Header */}
+      <div
+        className="relative px-6 pt-6 pb-5 text-white overflow-hidden"
+        style={{
+          background: 'linear-gradient(145deg, #062823 0%, #0d4b40 55%, #062823 100%)'
+        }}
       >
-        <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
-          <div
-            className="absolute inset-0 opacity-[0.03] dark:opacity-[0.05]"
-            style={{
-              backgroundImage: 'radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)',
-              backgroundSize: '28px 28px'
-            }}
-          />
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                'radial-gradient(circle at 85% 15%, rgba(16, 185, 129, 0.12) 0%, transparent 45%), radial-gradient(circle at 15% 85%, rgba(20, 184, 166, 0.1) 0%, transparent 45%)'
-            }}
-          />
-        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 86% 14%, rgba(251, 191, 36, 0.22) 0%, transparent 46%), radial-gradient(circle at 12% 92%, rgba(16, 185, 129, 0.25) 0%, transparent 48%)'
+          }}
+        />
 
-        {/* Top Header */}
-        <header
-          className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-3 sm:pt-6 flex items-center justify-between gap-3"
-          style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
-        >
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={busy}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white/80 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 shadow-xs backdrop-blur-md transition-all active:scale-95 cursor-pointer disabled:opacity-50"
-            >
-              {variant === 'page' ? (
-                <>
-                  <ArrowRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>العودة للرئيسية</span>
-                </>
-              ) : (
-                <>
-                  <X className="w-4 h-4 text-slate-500" />
-                  <span>إغلاق</span>
-                </>
-              )}
-            </button>
-
-            <div
-              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold border backdrop-blur-md ${
-                isOnline
-                  ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300'
-              }`}
-            >
-              {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-              <span>{isOnline ? 'متصل بالخادم' : 'وضع عدم الاتصال'}</span>
+        {/* Top Bar Actions */}
+        <div className="relative z-10 flex items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2.5">
+            <BrandMark size="sm" />
+            <div>
+              <div className="font-display text-sm font-black leading-tight">شها ون</div>
+              <div className="text-[10.5px] text-emerald-100/80 font-semibold">شها كلها.. في مكان واحد</div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {isAppMode ? (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600/10 dark:bg-emerald-500/15 border border-emerald-600/25 dark:border-emerald-400/25 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 backdrop-blur-md">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600 dark:bg-emerald-400" />
-                </span>
-                <Smartphone className="w-3.5 h-3.5" />
-                <span>وضع التطبيق</span>
-              </div>
-            ) : isInstallable && !isInstalled ? (
-              <button
-                type="button"
-                onClick={installApp}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/30 text-[11px] font-extrabold text-amber-800 dark:text-amber-300 transition-all cursor-pointer active:scale-95"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>تثبيت التطبيق</span>
-              </button>
-            ) : null}
-
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={(e) => toggleTheme(e)}
-              aria-label={theme === 'dark' ? 'التبديل للوضع الفاتح' : 'التبديل للوضع الداكن'}
-              className="relative w-10 h-10 flex items-center justify-center rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 shadow-xs transition-all active:scale-90 cursor-pointer overflow-hidden"
+              onClick={() => toggleTheme()}
+              aria-label="تبديل المظهر"
+              className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white transition-colors cursor-pointer"
             >
-              <Sun className={`w-4 h-4 text-amber-400 absolute transition-all duration-300 ${theme === 'dark' ? 'scale-100 rotate-0 opacity-100' : 'scale-0 -rotate-90 opacity-0'}`} />
-              <Moon className={`w-4 h-4 text-emerald-700 absolute transition-all duration-300 ${theme === 'light' ? 'scale-100 rotate-0 opacity-100' : 'scale-0 rotate-90 opacity-0'}`} />
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4" />}
+            </button>
+            {variant === 'modal' && (
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isLoading || isGoogleLoading}
+                aria-label="إغلاق"
+                className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Dynamic Heading */}
+        <div className="relative z-10 space-y-1">
+          <h2 className="font-display text-xl font-black tracking-tight">
+            {activeTab === 'signin'
+              ? 'تسجيل الدخول إلى حسابك'
+              : activeTab === 'signup'
+              ? 'إنشاء حساب جديد في شها ون'
+              : 'استعادة كلمة المرور'}
+          </h2>
+          <p className="text-xs text-emerald-100/85 leading-relaxed">
+            {activeTab === 'signin'
+              ? 'احفظ مفضلتك وتابع طلباتك وحجوزاتك وإشعاراتك بأمان.'
+              : activeTab === 'signup'
+              ? 'انضم إلى أهالي شها في ثوانٍ مع حماية كاملة لبياناتك.'
+              : 'أدخل بريدك الإلكتروني وسنرسل لك رابطاً آمناً لتعيين كلمة مرور جديدة.'}
+          </p>
+        </div>
+
+        {/* 2-Tab Mode Switcher (Sign In / Sign Up) */}
+        {activeTab !== 'reset' ? (
+          <div className="relative z-10 grid grid-cols-2 gap-1.5 mt-4 p-1 rounded-2xl bg-black/25 border border-white/10">
+            <button
+              type="button"
+              onClick={() => switchTab('signin')}
+              className={`py-2 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === 'signin'
+                  ? 'bg-white text-emerald-950 shadow-sm'
+                  : 'text-emerald-100/80 hover:text-white'
+              }`}
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>تسجيل الدخول</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTab('signup')}
+              className={`py-2 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === 'signup'
+                  ? 'bg-white text-emerald-950 shadow-sm'
+                  : 'text-emerald-100/80 hover:text-white'
+              }`}
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>حساب جديد</span>
             </button>
           </div>
-        </header>
-
-        {/* Main Content Grid */}
-        <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-8 flex items-center justify-center">
-          <div
-            className={`w-full grid gap-6 lg:gap-10 items-center ${
-              isAppMode
-                ? 'max-w-md mx-auto grid-cols-1'
-                : 'grid-cols-1 lg:grid-cols-12 max-w-md sm:max-w-lg lg:max-w-none'
-            }`}
+        ) : (
+          <button
+            type="button"
+            onClick={() => switchTab('signin')}
+            className="relative z-10 mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/12 hover:bg-white/20 text-xs font-black text-white transition-colors cursor-pointer"
           >
-            {/* Desktop Brand Showcase Panel */}
-            {!isAppMode && (
-              <motion.section
-                initial={prefersReducedMotion ? false : { opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="hidden lg:flex lg:col-span-6 flex-col justify-between p-8 xl:p-10 rounded-[2rem] bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-white shadow-2xl border border-emerald-800/30 relative overflow-hidden min-h-[560px]"
-              >
-                <div
-                  className="absolute inset-0 opacity-15 pointer-events-none"
-                  style={{
-                    backgroundImage: 'radial-gradient(circle at 2px 2px, rgba(255,255,255,0.3) 1px, transparent 0)',
-                    backgroundSize: '24px 24px'
-                  }}
-                />
-                <div className="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-emerald-500/20 blur-3xl pointer-events-none" />
-                <div className="absolute -bottom-24 -right-24 w-72 h-72 rounded-full bg-teal-500/20 blur-3xl pointer-events-none" />
+            <ArrowRight className="w-3.5 h-3.5" />
+            <span>الرجوع لتسجيل الدخول</span>
+          </button>
+        )}
+      </div>
 
-                <div className="relative z-10 space-y-6">
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-xs font-bold text-emerald-200">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
-                    <span>بوابة الهوية والخدمات • SHAHA ONE</span>
-                  </div>
-
-                  <div className="flex items-center gap-4 pt-2">
-                    <div className="relative w-20 h-20 flex items-center justify-center shrink-0">
-                      <motion.div
-                        animate={prefersReducedMotion ? undefined : { rotate: 360 }}
-                        transition={{ duration: 18, repeat: Infinity, ease: 'linear' }}
-                        className="absolute inset-0 rounded-3xl border border-dashed border-emerald-400/40"
-                      />
-                      <div className="relative w-14 h-14 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-xl overflow-hidden">
-                        <img src="./brand-icon.svg" alt="شها ون" className="w-10 h-10 object-contain" />
-                      </div>
-                    </div>
-                    <div>
-                      <h1 className="text-3xl font-black tracking-tight text-white">منصة شها ون</h1>
-                      <p className="text-sm text-emerald-100/80 mt-1 font-medium">
-                        المنصة الرقمية المتكاملة لخدمات أهالي قرية شها
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Feature Cards */}
-                  <div className="space-y-3 pt-4">
-                    {showcaseFeatures.map((feat, idx) => {
-                      const Icon = feat.icon;
-                      return (
-                        <motion.div
-                          key={feat.title}
-                          initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: 0.12 + idx * 0.07, duration: 0.35 }}
-                          className="flex items-start gap-3.5 p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 backdrop-blur-md transition-colors"
-                        >
-                          <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 flex items-center justify-center shrink-0">
-                            <Icon className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-extrabold text-white">{feat.title}</h3>
-                            <p className="text-xs text-slate-300/80 mt-0.5 leading-relaxed">{feat.desc}</p>
-                          </div>
-                        </motion.div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="relative z-10 pt-6 border-t border-white/10 flex items-center justify-between text-[11px] text-emerald-200/75">
-                  <span className="flex items-center gap-1.5 font-semibold">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>منظومة متكاملة لحسابات الأهالي والإدارة</span>
-                  </span>
-                  <span className="font-mono opacity-60 tracking-wider">SHAHA ONE</span>
-                </div>
-              </motion.section>
-            )}
-
-            {/* Login & Registration Form Card */}
-            <motion.section
-              variants={containerVariants}
-              initial="hidden"
-              animate="visible"
-              className={`w-full ${isAppMode ? '' : 'lg:col-span-6 lg:max-w-lg lg:mx-auto'}`}
-            >
-              <div
-                className={`relative overflow-hidden border shadow-2xl transition-all ${
-                  isAppMode
-                    ? 'rounded-3xl sm:rounded-[2rem] bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800/90 p-4 sm:p-7'
-                    : 'rounded-3xl sm:rounded-[2rem] bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-7 xl:p-8'
-                }`}
-              >
-                {/* Top Radiant Accent Line */}
-                <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-600 via-teal-500 to-amber-500" />
-
-                {/* Mobile Emblem */}
-                <motion.div variants={itemVariants} className="flex flex-col items-center text-center mb-5">
-                  <div className="relative mb-3 w-14 h-14 lg:hidden flex items-center justify-center">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow-lg shadow-emerald-700/25 flex items-center justify-center overflow-hidden">
-                      <img src="./brand-icon.svg" alt="شها ون" className="w-8 h-8 object-contain" />
-                    </div>
-                  </div>
-
-                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                    {activeTab === 'signin' ? 'تسجيل الدخول' : 'إنشاء حساب جديد'}
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    {activeTab === 'signin'
-                      ? 'أهلاً بك مجدداً في منصة شها ون'
-                      : 'انضم الآن لمجتمع أهالي شها واستفد من كافة الخدمات'}
-                  </p>
-                </motion.div>
-
-                {/* Segmented Control / Tabs */}
-                <motion.div variants={itemVariants} className="grid grid-cols-2 gap-1.5 p-1 mb-5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 text-xs font-bold">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('signin');
-                      setErrorMessage('');
-                    }}
-                    className={`py-2.5 px-2 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                      activeTab === 'signin'
-                        ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs font-black'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <LogIn className="w-4 h-4" />
-                    <span>تسجيل الدخول</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('signup');
-                      setErrorMessage('');
-                    }}
-                    className={`py-2.5 px-2 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                      activeTab === 'signup'
-                        ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs font-black'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <UserPlus className="w-4 h-4" />
-                    <span>حساب جديد</span>
-                  </button>
-                </motion.div>
-
-                {/* Animated Error Alert */}
-                <AnimatePresence mode="wait">
-                  {errorMessage && (
-                    <motion.div
-                      key={errorPulseKey}
-                      initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.25 }}
-                      className="p-3 mb-4 rounded-2xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800/80 text-red-700 dark:text-red-300 text-xs font-bold flex items-start gap-2 shadow-xs"
-                    >
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span className="leading-relaxed">{errorMessage}</span>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                {/* Quick 1-Tap Google Sign-In */}
-                <motion.div variants={itemVariants} className="space-y-3 mb-4">
-                  <motion.button
-                    type="button"
-                    onClick={handleGoogleAuth}
-                    disabled={busy}
-                    whileHover={prefersReducedMotion || busy ? undefined : { scale: 1.01 }}
-                    whileTap={prefersReducedMotion || busy ? undefined : { scale: 0.985 }}
-                    className="w-full min-h-[46px] py-2.5 px-4 rounded-2xl bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200/80 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-xs sm:text-sm border border-slate-200 dark:border-slate-700/80 transition-all flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 shadow-xs"
-                  >
-                    {isGoogleLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
-                    ) : (
-                      <GoogleMark className="w-4 h-4 shrink-0" />
-                    )}
-                    <span>
-                      {isGoogleLoading
-                        ? 'جاري المصادقة عبر Google...'
-                        : currentUser?.email
-                          ? `المتابعة بحساب (${currentUser.email})`
-                          : 'المتابعة السريعة بواسطة Google'}
-                    </span>
-                  </motion.button>
-
-                  <div className="relative my-3">
-                    <div className="absolute inset-0 flex items-center">
-                      <div className="w-full border-t border-slate-200/80 dark:border-slate-800" />
-                    </div>
-                    <div className="relative flex justify-center text-[11px]">
-                      <span className="bg-white dark:bg-slate-900 px-3 text-slate-400 font-bold rounded-full">
-                        أو بالبريد الإلكتروني
-                      </span>
-                    </div>
-                  </div>
-                </motion.div>
-
-                {/* TAB 1: User Sign In Form */}
-                {activeTab === 'signin' && (
-                  <motion.form variants={itemVariants} onSubmit={handleUserSignIn} className="space-y-3.5">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                        البريد الإلكتروني
-                      </label>
-                      <div className="relative">
-                        <input
-                          type="email"
-                          required
-                          dir="ltr"
-                          value={userEmail}
-                          onChange={(e) => {
-                            setUserEmail(e.target.value);
-                            if (errorMessage) setErrorMessage('');
-                          }}
-                          placeholder="name@example.com"
-                          className="w-full min-h-[46px] px-3.5 py-2 pl-10 rounded-2xl text-xs sm:text-sm bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 focus:ring-4 focus:ring-emerald-600/10 transition-all"
-                        />
-                        <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                        كلمة المرور
-                      </label>
-                      <div className="relative">
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          required
-                          value={userPassword}
-                          onChange={(e) => {
-                            setUserPassword(e.target.value);
-                            if (errorMessage) setErrorMessage('');
-                          }}
-                          placeholder="أدخل كلمة المرور..."
-                          className="w-full min-h-[46px] px-3.5 py-2 pl-16 rounded-2xl text-xs sm:text-sm bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 focus:ring-4 focus:ring-emerald-600/10 transition-all"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((prev) => !prev)}
-                          className="absolute left-9 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                        >
-                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                        <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
-                    </div>
-
-                    <motion.button
-                      type="submit"
-                      disabled={busy}
-                      whileHover={prefersReducedMotion || busy ? undefined : { scale: 1.01 }}
-                      whileTap={prefersReducedMotion || busy ? undefined : { scale: 0.985 }}
-                      className="w-full min-h-[48px] py-3 px-5 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-700/20 transition-all disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      {isLoading ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>جاري تسجيل الدخول...</span>
-                        </>
-                      ) : (
-                        <>
-                          <LogIn className="w-4 h-4" />
-                          <span>تسجيل الدخول</span>
-                        </>
-                      )}
-                    </motion.button>
-                  </motion.form>
-                )}
-
-                {/* TAB 2: User Sign Up Form */}
-                {activeTab === 'signup' && (
-                  <motion.form variants={itemVariants} onSubmit={handleUserSignUp} className="space-y-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        الاسم الكريم
-                      </label>
-                      <div className="relative">
-                        <input
-                          type="text"
-                          required
-                          value={userName}
-                          onChange={(e) => {
-                            setUserName(e.target.value);
-                            if (errorMessage) setErrorMessage('');
-                          }}
-                          placeholder="الاسم ثلاثي أو اللقب"
-                          className="w-full min-h-[44px] px-3.5 py-2 pl-10 rounded-2xl text-xs sm:text-sm bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 focus:ring-4 focus:ring-emerald-600/10 transition-all"
-                        />
-                        <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        البريد الإلكتروني
-                      </label>
-                      <div className="relative">
-                        <input
-                          type="email"
-                          required
-                          dir="ltr"
-                          value={userEmail}
-                          onChange={(e) => {
-                            setUserEmail(e.target.value);
-                            if (errorMessage) setErrorMessage('');
-                          }}
-                          placeholder="name@example.com"
-                          className="w-full min-h-[44px] px-3.5 py-2 pl-10 rounded-2xl text-xs sm:text-sm bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400 focus:ring-4 focus:ring-emerald-600/10 transition-all"
-                        />
-                        <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          كلمة المرور
-                        </label>
-                        <div className="relative">
-                          <input
-                            type={showPassword ? 'text' : 'password'}
-                            required
-                            value={userPassword}
-                            onChange={(e) => {
-                              setUserPassword(e.target.value);
-                              if (errorMessage) setErrorMessage('');
-                            }}
-                            placeholder="6 خانات فأكثر"
-                            className="w-full min-h-[44px] px-3 py-2 pl-9 rounded-2xl text-xs bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword((prev) => !prev)}
-                            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
-                          >
-                            {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          تأكيد كلمة المرور
-                        </label>
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          required
-                          value={confirmPassword}
-                          onChange={(e) => {
-                            setConfirmPassword(e.target.value);
-                            if (errorMessage) setErrorMessage('');
-                          }}
-                          placeholder="أعد إدخالها"
-                          className="w-full min-h-[44px] px-3 py-2 rounded-2xl text-xs bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400"
-                        />
-                      </div>
-                    </div>
-
-                    <motion.button
-                      type="submit"
-                      disabled={busy}
-                      whileHover={prefersReducedMotion || busy ? undefined : { scale: 1.01 }}
-                      whileTap={prefersReducedMotion || busy ? undefined : { scale: 0.985 }}
-                      className="w-full min-h-[48px] mt-2 py-3 px-5 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-700/20 transition-all disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      {isLoading ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>جاري إنشاء الحساب...</span>
-                        </>
-                      ) : (
-                        <>
-                          <UserPlus className="w-4 h-4" />
-                          <span>إنشاء حسابي مجاناً</span>
-                        </>
-                      )}
-                    </motion.button>
-                  </motion.form>
-                )}
-
-                {/* Footer Security Note */}
-                <motion.div variants={itemVariants} className="mt-5 pt-3.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-col items-center gap-1 text-center">
-                  <p className="text-[10px] text-slate-400 dark:text-slate-500">
-                    نظام حماية وتشفير متكامل معتمد لمنصة قرية شها الرقمية
-                  </p>
-                </motion.div>
-              </div>
-            </motion.section>
+      {/* Main Auth Body */}
+      <div className="p-5 sm:p-6 space-y-4">
+        {!isOnline && (
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-3.5 py-2.5 text-xs font-bold text-amber-900 dark:text-amber-200"
+          >
+            <WifiOff className="w-4 h-4 shrink-0" />
+            <span>لا يوجد اتصال بالإنترنت حالياً — يرجى الاتصال لإتمام الدخول.</span>
           </div>
-        </main>
+        )}
 
-        <div style={{ paddingBottom: 'env(safe-area-inset-bottom)' }} />
-      </motion.div>
-    </AnimatePresence>
+        {/* Brute-Force Lockout Banner */}
+        {lockSeconds > 0 && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/45 border border-rose-200 dark:border-rose-800/60 px-3.5 py-3 text-xs text-rose-800 dark:text-rose-200"
+          >
+            <Clock className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+            <div className="space-y-0.5">
+              <div className="font-black">حماية الدخول المفعّلة (قفل مؤقت)</div>
+              <div className="text-[11px] opacity-90">
+                يمكنك المحاولة مجدداً بعد <strong className="tabular-nums">{formatLockoutCountdown(lockSeconds)}</strong> أو استخدام استعادة كلمة المرور.
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Error Alert */}
+        {errorMessage && lockSeconds === 0 && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 px-3.5 py-2.5 text-xs font-bold text-rose-800 dark:text-rose-200"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        {/* Success Alert */}
+        {successMessage && (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-3.5 py-3 text-xs font-bold text-emerald-900 dark:text-emerald-200"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+            <span>{successMessage}</span>
+          </div>
+        )}
+
+        {/* Primary Google One-Tap Button (Sign In & Sign Up) */}
+        {activeTab !== 'reset' && (
+          <>
+            <button
+              type="button"
+              onClick={() => void handleGoogleAuth()}
+              disabled={isGoogleLoading || isLoading || !isOnline}
+              className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs sm:text-sm font-black shadow-xs flex items-center justify-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60"
+            >
+              {isGoogleLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+              ) : (
+                <GoogleMark className="w-4.5 h-4.5" />
+              )}
+              <span>المتابعة السريعة بحساب جوجل</span>
+            </button>
+
+            <div className="relative flex items-center py-0.5">
+              <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
+              <span className="px-3 text-[11px] font-bold text-slate-400">أو بالبريد الإلكتروني</span>
+              <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
+            </div>
+          </>
+        )}
+
+        {/* ==================== TAB 1: SIGN IN ==================== */}
+        {activeTab === 'signin' && (
+          <form onSubmit={(e) => void handleSignIn(e)} className="space-y-3.5" noValidate>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-black text-slate-600 dark:text-slate-300 px-1">
+                البريد الإلكتروني
+              </label>
+              <div className="relative">
+                <input
+                  type="email"
+                  autoComplete="email"
+                  dir="ltr"
+                  value={userEmail}
+                  onChange={(e) => setUserEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full min-h-[46px] pl-4 pr-10 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-600 text-left"
+                />
+                <Mail className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <label className="text-[11px] font-black text-slate-600 dark:text-slate-300">
+                  كلمة المرور
+                </label>
+                <button
+                  type="button"
+                  onClick={() => switchTab('reset')}
+                  className="text-[11px] font-black text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                >
+                  نسيت كلمة المرور؟
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={userPassword}
+                  onChange={(e) => setUserPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full min-h-[46px] pl-11 pr-10 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-600"
+                />
+                <Lock className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                  className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 absolute left-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isLoading || isGoogleLoading || lockSeconds > 0 || !isOnline}
+              className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-gradient-to-l from-emerald-800 via-emerald-700 to-teal-700 hover:from-emerald-900 hover:to-teal-800 text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-950/20 flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-55"
+            >
+              {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
+              <span>دخول آمن إلى شها ون</span>
+            </button>
+          </form>
+        )}
+
+        {/* ==================== TAB 2: SIGN UP ==================== */}
+        {activeTab === 'signup' && (
+          <form onSubmit={(e) => void handleSignUp(e)} className="space-y-3" noValidate>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-black text-slate-600 dark:text-slate-300 px-1">
+                الاسم الكامل
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  autoComplete="name"
+                  value={userName}
+                  onChange={(e) => setUserName(e.target.value)}
+                  placeholder="مثال: أحمد محمود"
+                  className="w-full min-h-[46px] pl-4 pr-10 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-600"
+                />
+                <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-black text-slate-600 dark:text-slate-300 px-1">
+                البريد الإلكتروني
+              </label>
+              <div className="relative">
+                <input
+                  type="email"
+                  autoComplete="email"
+                  dir="ltr"
+                  value={userEmail}
+                  onChange={(e) => setUserEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full min-h-[46px] pl-4 pr-10 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-600 text-left"
+                />
+                <Mail className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-black text-slate-600 dark:text-slate-300 px-1">
+                كلمة المرور (8 أحرف على الأقل)
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  value={userPassword}
+                  onChange={(e) => setUserPassword(e.target.value)}
+                  placeholder="اختر كلمة مرور قوية"
+                  className="w-full min-h-[46px] pl-11 pr-10 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-600"
+                />
+                <Lock className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                  className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 absolute left-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+
+              {/* Live OWASP Password Strength Meter */}
+              {userPassword.length > 0 && (
+                <div className="space-y-1.5 pt-0.5 px-1">
+                  <div className="flex items-center justify-between text-[10.5px] font-bold">
+                    <span className="text-slate-500">قوة كلمة المرور</span>
+                    <span
+                      className={
+                        strength.score >= 3
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : strength.score === 2
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                      }
+                    >
+                      {strength.labelAr}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {[1, 2, 3, 4].map((step) => (
+                      <div
+                        key={step}
+                        className={`h-1.5 rounded-full transition-colors ${
+                          strength.score >= step ? strength.colorClass : 'bg-slate-200 dark:bg-slate-800'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px]">
+                    {[
+                      { ok: strength.checks.minLength, label: '8+ أحرف' },
+                      { ok: strength.checks.hasLetter, label: 'حروف' },
+                      { ok: strength.checks.hasNumber, label: 'أرقام' },
+                      { ok: strength.checks.hasMixedOrSymbol, label: 'رمز أو حرف كبير' }
+                    ].map((c) => (
+                      <span
+                        key={c.label}
+                        className={`px-2 py-0.5 rounded-full font-bold ${
+                          c.ok
+                            ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {c.ok ? '✓ ' : ''}
+                        {c.label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-black text-slate-600 dark:text-slate-300 px-1">
+                تأكيد كلمة المرور
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="أعد كتابة كلمة المرور"
+                  className="w-full min-h-[46px] pl-4 pr-10 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-600"
+                />
+                <KeyRound className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isLoading || isGoogleLoading || !isOnline}
+              className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-gradient-to-l from-emerald-800 via-emerald-700 to-teal-700 hover:from-emerald-900 hover:to-teal-800 text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-950/20 flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-55"
+            >
+              {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
+              <span>إنشاء الحساب وإرسال رابط التوثيق</span>
+            </button>
+          </form>
+        )}
+
+        {/* ==================== TAB 3: PASSWORD RECOVERY ==================== */}
+        {activeTab === 'reset' && (
+          <form onSubmit={(e) => void handlePasswordReset(e)} className="space-y-3.5" noValidate>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-black text-slate-600 dark:text-slate-300 px-1">
+                البريد الإلكتروني المسجل
+              </label>
+              <div className="relative">
+                <input
+                  type="email"
+                  autoComplete="email"
+                  dir="ltr"
+                  value={userEmail}
+                  onChange={(e) => setUserEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full min-h-[46px] pl-4 pr-10 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-600 text-left"
+                />
+                <Mail className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isLoading || resetCooldown > 0 || !isOnline}
+              className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-gradient-to-l from-emerald-800 via-emerald-700 to-teal-700 hover:from-emerald-900 hover:to-teal-800 text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-950/20 flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-55"
+            >
+              {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
+              <span>
+                {resetCooldown > 0
+                  ? `إعادة الإرسال بعد ${resetCooldown} ثانية`
+                  : 'إرسال رابط استعادة كلمة المرور'}
+              </span>
+            </button>
+          </form>
+        )}
+
+        {/* Security Assurance Footer */}
+        <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1.5 font-bold">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span>جلسة محمية بتشفير Firebase ودرع ضد التخمين</span>
+          </span>
+          {!isStandalone && !isInstalled && isInstallable && (
+            <button
+              type="button"
+              onClick={() => void installApp()}
+              className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-black hover:underline shrink-0 cursor-pointer"
+            >
+              <Download className="w-3 h-3" />
+              <span>تثبيت</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  if (variant === 'page') {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center p-4 bg-slate-50 dark:bg-slate-950">
+        {cardBody}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="بوابة تسجيل الدخول وحساب شها ون"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-md animate-reveal-up"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isLoading && !isGoogleLoading) {
+          onClose();
+        }
+      }}
+    >
+      {cardBody}
+    </div>
   );
 };
 

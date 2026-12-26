@@ -58,12 +58,42 @@ service cloud.firestore {
     }
 
     function isValidListing(data) {
-      return data.keys().size() <= 50 &&
+      return data.keys().hasOnly([
+               'id', 'categoryId', 'subcategoryId', 'name', 'titleOrSpecialty', 'description',
+               'phone', 'secondaryPhone', 'whatsapp', 'address', 'area', 'workingHours',
+               'googleMapsUrl', 'facebookUrl', 'websiteUrl', 'imageUrl', 'gallery', 'coverImage',
+               'tags', 'services', 'products', 'priceRange', 'deliveryAvailable', 'cashbackPercent',
+               'isVerified', 'isFeatured', 'status', 'verificationBadges', 'ownerUserId', 'claimStatus',
+               'viewsCount', 'callsCount', 'sharesCount', 'qrScansCount', 'rating', 'ratingsCount',
+               'createdAt', 'updatedAt'
+             ]) &&
              data.categoryId is string && data.categoryId.size() <= 50 &&
-             data.name is string && data.name.size() <= 150 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
              data.phone is string && data.phone.size() <= 30 &&
              data.address is string && data.address.size() <= 300 &&
-             data.status in ['active', 'hidden'];
+             data.status in ['active', 'hidden'] &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+             (!('subcategoryId' in data) || (data.subcategoryId is string && data.subcategoryId.size() <= 80)) &&
+             (!('titleOrSpecialty' in data) || (data.titleOrSpecialty is string && data.titleOrSpecialty.size() <= 150)) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+             (!('secondaryPhone' in data) || (data.secondaryPhone is string && data.secondaryPhone.size() <= 30)) &&
+             (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 30)) &&
+             (!('area' in data) || (data.area is string && data.area.size() <= 120)) &&
+             (!('workingHours' in data) || (data.workingHours is string && data.workingHours.size() <= 200)) &&
+             (!('googleMapsUrl' in data) || (data.googleMapsUrl is string && data.googleMapsUrl.size() <= 500)) &&
+             (!('facebookUrl' in data) || (data.facebookUrl is string && data.facebookUrl.size() <= 500)) &&
+             (!('websiteUrl' in data) || (data.websiteUrl is string && data.websiteUrl.size() <= 500)) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 400000)) &&
+             (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 400000)) &&
+             (!('gallery' in data) || (data.gallery is list && data.gallery.size() <= 15)) &&
+             (!('tags' in data) || (data.tags is list && data.tags.size() <= 20)) &&
+             (!('services' in data) || (data.services is list && data.services.size() <= 50)) &&
+             (!('products' in data) || (data.products is list && data.products.size() <= 100)) &&
+             (!('priceRange' in data) || (data.priceRange is string && data.priceRange.size() <= 60)) &&
+             (!('deliveryAvailable' in data) || data.deliveryAvailable is bool) &&
+             (!('cashbackPercent' in data) || (data.cashbackPercent is number && data.cashbackPercent >= 0 && data.cashbackPercent <= 50)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
     }
 
     function isValidBloodDonor(data) {
@@ -73,14 +103,14 @@ service cloud.firestore {
              data.phone is string && data.phone.size() <= 30 &&
              data.isAvailable is bool &&
              data.consentGiven == true &&
+             data.userId is string && data.userId == request.auth.uid &&
              (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
              (!('showPhonePublicly' in data) || data.showPhonePublicly is bool) &&
              (!('area' in data) || (data.area is string && data.area.size() <= 120)) &&
              (!('lastDonatedDate' in data) || (data.lastDonatedDate is string && data.lastDonatedDate.size() <= 40)) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
              (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40)) &&
-             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40)) &&
-             (!('userId' in data) || data.userId == request.auth.uid);
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
     }
 
     function isValidBloodRequest(data) {
@@ -117,7 +147,8 @@ service cloud.firestore {
 
     function isValidReport(data) {
       return data.keys().hasOnly(['id', 'listingId', 'listingName', 'reportType', 'details', 'contactPhone', 'status', 'createdAt']) &&
-             data.listingId is string && data.listingId.size() <= 100 &&
+             data.listingId is string && isValidId(data.listingId) &&
+             exists(/databases/$(database)/documents/listings/$(data.listingId)) &&
              data.reportType is string && data.reportType.size() <= 50 &&
              data.details is string && data.details.size() <= 600 &&
              data.status == 'pending' &&
@@ -129,12 +160,13 @@ service cloud.firestore {
 
     function isValidReview(data) {
       return data.keys().hasOnly(['id', 'listingId', 'userName', 'userId', 'rating', 'comment', 'status', 'createdAt']) &&
-             data.listingId is string && data.listingId.size() <= 100 &&
+             data.listingId is string && isValidId(data.listingId) &&
+             exists(/databases/$(database)/documents/listings/$(data.listingId)) &&
              data.userName is string && data.userName.size() <= 100 &&
              data.userId is string && data.userId == request.auth.uid &&
              data.rating is number && data.rating >= 1 && data.rating <= 5 &&
              data.comment is string && data.comment.size() <= 500 &&
-             data.status in ['pending', 'approved'] &&
+             (isAdmin() ? data.status in ['pending', 'approved'] : data.status == 'pending') &&
              (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
              (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40));
     }
@@ -168,6 +200,7 @@ service cloud.firestore {
              data.senderName is string && data.senderName.size() <= 120 &&
              data.senderPhone is string && data.senderPhone.size() <= 30 &&
              data.message is string && data.message.size() <= 2000 &&
+             data.userId is string && data.userId == request.auth.uid &&
              (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
              (!('senderEmail' in data) || (data.senderEmail is string && data.senderEmail.size() <= 160)) &&
              (!('topic' in data) || (data.topic is string && data.topic.size() <= 40)) &&
@@ -175,8 +208,7 @@ service cloud.firestore {
              (!('status' in data) || data.status == 'new') &&
              (!('isRead' in data) || data.isRead == false) &&
              (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40)) &&
-             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40)) &&
-             (!('userId' in data) || data.userId == request.auth.uid);
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
     }
 
     function isValidSuggestion(data) {
@@ -200,6 +232,7 @@ service cloud.firestore {
              data.contactPhone is string && data.contactPhone.size() <= 30 &&
              data.description is string && data.description.size() <= 1000 &&
              data.urgency in ['critical', 'high', 'normal'] &&
+             data.userId is string && data.userId == request.auth.uid &&
              (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
              (!('requestType' in data) || (data.requestType is string && data.requestType.size() <= 30)) &&
              (!('beneficiaryName' in data) || (data.beneficiaryName is string && data.beneficiaryName.size() <= 120)) &&
@@ -210,7 +243,6 @@ service cloud.firestore {
              (!('documents' in data) || (data.documents is list && data.documents.size() <= 10)) &&
              (!('isPubliclyVisible' in data) || data.isPubliclyVisible is bool) &&
              (!('applicantUserId' in data) || data.applicantUserId == request.auth.uid) &&
-             (!('userId' in data) || data.userId == request.auth.uid) &&
              (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40)) &&
              (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
     }
@@ -223,6 +255,8 @@ service cloud.firestore {
              data.area is string && data.area.size() <= 120 &&
              data.isPublic is bool && data.isAnonymous is bool &&
              data.status in ['available', 'paused', 'fulfilled'] &&
+             (!(data.isPublic == true && (data.isAnonymous == true || data.get('safeContactMethod', '') == 'via_admin')) ||
+              ((!('phone' in data) || data.phone == '') && (!('whatsapp' in data) || data.whatsapp == ''))) &&
              (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
              (!('donorType' in data) || (data.donorType is string && data.donorType.size() <= 30)) &&
              (!('safeContactMethod' in data) || (data.safeContactMethod is string && data.safeContactMethod.size() <= 30)) &&
@@ -235,7 +269,8 @@ service cloud.firestore {
 
     function isValidClaim(data) {
       return data.keys().hasOnly(['id', 'listingId', 'listingName', 'ownerName', 'contactPhone', 'proofNotes', 'applicantUserId', 'status', 'createdAt', 'updatedAt']) &&
-             data.listingId is string && data.listingId.size() <= 100 &&
+             data.listingId is string && isValidId(data.listingId) &&
+             exists(/databases/$(database)/documents/listings/$(data.listingId)) &&
              data.listingName is string && data.listingName.size() <= 150 &&
              data.ownerName is string && data.ownerName.size() <= 120 &&
              data.contactPhone is string && data.contactPhone.size() <= 30 &&
@@ -398,7 +433,7 @@ service cloud.firestore {
              (!('walletEntries' in data) || (data.walletEntries is list && data.walletEntries.size() <= 500)) &&
              (!('monthlyBudget' in data) || (data.monthlyBudget is number && data.monthlyBudget >= 0 && data.monthlyBudget <= 100000000)) &&
              (!('cashbackBalances' in data) || (data.cashbackBalances is list && data.cashbackBalances.size() <= 200)) &&
-             (!('preferences' in data) || data.preferences is map) &&
+             (!('preferences' in data) || (data.preferences is map && data.preferences.keys().size() <= 20)) &&
              (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
     }
 
@@ -462,6 +497,9 @@ service cloud.firestore {
          incoming().get('status', 'active') == existing().get('status', 'active') &&
          incoming().get('verificationBadges', []) == existing().get('verificationBadges', []) &&
          incoming().get('claimStatus', '') == existing().get('claimStatus', '') &&
+         incoming().get('rating', 0) == existing().get('rating', 0) &&
+         incoming().get('ratingsCount', 0) == existing().get('ratingsCount', 0) &&
+         incoming().get('createdAt', '') == existing().get('createdAt', '') &&
          incoming().get('viewsCount', 0) == existing().get('viewsCount', 0) &&
          incoming().get('callsCount', 0) == existing().get('callsCount', 0) &&
          incoming().get('sharesCount', 0) == existing().get('sharesCount', 0) &&
@@ -544,7 +582,7 @@ service cloud.firestore {
     }
 
     match /donors_directory/{donorId} {
-      allow read: if isAdmin() || existing().get('isPublic', false) == true;
+      allow read: if isAdmin() || existing().get('isPublic', false) == true || (isSignedIn() && existing().get('userId', '') == request.auth.uid);
       allow create: if isSignedIn() && isValidId(donorId) && isValidDonorEntry(incoming());
       allow update, delete: if isAdmin() && isValidId(donorId);
     }
@@ -573,6 +611,7 @@ service cloud.firestore {
                        incoming().status == 'pending';
       allow update: if isAdmin() || (
         isValidId(suggestionId) && isSignedIn() &&
+        !(request.auth.uid in existing().get('votedUsers', [])) &&
         incoming().diff(existing()).affectedKeys().hasOnly(['upvotes', 'votedUsers']) &&
         incoming().get('votedUsers', []) is list &&
         incoming().get('votedUsers', []).size() <= 5000 &&
@@ -626,7 +665,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Community Q&A (Ask the Village) — append-only answer validation & immutable author/createdAt
+    // Community Q&A (Ask the Village) — exact prefix append-only answer validation & immutable author/createdAt
     match /village_questions/{questionId} {
       allow read: if true;
       allow create: if isSignedIn() && isValidId(questionId) &&
@@ -635,32 +674,33 @@ service cloud.firestore {
                        incoming().status == 'open';
       allow update: if isValidId(questionId) && (
         isAdmin() ||
-        (isSignedIn() && existing().authorId == request.auth.uid &&
-         incoming().authorId == existing().authorId &&
-         incoming().createdAt == existing().createdAt &&
-         incoming().answers == existing().answers &&
+        (isSignedIn() && existing().get('authorId', '') == request.auth.uid &&
+         incoming().authorId == existing().get('authorId', '') &&
+         incoming().createdAt == existing().get('createdAt', '') &&
+         incoming().answers == existing().get('answers', []) &&
          isValidVillageQuestion(incoming())) ||
         (isSignedIn() &&
+         existing().get('status', '') == 'open' &&
          incoming().diff(existing()).affectedKeys().hasOnly(['answers']) &&
          incoming().answers is list &&
-         incoming().answers.size() == existing().answers.size() + 1 &&
+         incoming().answers.size() == existing().get('answers', []).size() + 1 &&
          incoming().answers.size() <= 100 &&
-         incoming().answers.hasAll(existing().answers) &&
-         incoming().answers[existing().answers.size()] is map &&
-         incoming().answers[existing().answers.size()].keys().hasOnly(['id', 'authorId', 'authorName', 'body', 'upvotes', 'isOfficial', 'createdAt']) &&
-         (!('id' in incoming().answers[existing().answers.size()]) || (incoming().answers[existing().answers.size()].id is string && incoming().answers[existing().answers.size()].id.size() <= 128)) &&
-         incoming().answers[existing().answers.size()].get('authorId', '') == request.auth.uid &&
-         incoming().answers[existing().answers.size()].get('authorName', '') is string &&
-         incoming().answers[existing().answers.size()].get('authorName', '').size() <= 120 &&
-         incoming().answers[existing().answers.size()].get('upvotes', -1) == 0 &&
-         incoming().answers[existing().answers.size()].get('isOfficial', false) == false &&
-         incoming().answers[existing().answers.size()].get('body', '') is string &&
-         incoming().answers[existing().answers.size()].get('body', '').size() >= 1 &&
-         incoming().answers[existing().answers.size()].get('body', '').size() <= 1000 &&
-         incoming().answers[existing().answers.size()].get('createdAt', '') is string &&
-         incoming().answers[existing().answers.size()].get('createdAt', '').size() <= 40)
+         incoming().answers[0:existing().get('answers', []).size()] == existing().get('answers', []) &&
+         incoming().answers[existing().get('answers', []).size()] is map &&
+         incoming().answers[existing().get('answers', []).size()].keys().hasOnly(['id', 'authorId', 'authorName', 'body', 'upvotes', 'isOfficial', 'createdAt']) &&
+         (!('id' in incoming().answers[existing().get('answers', []).size()]) || (incoming().answers[existing().get('answers', []).size()].id is string && incoming().answers[existing().get('answers', []).size()].id.size() <= 128)) &&
+         incoming().answers[existing().get('answers', []).size()].get('authorId', '') == request.auth.uid &&
+         incoming().answers[existing().get('answers', []).size()].get('authorName', '') is string &&
+         incoming().answers[existing().get('answers', []).size()].get('authorName', '').size() <= 120 &&
+         incoming().answers[existing().get('answers', []).size()].get('upvotes', -1) == 0 &&
+         incoming().answers[existing().get('answers', []).size()].get('isOfficial', false) == false &&
+         incoming().answers[existing().get('answers', []).size()].get('body', '') is string &&
+         incoming().answers[existing().get('answers', []).size()].get('body', '').size() >= 1 &&
+         incoming().answers[existing().get('answers', []).size()].get('body', '').size() <= 1000 &&
+         incoming().answers[existing().get('answers', []).size()].get('createdAt', '') is string &&
+         incoming().answers[existing().get('answers', []).size()].get('createdAt', '').size() <= 40)
       );
-      allow delete: if isAdmin() || (isSignedIn() && existing().authorId == request.auth.uid);
+      allow delete: if isAdmin() || (isSignedIn() && existing().get('authorId', '') == request.auth.uid);
     }
 
     // Marketplace (Sell & Swap)
@@ -669,12 +709,12 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(itemId) && isValidMarketplaceItem(incoming()) && incoming().status == 'active';
       allow update: if isValidId(itemId) && (
         isAdmin() ||
-        (isSignedIn() && existing().sellerId == request.auth.uid &&
-         incoming().sellerId == existing().sellerId &&
-         incoming().createdAt == existing().createdAt &&
+        (isSignedIn() && existing().get('sellerId', '') == request.auth.uid &&
+         incoming().sellerId == existing().get('sellerId', '') &&
+         incoming().createdAt == existing().get('createdAt', '') &&
          isValidMarketplaceItem(incoming()))
       );
-      allow delete: if isAdmin() || (isSignedIn() && existing().sellerId == request.auth.uid);
+      allow delete: if isAdmin() || (isSignedIn() && existing().get('sellerId', '') == request.auth.uid);
     }
 
     // Real Estate (Sale & Rent)
@@ -683,12 +723,12 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(listingId) && isValidRealEstate(incoming()) && incoming().status == 'active';
       allow update: if isValidId(listingId) && (
         isAdmin() ||
-        (isSignedIn() && existing().ownerId == request.auth.uid &&
-         incoming().ownerId == existing().ownerId &&
-         incoming().createdAt == existing().createdAt &&
+        (isSignedIn() && existing().get('ownerId', '') == request.auth.uid &&
+         incoming().ownerId == existing().get('ownerId', '') &&
+         incoming().createdAt == existing().get('createdAt', '') &&
          isValidRealEstate(incoming()))
       );
-      allow delete: if isAdmin() || (isSignedIn() && existing().ownerId == request.auth.uid);
+      allow delete: if isAdmin() || (isSignedIn() && existing().get('ownerId', '') == request.auth.uid);
     }
 
     // Jobs (Hiring & Seeking)
@@ -697,12 +737,12 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(jobId) && isValidJobPost(incoming()) && incoming().status == 'active';
       allow update: if isValidId(jobId) && (
         isAdmin() ||
-        (isSignedIn() && existing().posterId == request.auth.uid &&
-         incoming().posterId == existing().posterId &&
-         incoming().createdAt == existing().createdAt &&
+        (isSignedIn() && existing().get('posterId', '') == request.auth.uid &&
+         incoming().posterId == existing().get('posterId', '') &&
+         incoming().createdAt == existing().get('createdAt', '') &&
          isValidJobPost(incoming()))
       );
-      allow delete: if isAdmin() || (isSignedIn() && existing().posterId == request.auth.uid);
+      allow delete: if isAdmin() || (isSignedIn() && existing().get('posterId', '') == request.auth.uid);
     }
 
     // Strictly private per-user hub state (personal wallet, cashback, preferences)
@@ -716,20 +756,20 @@ service cloud.firestore {
     match /platform_orders/{orderId} {
       allow read: if isAdmin() || (
         isSignedIn() && (
-          existing().customerId == request.auth.uid ||
+          existing().get('customerId', '') == request.auth.uid ||
           existing().get('providerOwnerId', '') == request.auth.uid
         )
       );
       allow create: if isSignedIn() && isValidId(orderId) && isValidPlatformOrder(incoming()) && incoming().status == 'new';
       allow update: if isValidId(orderId) && (
         isAdmin() ||
-        (isSignedIn() && existing().customerId == request.auth.uid &&
-         existing().status in ['new', 'accepted'] &&
+        (isSignedIn() && existing().get('customerId', '') == request.auth.uid &&
+         existing().get('status', '') in ['new', 'accepted'] &&
          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
          incoming().status == 'cancelled' &&
          incoming().updatedAt is string && incoming().updatedAt.size() <= 40) ||
         (isSignedIn() && existing().get('providerOwnerId', '') == request.auth.uid &&
-         existing().status in ['new', 'accepted', 'preparing', 'on_the_way'] &&
+         existing().get('status', '') in ['new', 'accepted', 'preparing', 'on_the_way'] &&
          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
          incoming().status in ['accepted', 'preparing', 'on_the_way', 'completed', 'cancelled'] &&
          incoming().updatedAt is string && incoming().updatedAt.size() <= 40)
@@ -741,39 +781,49 @@ service cloud.firestore {
     match /doctor_bookings/{bookingId} {
       allow read: if isAdmin() || (
         isSignedIn() && (
-          existing().patientId == request.auth.uid ||
+          existing().get('patientId', '') == request.auth.uid ||
           existing().get('doctorOwnerId', '') == request.auth.uid
         )
       );
       allow create: if isSignedIn() && isValidId(bookingId) && isValidDoctorBooking(incoming()) && incoming().status == 'waiting';
       allow update: if isValidId(bookingId) && (
         isAdmin() ||
-        (isSignedIn() && existing().patientId == request.auth.uid &&
-         existing().status in ['waiting', 'confirmed'] &&
+        (isSignedIn() && existing().get('patientId', '') == request.auth.uid &&
+         existing().get('status', '') in ['waiting', 'confirmed'] &&
          incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
          incoming().status == 'cancelled') ||
         (isSignedIn() && existing().get('doctorOwnerId', '') == request.auth.uid &&
-         existing().status in ['waiting', 'confirmed', 'in_consultation'] &&
+         existing().get('status', '') in ['waiting', 'confirmed', 'in_consultation'] &&
          incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
          incoming().status in ['confirmed', 'in_consultation', 'completed', 'cancelled'])
       );
       allow delete: if isAdmin() && isValidId(bookingId);
     }
 
-    // Private direct chats (strictly participant-scoped + admin for admin support threads)
+    // Private direct chats (strictly participant-scoped + null-safe get + prefix-bound create)
     match /private_chats/{threadId} {
-      allow read: if isSignedIn() && (
-        request.auth.uid in existing().participants ||
-        (existing().partnerType == 'admin' && isAdmin())
+      allow get: if isSignedIn() && (
+        resource == null
+          ? threadId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')
+          : (request.auth.uid in existing().get('participants', []) ||
+             (existing().get('partnerType', '') == 'admin' && isAdmin()))
       );
-      allow create: if isSignedIn() && isValidId(threadId) && isValidChatThread(incoming());
+      allow list: if isSignedIn() && (
+        request.auth.uid in resource.data.participants ||
+        (resource.data.partnerType == 'admin' && isAdmin())
+      );
+      allow create: if isSignedIn() && isValidId(threadId) &&
+        threadId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$') &&
+        isValidChatThread(incoming());
       allow update: if isSignedIn() && isValidId(threadId) && (
-        (request.auth.uid in existing().participants &&
+        (request.auth.uid in existing().get('participants', []) &&
          incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt']) &&
          incoming().updatedAt is string && incoming().updatedAt.size() <= 40 &&
          (!('lastMessage' in incoming()) || (incoming().lastMessage is string && incoming().lastMessage.size() <= 300))) ||
-        (existing().partnerType == 'admin' && isAdmin() &&
-         incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt']))
+        (existing().get('partnerType', '') == 'admin' && isAdmin() &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt']) &&
+         incoming().updatedAt is string && incoming().updatedAt.size() <= 40 &&
+         (!('lastMessage' in incoming()) || (incoming().lastMessage is string && incoming().lastMessage.size() <= 300)))
       );
       allow delete: if isAdmin() && isValidId(threadId);
 
@@ -1011,8 +1061,53 @@ service cloud.firestore {
           subcollection in ['items', 'clients', 'records', 'ledger', 'debts', 'suppliers', 'staff'];
         allow create, update: if isSignedIn() && request.auth.uid == ownerId && isValidId(ownerId) && isValidId(docId) &&
           subcollection in ['items', 'clients', 'records', 'ledger', 'debts', 'suppliers', 'staff'] &&
-          incoming().keys().size() <= 30;
+          incoming().keys().size() <= 30 &&
+          (!('id' in incoming()) || (incoming().id is string && incoming().id.size() <= 128)) &&
+          (!('name' in incoming()) || (incoming().name is string && incoming().name.size() <= 200)) &&
+          (!('title' in incoming()) || (incoming().title is string && incoming().title.size() <= 200)) &&
+          (!('notes' in incoming()) || (incoming().notes is string && incoming().notes.size() <= 2000)) &&
+          (!('createdAt' in incoming()) || (incoming().createdAt is string && incoming().createdAt.size() <= 40)) &&
+          (!('updatedAt' in incoming()) || (incoming().updatedAt is string && incoming().updatedAt.size() <= 40));
       }
+    }
+
+    // Strictly owner-isolated device & active session registry for remote sign-out
+    match /user_sessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId) && (
+        resource == null
+          ? sessionId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')
+          : existing().get('uid', '') == request.auth.uid
+      );
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn() &&
+        isValidId(sessionId) &&
+        incoming().keys().hasOnly(['id', 'uid', 'deviceId', 'deviceLabel', 'platform', 'authProvider', 'isRevoked', 'createdAt', 'lastActiveAt']) &&
+        incoming().uid is string && incoming().uid == request.auth.uid &&
+        incoming().deviceId is string && isValidId(incoming().deviceId) &&
+        sessionId == request.auth.uid + '_' + incoming().deviceId &&
+        incoming().id is string && incoming().id == sessionId &&
+        incoming().deviceLabel is string && incoming().deviceLabel.size() >= 1 && incoming().deviceLabel.size() <= 120 &&
+        incoming().platform in ['android', 'ios', 'desktop', 'web'] &&
+        incoming().authProvider is string && incoming().authProvider.size() >= 1 && incoming().authProvider.size() <= 50 &&
+        incoming().isRevoked is bool && incoming().isRevoked == false &&
+        incoming().createdAt is string && incoming().createdAt.size() <= 40 &&
+        incoming().lastActiveAt is string && incoming().lastActiveAt.size() <= 40;
+      allow update: if isSignedIn() &&
+        isValidId(sessionId) &&
+        resource != null &&
+        existing().get('uid', '') == request.auth.uid &&
+        incoming().keys().hasOnly(['id', 'uid', 'deviceId', 'deviceLabel', 'platform', 'authProvider', 'isRevoked', 'createdAt', 'lastActiveAt']) &&
+        incoming().uid == existing().get('uid', '') &&
+        incoming().deviceId == existing().get('deviceId', '') &&
+        incoming().id == existing().get('id', '') &&
+        incoming().createdAt == existing().get('createdAt', '') &&
+        incoming().deviceLabel is string && incoming().deviceLabel.size() >= 1 && incoming().deviceLabel.size() <= 120 &&
+        incoming().platform in ['android', 'ios', 'desktop', 'web'] &&
+        incoming().authProvider is string && incoming().authProvider.size() >= 1 && incoming().authProvider.size() <= 50 &&
+        incoming().isRevoked is bool &&
+        incoming().lastActiveAt is string && incoming().lastActiveAt.size() <= 40;
+      allow delete: if isSignedIn() && isValidId(sessionId) &&
+        resource != null && existing().get('uid', '') == request.auth.uid;
     }
   }
 }

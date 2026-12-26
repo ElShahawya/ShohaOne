@@ -14,7 +14,32 @@ import {
   where
 } from 'firebase/firestore';
 import { User, onAuthStateChanged } from 'firebase/auth';
-import { db, auth, loginWithGoogle, completeGoogleRedirect, loginWithEmailPassword, registerWithEmailPassword, logoutUser, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  db,
+  auth,
+  loginWithGoogle,
+  completeGoogleRedirect,
+  loginWithEmailPassword,
+  registerWithEmailPassword,
+  sendAccountPasswordReset,
+  sendAccountEmailVerification,
+  logoutUser,
+  handleFirestoreError,
+  OperationType
+} from '../lib/firebase';
+import {
+  checkAuthLockout,
+  recordFailedAuthAttempt,
+  clearAuthAttempts,
+  checkPasswordResetCooldown,
+  markPasswordResetSent,
+  formatLockoutCountdown
+} from '../utils/authSecurity';
+import {
+  registerCurrentDeviceSession,
+  clearCurrentDeviceSession,
+  watchCurrentDeviceRevocation
+} from '../utils/sessionManager';
 import { apiUrl, fetchWithTimeout, scheduleIdleTask, stripUndefined, withTimeout } from '../lib/net';
 import { isOwnerEmail } from '../lib/security';
 import { offlineQueue } from '../lib/offlineQueue';
@@ -123,8 +148,10 @@ interface DirectoryContextType {
 
   // Actions
   signInWithGoogle: () => Promise<GoogleSignInResult>;
-  signInWithEmail: (email: string, pass: string) => Promise<{ success: boolean; error?: string; user?: User }>;
+  signInWithEmail: (email: string, pass: string) => Promise<{ success: boolean; error?: string; user?: User; lockedSeconds?: number }>;
   signUpWithEmail: (email: string, pass: string, name: string) => Promise<{ success: boolean; error?: string; user?: User }>;
+  sendPasswordReset: (email: string) => Promise<{ success: boolean; error?: string; cooldownSeconds?: number }>;
+  sendVerificationEmail: () => Promise<{ success: boolean; error?: string }>;
   signOut: () => Promise<void>;
   adminLogin: (password: string) => Promise<{ success: boolean; mustChangePassword?: boolean; error?: string }>;
   adminLogout: () => void;
@@ -615,9 +642,34 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
+    let unsubscribeSessionWatch: (() => void) | null = null;
+
     const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (unsubscribeSessionWatch) {
+        unsubscribeSessionWatch();
+        unsubscribeSessionWatch = null;
+      }
+
       setCurrentUser(user);
       setIsInitializing(false);
+
+      if (user?.uid) {
+        let cancelled = false;
+        let innerUnsub: (() => void) | null = null;
+        void registerCurrentDeviceSession(user).then(() => {
+          if (cancelled) return;
+          innerUnsub = watchCurrentDeviceRevocation(user.uid, () => {
+            void logoutUser().catch(() => {});
+          });
+        });
+        unsubscribeSessionWatch = () => {
+          cancelled = true;
+          if (innerUnsub) {
+            innerUnsub();
+            innerUnsub = null;
+          }
+        };
+      }
 
       if (!user?.email) {
         setUserBanStatus(null);
@@ -665,7 +717,10 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       })();
     });
 
-    return () => unsubscribe();
+    return () => {
+      if (unsubscribeSessionWatch) unsubscribeSessionWatch();
+      unsubscribe();
+    };
   }, []);
 
   // Validate admin token on startup and fetch permissions
@@ -1284,20 +1339,47 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return { user, isAdmin };
   };
 
-  const signInWithEmailAction = async (email: string, pass: string): Promise<{ success: boolean; error?: string; user?: User }> => {
+  const signInWithEmailAction = async (
+    email: string,
+    pass: string
+  ): Promise<{ success: boolean; error?: string; user?: User; lockedSeconds?: number }> => {
+    const lock = checkAuthLockout(email);
+    if (!lock.allowed) {
+      return {
+        success: false,
+        lockedSeconds: lock.remainingSeconds,
+        error: `تم إيقاف محاولات الدخول مؤقتاً لحماية الحساب. حاول مجدداً بعد ${formatLockoutCountdown(lock.remainingSeconds)}.`
+      };
+    }
+
     try {
       const user = await loginWithEmailPassword(email, pass);
+      clearAuthAttempts(email);
       setCurrentUser(user);
       await verifyAdminAccess(user);
       return { success: true, user };
     } catch (err) {
-      return { success: false, error: err instanceof Error ? err.message : 'فشل تسجيل الدخول' };
+      const nextLock = recordFailedAuthAttempt(email);
+      const baseMsg = err instanceof Error ? err.message : 'فشل تسجيل الدخول';
+      if (!nextLock.allowed) {
+        return {
+          success: false,
+          lockedSeconds: nextLock.remainingSeconds,
+          error: `تجاوزت الحد المسموح من المحاولات. تم تفعيل الحماية لمدة ${formatLockoutCountdown(nextLock.remainingSeconds)}.`
+        };
+      }
+      const hint =
+        nextLock.attemptsLeftBeforeLock <= 2 && nextLock.attemptsLeftBeforeLock > 0
+          ? ` (متبقي ${nextLock.attemptsLeftBeforeLock} محاولة قبل القفل المؤقت)`
+          : '';
+      return { success: false, error: `${baseMsg}${hint}` };
     }
   };
 
   const signUpWithEmailAction = async (email: string, pass: string, name: string): Promise<{ success: boolean; error?: string; user?: User }> => {
     try {
       const user = await registerWithEmailPassword(email, pass, name);
+      clearAuthAttempts(email);
       setCurrentUser(user);
       await verifyAdminAccess(user);
       return { success: true, user };
@@ -1306,8 +1388,41 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
+  const sendPasswordResetAction = async (
+    email: string
+  ): Promise<{ success: boolean; error?: string; cooldownSeconds?: number }> => {
+    const cd = checkPasswordResetCooldown(email);
+    if (!cd.allowed) {
+      return {
+        success: false,
+        cooldownSeconds: cd.remainingSeconds,
+        error: `تم إرسال رابط الاستعادة بالفعل. يمكنك طلب رابط جديد بعد ${cd.remainingSeconds} ثانية.`
+      };
+    }
+    try {
+      await sendAccountPasswordReset(email);
+      markPasswordResetSent(email, 60);
+      return { success: true, cooldownSeconds: 60 };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'تعذر إرسال رابط استعادة كلمة المرور' };
+    }
+  };
+
+  const sendVerificationEmailAction = async (): Promise<{ success: boolean; error?: string }> => {
+    try {
+      await sendAccountEmailVerification();
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'تعذر إرسال رابط تأكيد البريد الإلكتروني' };
+    }
+  };
+
   const signOutAction = async () => {
+    const currentUid = currentUser?.uid;
     const currentEmail = currentUser?.email?.toLowerCase().trim();
+    if (currentUid) {
+      await clearCurrentDeviceSession(currentUid);
+    }
     await logoutUser();
     setUserBanStatus(null);
     if (currentEmail && adminSession?.email?.toLowerCase().trim() === currentEmail) {
@@ -1568,13 +1683,14 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const registerBloodDonor = async (donor: Omit<BloodDonor, 'id' | 'createdAt'>) => {
     if (userBanStatus?.isBanned) {
-      alert(`عذراً، هذا الحساب محظور حالياً بسبب: ${userBanStatus.banReason || 'مخالفة الشروط'}`);
+      reportError(`عذراً، هذا الحساب محظور حالياً بسبب: ${userBanStatus.banReason || 'مخالفة الشروط'}`);
       return false;
     }
 
     const id = 'donor_' + Date.now();
     const newDonor: BloodDonor = {
       ...donor,
+      ...(currentUser?.uid ? { userId: currentUser.uid } : {}),
       id,
       createdAt: new Date().toISOString()
     };
@@ -1598,7 +1714,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const submitBloodRequest = async (request: Omit<BloodRequest, 'id' | 'status' | 'createdAt'>) => {
     if (userBanStatus?.isBanned) {
-      alert(`عذراً، هذا الحساب محظور حالياً من إرسال نداءات الدم بسبب: ${userBanStatus.banReason || 'مخالفة الشروط'}`);
+      reportError(`عذراً، هذا الحساب محظور حالياً من إرسال نداءات الدم بسبب: ${userBanStatus.banReason || 'مخالفة الشروط'}`);
       return false;
     }
 
@@ -1681,6 +1797,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const id = 'aid_' + Date.now();
     const newReq: HumanitarianRequest = {
       ...req,
+      ...(currentUser?.uid ? { userId: currentUser.uid } : {}),
       id,
       status: 'new',
       createdAt: new Date().toISOString(),
@@ -1812,6 +1929,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const id = 'msg_' + Date.now();
     const newMsg: AdminMessage = {
       ...msg,
+      ...(currentUser?.uid ? { userId: currentUser.uid } : {}),
       id,
       status: 'new',
       isRead: false,
@@ -2087,9 +2205,10 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const id = 'sugg_' + Date.now();
     const payload: CommunitySuggestion = {
       ...suggData,
+      ...(currentUser?.uid ? { userId: currentUser.uid } : {}),
       id,
-      upvotes: 1,
-      votedUsers: currentUser?.uid ? [currentUser.uid] : [],
+      upvotes: 0,
+      votedUsers: [],
       status: 'pending',
       createdAt: new Date().toISOString()
     };
@@ -3328,6 +3447,8 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         signInWithGoogle: signInWithGoogleAction,
         signInWithEmail: signInWithEmailAction,
         signUpWithEmail: signUpWithEmailAction,
+        sendPasswordReset: sendPasswordResetAction,
+        sendVerificationEmail: sendVerificationEmailAction,
         signOut: signOutAction,
         adminLogin,
         adminLogout,

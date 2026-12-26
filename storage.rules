@@ -1,0 +1,68 @@
+rules_version = '2';
+
+// SHAHA ONE | شها ون — Firebase Storage Security Rules
+// Strict deny-by-default, MIME allowlist (blocks SVG/HTML XSS uploads), 5MB cap, owner isolation
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Default deny everything
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        firestore.exists(/databases/(default)/documents/config/owner) &&
+        firestore.get(/databases/(default)/documents/config/owner).data.get('email', '') == request.auth.token.email;
+    }
+
+    function isAdmin() {
+      return isOwner() || (
+        isSignedIn() &&
+        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.get('isActive', false) == true &&
+        firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.get('role', '') in ['admin', 'moderator']
+      );
+    }
+
+    // Strict raster image validation (explicitly blocks image/svg+xml and text/html XSS payloads)
+    function isSafeImageUpload() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('^image/(jpeg|jpg|png|webp|gif)$');
+    }
+
+    // User profile avatars & personal attachments (owner-isolated)
+    match /users/{userId}/{allUserFiles=**} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow write: if isSignedIn() && request.auth.uid == userId && isSafeImageUpload();
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    // Private workspace attachments (strictly owner-isolated — even other providers cannot read)
+    match /workspaces/{ownerId}/{allWsFiles=**} {
+      allow read, delete: if isSignedIn() && request.auth.uid == ownerId;
+      allow write: if isSignedIn() && request.auth.uid == ownerId && isSafeImageUpload();
+    }
+
+    // Public directory listings, news, ads, community pages, and sadaqah memorial photos
+    match /public/{folder}/{fileName} {
+      allow read: if folder in ['listings', 'news', 'ads', 'community', 'sadaqah'];
+      allow write, delete: if isAdmin() && (request.method == 'delete' || isSafeImageUpload());
+    }
+
+    // User-submitted pending photos (service requests, marketplace, memorials)
+    match /submissions/{userId}/{fileName} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow write: if isSignedIn() && request.auth.uid == userId && isSafeImageUpload();
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+  }
+}

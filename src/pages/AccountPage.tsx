@@ -32,13 +32,23 @@ import {
   AlertCircle,
   ArrowRight,
   Eye,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Mail,
+  Monitor,
+  KeyRound
 } from 'lucide-react';
 import { useDirectory } from '../context/DirectoryContext';
 import { useCommunityHub } from '../context/CommunityHubContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { getFavoriteIds } from '../utils/favorites';
 import { getSeniorMode, setSeniorMode } from '../utils/seniorMode';
+import {
+  getOrCreateSessionDeviceId,
+  listActiveUserSessions,
+  revokeDeviceSession,
+  revokeOtherDeviceSessions,
+  type UserDeviceSession
+} from '../utils/sessionManager';
 import {
   getPushPermissionState,
   getPushDiagnostics,
@@ -63,6 +73,7 @@ import { goBack, navigateTo } from '../utils/navigation';
 interface AccountPageProps {
   initialTab?: 'profile' | 'notifications' | 'settings';
   onShowToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
+  onOpenAuthModal?: (tab?: 'signin' | 'signup' | 'reset') => void;
 }
 
 type AccountSection = 'overview' | 'activity' | 'notifications' | 'settings';
@@ -90,8 +101,22 @@ const QUICK_REMINDER_PRESETS = [
   'تذكير بدعاء الصدقة الجارية'
 ];
 
-export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile', onShowToast }) => {
-  const { currentUser, isAdmin, listings, theme, toggleTheme, signInWithGoogle, signOut } = useDirectory();
+export const AccountPage: React.FC<AccountPageProps> = ({
+  initialTab = 'profile',
+  onShowToast,
+  onOpenAuthModal
+}) => {
+  const {
+    currentUser,
+    isAdmin,
+    listings,
+    theme,
+    toggleTheme,
+    signInWithGoogle,
+    sendPasswordReset,
+    sendVerificationEmail,
+    signOut
+  } = useDirectory();
   const {
     notifications,
     markNotificationRead,
@@ -114,6 +139,98 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  // Account Security Center states (Active Devices & Verification)
+  const [activeSessions, setActiveSessions] = useState<UserDeviceSession[]>([]);
+  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [sendingVerify, setSendingVerify] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
+  const currentDeviceId = useMemo(() => getOrCreateSessionDeviceId(), []);
+
+  const refreshSessions = async () => {
+    if (!currentUser?.uid) {
+      setActiveSessions([]);
+      return;
+    }
+    setLoadingSessions(true);
+    try {
+      const list = await listActiveUserSessions(currentUser.uid);
+      setActiveSessions(list);
+    } finally {
+      setLoadingSessions(false);
+    }
+  };
+
+  useEffect(() => {
+    if (section === 'settings' && currentUser?.uid) {
+      void refreshSessions();
+    }
+  }, [section, currentUser?.uid]);
+
+  const handleSendVerifyEmail = async () => {
+    setSendingVerify(true);
+    try {
+      const res = await sendVerificationEmail();
+      onShowToast?.(
+        res.success
+          ? 'تم إرسال رابط تأكيد البريد إلى بريدك الإلكتروني بنجاح.'
+          : res.error || 'تعذر إرسال رابط التأكيد.',
+        res.success ? 'success' : 'error'
+      );
+    } finally {
+      setSendingVerify(false);
+    }
+  };
+
+  const handleSendResetEmail = async () => {
+    if (!currentUser?.email) return;
+    setSendingReset(true);
+    try {
+      const res = await sendPasswordReset(currentUser.email);
+      onShowToast?.(
+        res.success
+          ? 'تم إرسال رابط تغيير كلمة المرور إلى بريدك الإلكتروني بنجاح.'
+          : res.error || 'تعذر إرسال رابط تغيير كلمة المرور.',
+        res.success ? 'success' : 'info'
+      );
+    } finally {
+      setSendingReset(false);
+    }
+  };
+
+  const handleRevokeSession = async (deviceId: string) => {
+    if (!currentUser?.uid) return;
+    setRevokingId(deviceId);
+    try {
+      const ok = await revokeDeviceSession(currentUser.uid, deviceId);
+      if (ok) {
+        setActiveSessions((prev) => prev.filter((s) => s.deviceId !== deviceId));
+        onShowToast?.('تم إنهاء جلسة الجهاز بنجاح.', 'success');
+      } else {
+        onShowToast?.('تعذر إنهاء الجلسة. حاول مجدداً.', 'error');
+      }
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const handleRevokeAllOtherSessions = async () => {
+    if (!currentUser?.uid) return;
+    setRevokingId('__all__');
+    try {
+      const count = await revokeOtherDeviceSessions(currentUser.uid);
+      await refreshSessions();
+      onShowToast?.(
+        count > 0
+          ? `تم تسجيل الخروج من ${count} جهاز آخر بنجاح.`
+          : 'لا توجد أجهزة أخرى نشطة حالياً.',
+        'info'
+      );
+    } finally {
+      setRevokingId(null);
+    }
+  };
 
   const openMobileSection = (target: AccountSection) => {
     setSection(target);
@@ -411,16 +528,24 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
               ))}
             </div>
 
-            {/* Primary Login CTA for Guests (or Desktop Sign-Out) */}
+            {/* Primary Login CTA for Guests (opens unified Sign-In / Sign-Up / Recovery Suite) */}
             {!currentUser ? (
-              <div className="relative z-10 pt-1">
+              <div className="relative z-10 pt-1 grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => void signInWithGoogle()}
-                  className="w-full py-2.5 px-4 rounded-2xl bg-white text-emerald-950 hover:bg-emerald-50 text-xs font-black inline-flex items-center justify-center gap-2 shadow-md transition-all active:scale-95 cursor-pointer"
+                  onClick={() => (onOpenAuthModal ? onOpenAuthModal('signin') : void signInWithGoogle())}
+                  className="py-2.5 px-3 rounded-2xl bg-white text-emerald-950 hover:bg-emerald-50 text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
                 >
                   <LogIn className="w-4 h-4" />
-                  <span>تسجيل الدخول بحساب جوجل</span>
+                  <span>تسجيل الدخول</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => (onOpenAuthModal ? onOpenAuthModal('signup') : void signInWithGoogle())}
+                  className="py-2.5 px-3 rounded-2xl bg-white/12 hover:bg-white/20 border border-white/20 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                >
+                  <User className="w-4 h-4 text-amber-300" />
+                  <span>إنشاء حساب</span>
                 </button>
               </div>
             ) : (
@@ -1494,18 +1619,166 @@ export const AccountPage: React.FC<AccountPageProps> = ({ initialTab = 'profile'
                 </label>
               </div>
 
-              {/* Security & Privacy Status */}
-              <div className="card-luxe p-5 space-y-3">
-                <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
-                  <Lock className="w-4 h-4" />
-                  <h2 className="font-display text-sm font-black">الأمان وتشفير البيانات</h2>
+              {/* Security, Email Verification & Active Devices Center */}
+              <div className="card-luxe p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
+                    <Lock className="w-4 h-4" />
+                    <h2 className="font-display text-sm font-black">الأمان والأجهزة المتصلة وتشفير البيانات</h2>
+                  </div>
+                  {currentUser && (
+                    <button
+                      type="button"
+                      onClick={() => void refreshSessions()}
+                      disabled={loadingSessions}
+                      className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loadingSessions ? 'animate-spin' : ''}`} />
+                      <span>تحديث</span>
+                    </button>
+                  )}
                 </div>
+
                 <div className="rounded-2xl bg-emerald-50/75 dark:bg-emerald-950/35 border border-emerald-200/70 dark:border-emerald-800/50 p-3.5 text-xs text-emerald-950 dark:text-emerald-100 leading-relaxed flex items-start gap-2.5">
                   <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
                   <div>
-                    <strong>بياناتك مشفّرة ومحميّة بالكامل:</strong> جميع بياناتك المحلية (المحفظة، مساحة العمل، التفضيلات، التسبيح المحلي) تُخزّن مشفّرة بمفتاح خاص بجهازك، والمنصة لا تشارك بياناتك مع أي طرف خارجي ولا تحتوي على دفع إلكتروني أو عمولات.
+                    <strong>بياناتك مشفّرة ومحميّة بالكامل:</strong> جميع بياناتك المحلية (المحفظة، مساحة العمل، التفضيلات، التسبيح المحلي) تُخزّن مشفّرة بمفتاح خاص بجهازك، وحسابك محمي بدرع ضد محاولات التخمين (`Brute Force`).
                   </div>
                 </div>
+
+                {/* Signed-In Account Verification & Password Security */}
+                {currentUser && (
+                  <div className="space-y-3 pt-1">
+                    <div className="rounded-2xl bg-slate-50/90 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                            currentUser.emailVerified
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          }`}
+                        >
+                          <Mail className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                            <span>توثيق البريد الإلكتروني</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                currentUser.emailVerified
+                                  ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
+                              }`}
+                            >
+                              {currentUser.emailVerified ? 'موثّق ✓' : 'بانتظار التأكيد'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {currentUser.email || 'حساب مسجل'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {!currentUser.emailVerified && (
+                          <button
+                            type="button"
+                            onClick={() => void handleSendVerifyEmail()}
+                            disabled={sendingVerify}
+                            className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-black cursor-pointer active:scale-95 transition-all disabled:opacity-50"
+                          >
+                            {sendingVerify ? 'جارٍ الإرسال...' : 'إرسال رابط التأكيد'}
+                          </button>
+                        )}
+                        {currentUser.providerData?.some((p) => p.providerId === 'password') && (
+                          <button
+                            type="button"
+                            onClick={() => void handleSendResetEmail()}
+                            disabled={sendingReset}
+                            className="px-3 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/70 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer active:scale-95 transition-all disabled:opacity-50"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                            <span>{sendingReset ? 'جارٍ الإرسال...' : 'تغيير كلمة المرور'}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Active Devices & Sessions Registry */}
+                    <div className="rounded-2xl bg-slate-50/90 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-3">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <Smartphone className="w-4 h-4 text-emerald-600" />
+                          <span>الأجهزة والجلسات النشطة ({activeSessions.length})</span>
+                        </div>
+                        {activeSessions.filter((s) => s.deviceId !== currentDeviceId).length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => void handleRevokeAllOtherSessions()}
+                            disabled={revokingId === '__all__'}
+                            className="text-[11px] font-black text-rose-700 dark:text-rose-400 hover:underline cursor-pointer disabled:opacity-50"
+                          >
+                            {revokingId === '__all__' ? 'جارٍ الإنهاء...' : 'إنهاء جميع الأجهزة الأخرى'}
+                          </button>
+                        )}
+                      </div>
+
+                      {activeSessions.length > 0 ? (
+                        <div className="space-y-2">
+                          {activeSessions.map((sess) => {
+                            const isCurrent = sess.deviceId === currentDeviceId;
+                            return (
+                              <div
+                                key={sess.id}
+                                className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-white dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="w-8 h-8 rounded-lg bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                                    {sess.platform === 'desktop' ? (
+                                      <Monitor className="w-4 h-4" />
+                                    ) : (
+                                      <Smartphone className="w-4 h-4" />
+                                    )}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                                      <span className="truncate">{sess.deviceLabel}</span>
+                                      {isCurrent && (
+                                        <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[9.5px] font-black">
+                                          هذا الجهاز
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                                      آخر نشاط: {new Date(sess.lastActiveAt).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {!isCurrent && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleRevokeSession(sess.deviceId)}
+                                    disabled={revokingId === sess.deviceId}
+                                    className="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 text-[10.5px] font-black shrink-0 cursor-pointer disabled:opacity-50"
+                                  >
+                                    {revokingId === sess.deviceId ? '...' : 'إنهاء'}
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 py-1">
+                          {loadingSessions
+                            ? 'جارٍ تحميل الأجهزة المتصلة...'
+                            : 'جلسة هذا الجهاز نشطة ومشفّرة.'}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
