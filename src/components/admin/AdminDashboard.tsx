@@ -109,6 +109,8 @@ import { FeatureFlagsAdmin } from './FeatureFlagsAdmin';
 import { EmergencyAdminTab } from './EmergencyAdminTab';
 import { PlatformCreditsAdmin } from './PlatformCreditsAdmin';
 import { EmergencyScheduleAdmin } from './EmergencyScheduleAdmin';
+import { AccessRequestsAdminTab } from './AccessRequestsAdminTab';
+import { watchAllAccessRequestsAdmin } from '../../utils/accessControl';
 import { optimizeProfileImage } from '../../utils/imageOptimizer';
 
 // Curated high quality presets for village ads
@@ -319,9 +321,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const pendingSadaqahCount =
     sadaqahMemorials.filter(m => m.status === 'pending').length +
     sadaqahReports.filter(r => r.status === 'pending').length;
+  const [pendingAccessRequestsCount, setPendingAccessRequestsCount] = useState(0);
+
+  useEffect(() => {
+    return watchAllAccessRequestsAdmin((items) => {
+      setPendingAccessRequestsCount(items.filter((r) => r.status === 'pending').length);
+    });
+  }, []);
 
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'overview' | 'trains' | 'dynamic_modules' | 'broadcasts' | 'sadaqah' | 'listings' | 'requests' | 'reports' | 'categories' | 'ads' | 'news' | 'texts' | 'emergency' | 'blood' | 'charity' | 'badges' | 'aid' | 'messages' | 'community_pages' | 'reviews' | 'users' | 'admins' | 'audit' | 'settings' | 'claims' | 'suggestions' | 'quality' | 'import' | 'flags' | 'platform_credits' | 'mansoura_schedule'
+    'overview' | 'access_requests' | 'trains' | 'dynamic_modules' | 'broadcasts' | 'sadaqah' | 'listings' | 'requests' | 'reports' | 'categories' | 'ads' | 'news' | 'texts' | 'emergency' | 'blood' | 'charity' | 'badges' | 'aid' | 'messages' | 'community_pages' | 'reviews' | 'users' | 'admins' | 'audit' | 'settings' | 'claims' | 'suggestions' | 'quality' | 'import' | 'flags' | 'platform_credits' | 'mansoura_schedule'
   >('overview');
 
   const [tabGroupFilter, setTabGroupFilter] = useState<'all' | 'live' | 'directory' | 'moderation' | 'community' | 'system'>('all');
@@ -483,6 +492,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const allowedTabIds = React.useMemo(() => {
     const map: { id: string; ok: boolean }[] = [
       { id: 'overview', ok: hasPermission('manage_overview') },
+      { id: 'access_requests', ok: isOwner || hasPermission('manage_users') },
       { id: 'trains', ok: isOwner || hasPermission('manage_overview') || hasPermission('manage_listings') },
       { id: 'dynamic_modules', ok: isOwner || hasPermission('manage_overview') || hasPermission('manage_ads') },
       { id: 'broadcasts', ok: isOwner || hasPermission('manage_overview') || hasPermission('manage_news') },
@@ -976,6 +986,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 { id: 'badges', label: `علامات التوثيق (${verificationBadges.length})`, icon: ShieldCheck, highlight: true, permission: 'manage_badges' as AdminPermission, group: 'directory' },
                 { id: 'texts', label: 'المحتوى والنصوص', icon: FileText, highlight: true, permission: 'manage_texts' as AdminPermission, group: 'directory' },
                 { id: 'requests', label: `طلبات الإضافة (${pendingRequests.length})`, icon: Inbox, badge: pendingRequests.length, permission: 'manage_requests' as AdminPermission, group: 'moderation' },
+                { id: 'access_requests', label: `طلبات الصلاحيات (${pendingAccessRequestsCount})`, icon: KeyRound, highlight: true, accent: 'emerald' as const, badge: pendingAccessRequestsCount, permission: 'manage_users' as AdminPermission, group: 'moderation' },
                 { id: 'claims', label: `طلبات الملكية (${pendingClaimsCount})`, icon: ShieldCheck, highlight: true, permission: 'manage_claims' as AdminPermission, badge: pendingClaimsCount, group: 'moderation' },
                 { id: 'reports', label: `البلاغات (${pendingReports.length})`, icon: AlertTriangle, badge: pendingReports.length, permission: 'manage_reports' as AdminPermission, group: 'moderation' },
                 { id: 'reviews', label: `التقييمات (${pendingReviewsCount})`, icon: Star, highlight: true, permission: 'manage_reviews' as AdminPermission, badge: pendingReviewsCount, group: 'moderation' },
@@ -1220,6 +1231,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {[
                     { tab: 'requests', label: 'طلبات إضافة', count: pendingRequests.length, color: 'text-amber-600' },
+                    { tab: 'access_requests', label: 'طلبات الصلاحيات', count: pendingAccessRequestsCount, color: 'text-emerald-600' },
                     { tab: 'claims', label: 'طلبات ملكية', count: pendingClaimsCount, color: 'text-blue-600' },
                     { tab: 'reports', label: 'بلاغات معلقة', count: pendingReports.length, color: 'text-red-600' },
                     { tab: 'reviews', label: 'تقييمات للمراجعة', count: pendingReviewsCount, color: 'text-purple-600' },
@@ -4646,6 +4658,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </CustomModal>
             )}
           </div>
+        )}
+
+        {/* ================= TAB: ACCESS REQUESTS (SMART ACCESS CONTROL) ================= */}
+        {activeAdminTab === 'access_requests' && (isOwner || hasPermission('manage_users')) && (
+          <AccessRequestsAdminTab onShowToast={(msg) => onSuccessToast(msg)} />
         )}
 
         {/* ================= TAB: CLAIMS ================= */}

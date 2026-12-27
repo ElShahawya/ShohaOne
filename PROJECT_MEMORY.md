@@ -68,15 +68,19 @@
 ---
 
 ## 4. نقطة التوقف الحالية (أين وصلنا الآن؟)
-- **تاريخ آخر تحديث:** 26 ديسمبر 2026.
-- **التحديث الشامل للأمان والمصادقة وتجربة الاستخدام (`ShohaOne` + `ShohaOne-Mobile`):**
-  - **نظام المصادقة الموحد (`AdminLoginModal.tsx` + `src/lib/firebase.ts`):** إعادة تصميم كاملة بأسلوب **Liquid Glass** تضم تسجيل الدخول (جوجل + بريد/كلمة مرور)، إنشاء حساب مع مقياس قوة كلمة المرور (OWASP) وتوثيق تلقائي بالبريد، واستعادة كلمة المرور عبر البريد الإلكتروني بدون OTP/SMS مخالف، مع مؤقت حماية ضد تكرار الإرسال.
-  - **درع الحماية من Brute Force (`src/utils/authSecurity.ts`):** قفل تدريجي مع عداد تنازلي حي (5 محاولات ← 5 دقائق، 8 ← 15 دقيقة، 10 ← 30 دقيقة) وتنبيه واضح لعدد المحاولات المتبقية.
-  - **إدارة الأجهزة والجلسات والإنهاء عن بُعد (`src/utils/sessionManager.ts` + `AccountPage.tsx`):** تسجيل تلقائي للأجهزة في `user_sessions`، مركز أمان في صفحة «حسابي» يعرض حالة توثيق البريد، تغيير كلمة المرور، قائمة الأجهزة النشطة، وإنهاء جلسة أي جهاز آخر أو جميع الأجهزة الأخرى فوريًا عن بُعد.
-  - **تأمين Firebase وStorage وقواعد Firestore (تقييم `4/5` من المدقق المستقل `firebase-rules-auditor`):**
-    - إغلاق ثغرة إعادة ترتيب إجابات «اسأل القرية» (`village_questions`)، منع تكرار التصويت في الاقتراحات (`suggestions`)، قفل التقييمات وتاريخ الإنشاء على `listings`، حماية `private_chats` و`user_sessions`، التحقق من وجود النشاط الأب في `reviews`/`reports`/`claims`، وحماية أرقام المتبرعين المجهولين.
-    - إنشاء `storage.rules` صارمة (Deny-by-default، حظر `image/svg+xml` XSS، سقف 5MB، عزل مساحات العمل والمستخدمين) وربطها في `firebase.json`، وتحديث `Permissions-Policy` في `server.ts` و`firebase.json`.
-  - **الـ PWA والنيتف:** محرك `sw.js v10` الفوري، شاشة بداية `SplashScreen.tsx` بإيقاع مريح (`1.35s` / `1.15s` PWA) وانتقالات شاشات عربية (`RTL Slide-In`)، ومزامنة كاملة لتطبيق الموبايل (`Android APK` + `iOS`).
+- **تاريخ آخر تحديث:** 27 ديسمبر 2026.
+- **نظام الصلاحيات وطلبات الوصول الذكي + الميزات المجانية الاحترافية (`ShohaOne` + `ShohaOne-Mobile`):**
+  - **محرك الصلاحيات الذكي (`src/utils/accessControl.ts`, `src/context/AccessControlContext.tsx`, `src/components/common/AccessRequestGate.tsx`):**
+    - لا تظهر الأقسام الخاصة (`workspace`, `provider_portal`, `verified_publisher`, `blood_coordinator`) لأي مستخدم تلقائيًا؛ تم إخفاء الاختصارات المقيدة من `TodayInShahaCard.tsx` و`AccountPage.tsx` وحماية `WorkspacePage.tsx` و`ProviderDashboardPage.tsx` ببوابة طلبات وصول حقيقية.
+    - لوحة مراجعة إدارية متكاملة (`AccessRequestsAdminTab.tsx` داخل `AdminDashboard.tsx`) للموافقة والرفض وإلغاء الصلاحيات فورًا مع توثيق تلقائي في **Audit Logs**.
+    - **تحقق صارم من الخادم وقواعد البيانات:** فرض الصلاحيات على مسارات `/api/workspace`, `/api/workspace/sync`, `/api/access/*` في `server.ts` (مع تسجيل محاولات الوصول غير المصرح بها)، وفرض `hasAccessGrant` على `/workspaces`, `/listings`, `/platform_orders`, `/doctor_bookings` داخل `firestore.rules`.
+  - **تشديد قواعد `firestore.rules` وتدقيق مستقل بدرجة `4/5` (`firebase-rules-auditor`):**
+    - منع انتحال البريد الإلكتروني في `/access_requests`، قفل الحقول المرسلة من المستخدم ضد التعديل، استخدام `.get()` الآمن لـ `email_verified` في `isOwner()` و`sadaqah_memorials`، حماية بيانات مرضى نداءات الدم المكتملة (`/blood_requests`) والمراجعات غير المعتمدة (`/reviews`)، إضافة مخططات صارمة (`isValidWsSubdoc`) لجميع المجموعات الفرعية السبع في `/workspaces`، والتحقق الحسابي من إجمالي الطلبات والكاش باك في `/platform_orders`.
+  - **ميزات مجانية بمستوى احترافي (Premium-Level Free — بدون اشتراكات):**
+    - **بطاقة الطوارئ الطبية الشخصية (ICE Card):** (`PersonalIceCard.tsx`) مشفّرة محليًا على الجهاز (`shaha_enc_v2`) بدون إنترنت لحفظ فصيلة الدم والحساسية ورقم الطوارئ العائلي داخل «الطوارئ» و«حسابي».
+    - **محرك المقارنة الذكية للخدمات:** (`ServiceComparisonDrawer.tsx` + `ListingCard.tsx` + `CategoryPage.tsx`) مقارنة فورية حتى 3 خدمات بتصميم Liquid Glass (مفتوح الآن، الأعلى تقييماً، التوثيق، التوصيل، واتساب واتصال مباشر).
+- **التحديث السابق (26 ديسمبر 2026 — الأمان والمصادقة وتجربة الاستخدام):**
+  - نظام المصادقة الموحد (`AdminLoginModal.tsx` + `authSecurity.ts` + `sessionManager.ts`)، مركز الأجهزة والجلسات، `storage.rules`، `sw.js v10`، وشاشة البداية `SplashScreen.tsx`.
 
 ---
 
@@ -85,7 +89,6 @@
    - إضافة محتوى `google-services.json` داخل GitHub Secret باسم `GOOGLE_SERVICES_JSON` في `ShohaOne-Mobile` لتفعيل إشعارات FCM الأصلية داخل الـ APK.
    - إضافة `GoogleService-Info.plist` عند التصدير على Xcode للآيفون.
 2. **تطويرات الويب والموبايل القادمة:**
-   - تفعيل **مقارنة الخدمات** (`ServiceComparisonDrawer`) مباشرة من بطاقات الأقسام للمقارنة بين الأطباء/الصيدليات/المحلات.
    - تطوير **لوحة مقدم الخدمة (`ProviderDashboardPage.tsx`)** وربطها بإحصائيات المشاهدات والمكالمات والطلبات اللحظية.
    - توسيع **لوحة التحكم الإدارية (`AdminDashboard`)** بملخص تحليلي سريع وسجل عمليات أكثر تفصيلًا مع فلاتر بحث.
    - إضافة **Deep Linking (App Links / Universal Links)** لفتح روابط `shahaone` مباشرة داخل تطبيق الموبايل الأصلي.

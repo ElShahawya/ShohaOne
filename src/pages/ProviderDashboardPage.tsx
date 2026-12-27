@@ -18,12 +18,29 @@ import { matchesQuery } from '../utils/search';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { CustomSelect } from '../components/common/CustomSelect';
 import { goBack } from '../utils/navigation';
+import { useAccessControl } from '../context/AccessControlContext';
+import { AccessRequestGate } from '../components/common/AccessRequestGate';
 
 interface ProviderDashboardPageProps {
   onShowToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
+  onOpenAuthModal?: (tab?: 'signin' | 'signup' | 'reset') => void;
 }
 
-export const ProviderDashboardPage: React.FC<ProviderDashboardPageProps> = ({ onShowToast }) => {
+export const ProviderDashboardPage: React.FC<ProviderDashboardPageProps> = (props) => {
+  const { hasAccess } = useAccessControl();
+  if (!hasAccess('provider_portal')) {
+    return (
+      <AccessRequestGate
+        featureKey="provider_portal"
+        onShowToast={props.onShowToast}
+        onOpenAuthModal={props.onOpenAuthModal}
+      />
+    );
+  }
+  return <ProviderDashboardPageAuthorized {...props} />;
+};
+
+const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({ onShowToast }) => {
   const { listings, currentUser } = useDirectory();
   const {
     storeProducts,

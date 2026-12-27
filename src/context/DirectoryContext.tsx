@@ -1024,9 +1024,9 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           mansouraSnap
         ] = await Promise.all([
           getDocs(collection(db, 'blood_donors')).catch(() => null),
-          getDocs(collection(db, 'blood_requests')).catch(() => null),
+          getDocs(isAdmin ? collection(db, 'blood_requests') : query(collection(db, 'blood_requests'), where('status', '==', 'urgent'))).catch(() => null),
           getDocs(collection(db, 'charity_initiatives')).catch(() => null),
-          getDocs(collection(db, 'reviews')).catch(() => null),
+          getDocs(isAdmin ? collection(db, 'reviews') : query(collection(db, 'reviews'), where('status', '==', 'approved'))).catch(() => null),
           getDocs(collection(db, 'verification_badges')).catch(() => null),
           getDocs(collection(db, 'humanitarian_requests')).catch(() => null),
           getDocs(query(collection(db, 'donors_directory'), where('isPublic', '==', true))).catch(() => null),
@@ -1723,6 +1723,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ...request,
       id,
       status: 'urgent',
+      ...(currentUser?.uid ? { userId: currentUser.uid } : {}),
       createdAt: new Date().toISOString()
     };
     try {

@@ -13,7 +13,8 @@ import {
   Truck,
   Eye,
   Sparkles,
-  Heart
+  Heart,
+  Scale
 } from 'lucide-react';
 import { Listing } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
@@ -25,12 +26,16 @@ interface ListingCardProps {
   listing: Listing;
   onOpenDetails: (listing: Listing) => void;
   onCopyPhone: (phone: string) => void;
+  isCompared?: boolean;
+  onToggleCompare?: (listing: Listing) => void;
 }
 
 export const ListingCard: React.FC<ListingCardProps> = memo(({
   listing,
   onOpenDetails,
-  onCopyPhone
+  onCopyPhone,
+  isCompared = false,
+  onToggleCompare
 }) => {
   const { recordListingCall } = useDirectory();
   const [fav, setFav] = useState(() => isFavorite(listing.id));
@@ -105,6 +110,25 @@ export const ListingCard: React.FC<ListingCardProps> = memo(({
                 <span>{listing.rating.toFixed(1)}</span>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400">({listing.ratingsCount})</span>
               </div>
+            )}
+
+            {onToggleCompare && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleCompare(listing);
+                }}
+                className={`h-8 w-8 flex items-center justify-center rounded-lg transition-transform duration-150 cursor-pointer active:scale-75 ${
+                  isCompared
+                    ? 'bg-emerald-700 text-white shadow-xs shadow-emerald-700/30'
+                    : 'bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                }`}
+                title={isCompared ? 'في قائمة المقارنة' : 'أضف للمقارنة الذكية'}
+                aria-label={isCompared ? 'إزالة من المقارنة' : 'إضافة للمقارنة الذكية'}
+              >
+                <Scale className="w-3.5 h-3.5" />
+              </button>
             )}
 
             <button

@@ -22,6 +22,7 @@ import {
 import { useDirectory } from '../../context/DirectoryContext';
 import { useCommunityHub } from '../../context/CommunityHubContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { useAccessControl } from '../../context/AccessControlContext';
 import { getArabicTimeGreeting, getShahaPrayerTimes } from '../../utils/prayerTimes';
 import { navigateTo } from '../../utils/navigation';
 
@@ -51,6 +52,9 @@ export const TodayInShahaCard: React.FC<TodayInShahaCardProps> = ({
   const { currentUser, bloodRequests, villageNews, isOnline } = useDirectory();
   const { notifications, cart } = useCommunityHub();
   const { isWorkspaceActivated, activityConfig } = useWorkspace();
+  const { hasAccess } = useAccessControl();
+  const canUseWorkspace = hasAccess('workspace');
+  const canUseProviderPortal = hasAccess('provider_portal');
 
   const [now, setNow] = useState(() => new Date());
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
@@ -101,7 +105,9 @@ export const TodayInShahaCard: React.FC<TodayInShahaCardProps> = ({
     { label: 'الطلبات', icon: ShoppingBag, badge: cartCount > 0 ? cartCount : undefined, color: 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border-teal-200/70 dark:border-teal-800/50', onClick: () => navigateTo({ page: 'orders' }) },
     { label: 'الميزانية', icon: Wallet, color: 'bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border-violet-200/70 dark:border-violet-800/50', onClick: () => navigateTo({ page: 'wallet' }) },
     { label: 'المحادثات', icon: MessageCircle, color: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200/70 dark:border-indigo-800/50', onClick: () => navigateTo({ page: 'chat' }) },
-    { label: 'مقدم خدمة', icon: Stethoscope, color: 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border-cyan-200/70 dark:border-cyan-800/50', onClick: () => navigateTo({ page: 'provider' }) },
+    ...(canUseProviderPortal
+      ? [{ label: 'مقدم خدمة', icon: Stethoscope, color: 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border-cyan-200/70 dark:border-cyan-800/50', onClick: () => navigateTo({ page: 'provider' }) }]
+      : []),
     { label: 'بنك الدم', icon: Droplet, badge: urgentBloodCount > 0 ? urgentBloodCount : undefined, color: 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200/70 dark:border-rose-800/50', onClick: () => navigateTo({ page: 'blood' }) }
   ];
 
@@ -129,7 +135,7 @@ export const TodayInShahaCard: React.FC<TodayInShahaCardProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
-          {isWorkspaceActivated && (
+          {canUseWorkspace && isWorkspaceActivated && (
             <button
               type="button"
               onClick={() => navigateTo({ page: 'workspace' })}

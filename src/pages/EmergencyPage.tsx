@@ -3,6 +3,7 @@ import { useDirectory } from '../context/DirectoryContext';
 import { Breadcrumbs } from '../components/common/Breadcrumbs';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { MansouraEmergencySchedule } from '../components/emergency/MansouraEmergencySchedule';
+import { PersonalIceCard } from '../components/common/PersonalIceCard';
 import { HorizontalScrollStrip } from '../components/common/HorizontalScrollStrip';
 import { PhoneCall, Search, ShieldAlert, HeartPulse, Flame, Wrench, AlertCircle, Copy, Building2 } from 'lucide-react';
 import { EmergencyNumber } from '../types';
@@ -63,6 +64,9 @@ export const EmergencyPage: React.FC<EmergencyPageProps> = ({ onCopyPhone, onSho
 
       {/* Mansoura Weekly Emergency Hospital Schedule Card */}
       <MansouraEmergencySchedule compactTeaser={false} />
+
+      {/* Personal Offline Encrypted Emergency & Medical ID Card (ICE) */}
+      <PersonalIceCard onShowToast={onShowToast} />
 
       {/* Emergency Hero Banner */}
       <div className="relative overflow-hidden bg-gradient-to-br from-red-600 via-rose-600 to-red-800 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-red-400/20">

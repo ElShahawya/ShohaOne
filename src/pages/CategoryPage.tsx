@@ -19,10 +19,12 @@ import {
   Share2,
   X,
   MessageCircle,
-  RotateCcw
+  RotateCcw,
+  Scale
 } from 'lucide-react';
 import { FeedAdCard } from '../components/ads/FeedAdCard';
 import { HorizontalScrollStrip } from '../components/common/HorizontalScrollStrip';
+import { ServiceComparisonDrawer } from '../components/common/ServiceComparisonDrawer';
 
 interface CategoryPageProps {
   categoryId: string;
@@ -62,6 +64,22 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
   const [hasWhatsappOnly, setHasWhatsappOnly] = useState(false);
   const [sortBy, setSortBy] = useState<'all' | 'popular' | 'latest' | 'verified'>('all');
   const [currentPage, setCurrentPage] = useState(1);
+  const [compareItems, setCompareItems] = useState<Listing[]>([]);
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
+
+  const handleToggleCompare = (listing: Listing) => {
+    setCompareItems((prev) => {
+      if (prev.some((i) => i.id === listing.id)) {
+        return prev.filter((i) => i.id !== listing.id);
+      }
+      if (prev.length >= 3) {
+        onShowToast('يمكنك مقارنة 3 خدمات كحد أقصى في المرة الواحدة.', 'info');
+        return prev;
+      }
+      onShowToast(`تمت إضافة «${listing.name}» للمقارنة الذكية.`, 'success');
+      return [...prev, listing];
+    });
+  };
 
   const PAGE_SIZE = 12;
 
@@ -421,6 +439,8 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
                 listing={listing}
                 onOpenDetails={(item) => onSelectListing(item)}
                 onCopyPhone={onCopyPhone}
+                isCompared={compareItems.some(c => c.id === listing.id)}
+                onToggleCompare={handleToggleCompare}
               />
             ))}
           </div>
@@ -464,6 +484,56 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
           </div>
         </div>
       )}
+
+      {/* Floating Smart Comparison Bar (Free Premium Feature) */}
+      {compareItems.length > 0 && (
+        <div className="fixed bottom-20 md:bottom-6 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-[95] max-w-xl mx-auto">
+          <div className="rounded-2xl bg-emerald-950/95 backdrop-blur-xl text-white border border-amber-400/40 shadow-2xl px-4 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-amber-400/20 text-amber-300 flex items-center justify-center shrink-0">
+                <Scale className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-black truncate">
+                  المقارنة الذكية ({compareItems.length}/3)
+                </div>
+                <div className="text-[10px] text-emerald-100/80 truncate">
+                  {compareItems.map(i => i.name).join(' · ')}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsCompareOpen(true)}
+                className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer active:scale-95 transition-all"
+              >
+                قارن الآن
+              </button>
+              <button
+                type="button"
+                onClick={() => setCompareItems([])}
+                aria-label="إلغاء المقارنة"
+                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ServiceComparisonDrawer
+        items={compareItems}
+        isOpen={isCompareOpen}
+        onClose={() => setIsCompareOpen(false)}
+        onRemoveItem={(id) => setCompareItems((prev) => prev.filter((item) => item.id !== id))}
+        onClearAll={() => {
+          setCompareItems([]);
+          setIsCompareOpen(false);
+        }}
+        onSelectListing={onSelectListing}
+      />
     </div>
   );
 };

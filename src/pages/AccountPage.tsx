@@ -38,8 +38,14 @@ import {
   KeyRound
 } from 'lucide-react';
 import { useDirectory } from '../context/DirectoryContext';
+import { useAccessControl } from '../context/AccessControlContext';
 import { useCommunityHub } from '../context/CommunityHubContext';
 import { useWorkspace } from '../context/WorkspaceContext';
+import {
+  ALL_RESTRICTED_FEATURE_KEYS,
+  RESTRICTED_FEATURES,
+  type RestrictedFeatureKey
+} from '../utils/accessControl';
 import { getFavoriteIds } from '../utils/favorites';
 import { getSeniorMode, setSeniorMode } from '../utils/seniorMode';
 import {
@@ -68,6 +74,7 @@ import {
 } from '../utils/pushNotifications';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
+import { PersonalIceCard } from '../components/common/PersonalIceCard';
 import { goBack, navigateTo } from '../utils/navigation';
 
 interface AccountPageProps {
@@ -118,6 +125,14 @@ export const AccountPage: React.FC<AccountPageProps> = ({
     signOut
   } = useDirectory();
   const {
+    grantedFeatures,
+    hasAccess,
+    getLatestRequestForFeature,
+    requestFeatureAccess
+  } = useAccessControl();
+  const canUseWorkspace = hasAccess('workspace');
+  const canUseProviderPortal = hasAccess('provider_portal');
+  const {
     notifications,
     markNotificationRead,
     markAllNotificationsRead,
@@ -130,6 +145,38 @@ export const AccountPage: React.FC<AccountPageProps> = ({
     clearAllUserLocalData
   } = useCommunityHub();
   const { onboarding, openOnboarding, isWorkspaceActivated, activityConfig, resetLocalWorkspaceAndOnboarding } = useWorkspace();
+
+  // Inline Access Request Composer state inside AccountPage
+  const [requestingFeature, setRequestingFeature] = useState<RestrictedFeatureKey | null>(null);
+  const [reqActivity, setReqActivity] = useState('');
+  const [reqPhone, setReqPhone] = useState('');
+  const [reqReason, setReqReason] = useState('');
+  const [reqBusy, setReqBusy] = useState(false);
+
+  const handleSubmitInlineAccessRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requestingFeature) return;
+    setReqBusy(true);
+    try {
+      const res = await requestFeatureAccess({
+        featureKey: requestingFeature,
+        businessOrActivity: reqActivity,
+        phone: reqPhone,
+        reason: reqReason
+      });
+      if (res.success) {
+        onShowToast?.('تم إرسال طلب الصلاحية بنجاح — ستصلك الموافقة فور مراجعة الإدارة.', 'success');
+        setRequestingFeature(null);
+        setReqActivity('');
+        setReqPhone('');
+        setReqReason('');
+      } else {
+        onShowToast?.(res.error || 'تعذر إرسال الطلب.', 'error');
+      }
+    } finally {
+      setReqBusy(false);
+    }
+  };
 
   const [section, setSection] = useState<AccountSection>(
     initialTab === 'profile' ? 'overview' : initialTab
@@ -822,35 +869,71 @@ export const AccountPage: React.FC<AccountPageProps> = ({
               </div>
             </div>
 
-            {/* Group 3: مساحة العمل والمنصة */}
+            {/* Group 3: الصلاحيات والمنصة */}
             <div className="space-y-1.5">
               <h2 className="px-2 text-[11px] font-black text-slate-500 dark:text-slate-400">
-                العمل والمنصة
+                الصلاحيات والمنصة
               </h2>
               <div className="card-luxe overflow-hidden divide-y divide-slate-200/70 dark:divide-slate-800/70">
+                {canUseWorkspace && (
+                  <button
+                    type="button"
+                    onClick={() => navigateTo({ page: 'workspace' })}
+                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                        <Briefcase className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-slate-900 dark:text-white">
+                          {isWorkspaceActivated ? activityConfig.workspaceTitleAr : 'مساحة العمل الخاصة (مفعّلة)'}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          معزولة وتعمل بدون إنترنت بصلاحية معتمدة
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                )}
+
+                {canUseProviderPortal && (
+                  <button
+                    type="button"
+                    onClick={() => navigateTo({ page: 'provider' })}
+                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-2xl bg-sky-500/15 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
+                        <Sparkles className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-slate-900 dark:text-white">بوابة مقدمي الخدمات</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          إدارة العيادة، الصيدلية، أو نشاطك المعتمد
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => navigateTo({ page: 'workspace' })}
+                  onClick={() => openMobileSection('overview')}
                   className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
-                        isWorkspaceActivated
-                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      <Briefcase className="w-5 h-5" />
+                    <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                      <KeyRound className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-black text-slate-900 dark:text-white">
-                        {isWorkspaceActivated ? activityConfig.workspaceTitleAr : 'تفعيل نظام إدارة لنشاطي'}
+                        الصلاحيات والوصول الخاص {grantedFeatures.length > 0 ? `(${grantedFeatures.length})` : ''}
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {isWorkspaceActivated
-                          ? 'معزول ويعمل بدون إنترنت'
-                          : 'لأصحاب المحلات والعيادات والصيدليات والمدرسين (اختياري)'}
+                        طلب صلاحية مساحة عمل، بوابة نشاط، أو ناشر موثّق
                       </div>
                     </div>
                   </div>
@@ -870,7 +953,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                       <div className="min-w-0">
                         <div className="text-xs font-black text-slate-900 dark:text-white">لوحة إدارة المنصة</div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          إدارة الأقسام، الإشعارات، والأخبار
+                          إدارة الأقسام، الصلاحيات، الإشعارات، والأخبار
                         </div>
                       </div>
                     </div>
@@ -955,11 +1038,11 @@ export const AccountPage: React.FC<AccountPageProps> = ({
               </button>
             </div>
           )}
-          {/* ==================== SECTION 1: OVERVIEW & WORKSPACE ==================== */}
+          {/* ==================== SECTION 1: OVERVIEW, ICE CARD & ACCESS PERMISSIONS ==================== */}
           {section === 'overview' && (
             <div className="space-y-4">
-              {/* Workspace Entry — ONLY appears prominently after explicit user activation */}
-              {isWorkspaceActivated ? (
+              {/* Approved Workspace Banner — ONLY rendered when Admin approved 'workspace' access */}
+              {canUseWorkspace && (
                 <div className="relative overflow-hidden rounded-[1.85rem] bg-gradient-to-l from-amber-500/15 via-emerald-500/10 to-white/70 dark:from-amber-500/15 dark:via-emerald-950/60 dark:to-slate-900/80 border border-amber-400/40 dark:border-amber-500/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
                   <div className="flex items-start gap-3.5 min-w-0">
                     <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-300 text-slate-950 flex items-center justify-center shadow-md shrink-0">
@@ -968,14 +1051,16 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h2 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                          {activityConfig.workspaceTitleAr}
+                          {isWorkspaceActivated ? activityConfig.workspaceTitleAr : 'مساحة العمل المهنية المعتمدة'}
                         </h2>
                         <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-                          معزول ويعمل بدون إنترنت
+                          صلاحية مفعّلة · تعمل بدون نت
                         </span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-slate-300">
-                        {activityConfig.descriptionAr}
+                        {isWorkspaceActivated
+                          ? activityConfig.descriptionAr
+                          : 'تمت الموافقة على صلاحية مساحة العمل لحسابك — يمكنك البدء في إعداد نظام نشاطك الآن.'}
                       </p>
                     </div>
                   </div>
@@ -984,37 +1069,16 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                     onClick={() => navigateTo({ page: 'workspace' })}
                     className="px-5 py-2.5 rounded-2xl bg-gradient-to-l from-emerald-800 to-teal-700 hover:from-emerald-900 hover:to-teal-800 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all cursor-pointer shrink-0"
                   >
-                    <span>فتح النظام الآن</span>
+                    <span>فتح مساحة العمل</span>
                     <ChevronLeft className="w-4 h-4" />
-                  </button>
-                </div>
-              ) : (
-                <div className="rounded-3xl bg-white/80 dark:bg-slate-900/70 border border-dashed border-slate-300/80 dark:border-slate-700/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
-                      <Briefcase className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                        هل تدير محلًا، عيادة، صيدلية، دروسًا أو مركزًا تعليميًا؟
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        مساحة العمل لا تظهر تلقائيًا — يمكنك تفعيل نظام إدارة مخصص لنشاطك عند رغبتك فقط.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => navigateTo({ page: 'workspace' })}
-                    className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 hover:opacity-90 transition-opacity"
-                  >
-                    <span>تفعيل نظام لنشاطي</span>
-                    <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
                 </div>
               )}
 
-              {/* Clean Personal Tools Grid (No Duplicates) */}
+              {/* Free Premium Feature: Offline Encrypted Personal Emergency & Medical ID Card */}
+              <PersonalIceCard compact onShowToast={onShowToast} />
+
+              {/* Clean Personal Tools Grid (Strictly hides unapproved restricted portals) */}
               <div className="card-luxe p-4 sm:p-5 space-y-3">
                 <h2 className="font-display text-sm font-black text-slate-900 dark:text-white">
                   أدواتك وخدماتك الشخصية
@@ -1042,18 +1106,22 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                       tone: 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300',
                       onClick: () => navigateTo({ page: 'chat' })
                     },
-                    {
-                      title: 'بوابة مقدمي الخدمات',
-                      sub: 'إدارة العيادة، الصيدلية، أو نشاطك العام',
-                      icon: Sparkles,
-                      tone: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
-                      onClick: () => navigateTo({ page: 'provider' })
-                    },
+                    ...(canUseProviderPortal
+                      ? [
+                          {
+                            title: 'بوابة مقدمي الخدمات',
+                            sub: 'إدارة العيادة، الصيدلية، أو نشاطك المعتمد',
+                            icon: Sparkles,
+                            tone: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
+                            onClick: () => navigateTo({ page: 'provider' })
+                          }
+                        ]
+                      : []),
                     ...(isAdmin
                       ? [
                           {
                             title: 'لوحة الإدارة الرئيسية',
-                            sub: 'التحكم الكامل في الأقسام والإشعارات والصدقة',
+                            sub: 'التحكم الكامل في الأقسام والصلاحيات والإشعارات',
                             icon: Crown,
                             tone: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
                             onClick: () => navigateTo({ page: 'admin' })
@@ -1084,6 +1152,166 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* Smart Access Control & Restricted Permissions Request Center */}
+              <div className="card-luxe p-4 sm:p-5 space-y-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0">
+                    <h2 className="font-display text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                      <KeyRound className="w-4 h-4 text-emerald-600" />
+                      <span>الصلاحيات الخاصة وطلبات الوصول</span>
+                    </h2>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                      الأقسام المهنية والخاصة محمية ولا تظهر إلا بعد مراجعة الإدارة واعتمادها لحماية أهالي القرية (مجاناً بدون اشتراكات).
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {ALL_RESTRICTED_FEATURE_KEYS.map((fKey) => {
+                    const meta = RESTRICTED_FEATURES[fKey];
+                    const granted = hasAccess(fKey);
+                    const latestReq = getLatestRequestForFeature(fKey);
+
+                    return (
+                      <div
+                        key={fKey}
+                        className="p-3.5 rounded-2xl bg-slate-50/85 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 flex flex-col justify-between gap-2.5"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black text-slate-900 dark:text-white">
+                              {meta.shortTitleAr}
+                            </span>
+                            {granted ? (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 text-[10px] font-black">
+                                مفعّلة
+                              </span>
+                            ) : latestReq?.status === 'pending' ? (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 text-[10px] font-black">
+                                قيد المراجعة
+                              </span>
+                            ) : latestReq?.status === 'rejected' ? (
+                              <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 text-[10px] font-black">
+                                مرفوض سابقاً
+                              </span>
+                            ) : latestReq?.status === 'revoked' ? (
+                              <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-black">
+                                موقوفة
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300 text-[10px] font-bold">
+                                بطلب مسبق
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">
+                            {meta.descriptionAr}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center justify-end">
+                          {granted ? (
+                            fKey === 'workspace' || fKey === 'provider_portal' ? (
+                              <button
+                                type="button"
+                                onClick={() => navigateTo({ page: fKey === 'workspace' ? 'workspace' : 'provider' })}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black cursor-pointer"
+                              >
+                                فتح الآن
+                              </button>
+                            ) : (
+                              <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                                الصلاحية نشطة بحسابك
+                              </span>
+                            )
+                          ) : latestReq?.status === 'pending' ? (
+                            <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                              بانتظار موافقة الإدارة
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!currentUser) {
+                                  onOpenAuthModal?.('signin');
+                                  return;
+                                }
+                                setRequestingFeature(fKey);
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 border border-slate-200 dark:border-slate-700 text-emerald-800 dark:text-emerald-300 text-[11px] font-black cursor-pointer"
+                            >
+                              طلب صلاحية
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {requestingFeature && (
+                  <form
+                    onSubmit={handleSubmitInlineAccessRequest}
+                    className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 p-4 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black text-emerald-950 dark:text-emerald-200">
+                        طلب صلاحية: {RESTRICTED_FEATURES[requestingFeature].titleAr}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRequestingFeature(null)}
+                        className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                      >
+                        إغلاق
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={140}
+                        value={reqActivity}
+                        onChange={(e) => setReqActivity(e.target.value)}
+                        placeholder="اسم النشاط أو الدور في شها..."
+                        className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-emerald-500"
+                      />
+                      <input
+                        type="tel"
+                        required
+                        dir="ltr"
+                        minLength={8}
+                        maxLength={25}
+                        value={reqPhone}
+                        onChange={(e) => setReqPhone(e.target.value)}
+                        placeholder="010xxxxxxxx"
+                        className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-left focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                    <textarea
+                      required
+                      rows={2}
+                      minLength={6}
+                      maxLength={600}
+                      value={reqReason}
+                      onChange={(e) => setReqReason(e.target.value)}
+                      placeholder="سبب طلب الصلاحية ونبذة عن نشاطك..."
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-emerald-500 resize-none"
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={reqBusy}
+                        className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-black cursor-pointer"
+                      >
+                        {reqBusy ? 'جاري الإرسال...' : 'إرسال الطلب للإدارة'}
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
 
               {/* Personalization & Interests Summary */}
@@ -1185,10 +1413,12 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                     <h3 className="font-display text-sm font-black">حجوزات الأطباء ({doctorBookings.length})</h3>
                     <button
                       type="button"
-                      onClick={() => navigateTo({ page: 'provider' })}
+                      onClick={() =>
+                        navigateTo(canUseProviderPortal ? { page: 'provider' } : { page: 'category', categoryId: 'doctors' })
+                      }
                       className="text-xs font-black text-emerald-700 dark:text-emerald-300 cursor-pointer"
                     >
-                      التفاصيل
+                      {canUseProviderPortal ? 'إدارة الحجوزات' : 'دليل الأطباء'}
                     </button>
                   </div>
                   {doctorBookings.length > 0 ? (

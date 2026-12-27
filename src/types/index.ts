@@ -192,6 +192,7 @@ export interface BloodRequest {
   contactPhone: string;
   status: 'urgent' | 'fulfilled' | 'closed';
   notes?: string;
+  userId?: string;
   createdAt: string;
 }
 

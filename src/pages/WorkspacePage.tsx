@@ -65,9 +65,12 @@ import { CustomSelect } from '../components/common/CustomSelect';
 import { MemberPassCardModal } from '../components/workspace/MemberPassCardModal';
 import { PassCheckInKioskModal } from '../components/workspace/PassCheckInKioskModal';
 import { navigateTo } from '../utils/navigation';
+import { useAccessControl } from '../context/AccessControlContext';
+import { AccessRequestGate } from '../components/common/AccessRequestGate';
 
 interface WorkspacePageProps {
   onShowToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
+  onOpenAuthModal?: (tab?: 'signin' | 'signup' | 'reset') => void;
 }
 
 const ROLE_ICONS: Record<UserRoleType, React.FC<{ className?: string }>> = {
@@ -123,7 +126,21 @@ const STAFF_PERM_LABELS: { id: StaffPermission; label: string }[] = [
   { id: 'reports', label: 'التقارير' }
 ];
 
-export const WorkspacePage: React.FC<WorkspacePageProps> = ({ onShowToast }) => {
+export const WorkspacePage: React.FC<WorkspacePageProps> = (props) => {
+  const { hasAccess } = useAccessControl();
+  if (!hasAccess('workspace')) {
+    return (
+      <AccessRequestGate
+        featureKey="workspace"
+        onShowToast={props.onShowToast}
+        onOpenAuthModal={props.onOpenAuthModal}
+      />
+    );
+  }
+  return <WorkspacePageAuthorized {...props} />;
+};
+
+const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) => {
   const { currentUser, isOnline, signInWithGoogle } = useDirectory();
   const {
     workspace,

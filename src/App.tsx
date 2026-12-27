@@ -2,6 +2,7 @@
 import React, { lazy, Suspense, useState, useEffect } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { DirectoryProvider, useDirectory } from './context/DirectoryContext';
+import { AccessControlProvider } from './context/AccessControlContext';
 import { CommunityHubProvider } from './context/CommunityHubContext';
 import { WorkspaceProvider } from './context/WorkspaceContext';
 import { LiveUpdatesProvider, useLiveUpdates } from './context/LiveUpdatesContext';
@@ -788,7 +789,14 @@ function DirectoryMain() {
         {/* Page 17: PROVIDER DASHBOARD & SPECIALIZED WORKFLOWS */}
         {currentRoute.page === 'provider' && (
           <ErrorBoundary moduleName="بوابة مقدمي الخدمات">
-            <ProviderDashboardPage onShowToast={addToast} />
+            <ProviderDashboardPage
+              onShowToast={addToast}
+              onOpenAuthModal={(tab = 'signin') => {
+                setAuthModalContext('user');
+                setAuthModalTab(tab);
+                setIsAdminLoginOpen(true);
+              }}
+            />
           </ErrorBoundary>
         )}
 
@@ -806,7 +814,14 @@ function DirectoryMain() {
         {/* Page 19: INDEPENDENT ISOLATED PRIVATE WORKSPACE */}
         {currentRoute.page === 'workspace' && (
           <ErrorBoundary moduleName="مساحة العمل الخاصة">
-            <WorkspacePage onShowToast={addToast} />
+            <WorkspacePage
+              onShowToast={addToast}
+              onOpenAuthModal={(tab = 'signin') => {
+                setAuthModalContext('user');
+                setAuthModalTab(tab);
+                setIsAdminLoginOpen(true);
+              }}
+            />
           </ErrorBoundary>
         )}
 
@@ -965,15 +980,17 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <DirectoryProvider>
-        <CommunityHubProvider>
-          <LiveUpdatesProvider>
-            <SadaqahProvider>
-              <WorkspaceProvider>
-                <DirectoryMain />
-              </WorkspaceProvider>
-            </SadaqahProvider>
-          </LiveUpdatesProvider>
-        </CommunityHubProvider>
+        <AccessControlProvider>
+          <CommunityHubProvider>
+            <LiveUpdatesProvider>
+              <SadaqahProvider>
+                <WorkspaceProvider>
+                  <DirectoryMain />
+                </WorkspaceProvider>
+              </SadaqahProvider>
+            </LiveUpdatesProvider>
+          </CommunityHubProvider>
+        </AccessControlProvider>
       </DirectoryProvider>
     </MotionConfig>
   );

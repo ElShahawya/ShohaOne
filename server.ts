@@ -1556,10 +1556,244 @@ function writeWorkspacesMap(map: Record<string, { workspace: any; appliedOpIds: 
   }
 }
 
+// ==================== SMART ACCESS CONTROL & SERVER-SIDE GRANT ENFORCEMENT ====================
+const ACCESS_CONTROL_PATH = path.join(__dirname, '.access_control.json');
+const VALID_ACCESS_FEATURES = new Set(['workspace', 'provider_portal', 'verified_publisher', 'blood_coordinator']);
+
+interface ServerAccessRequest {
+  id: string;
+  userId: string;
+  userEmail: string;
+  userName: string;
+  featureKey: string;
+  businessOrActivity: string;
+  phone: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'revoked';
+  reviewedBy?: string;
+  reviewedAt?: string;
+  reviewNote?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface AccessControlStore {
+  grants: Record<string, { uid: string; grantedFeatures: string[]; updatedBy: string; updatedAt: string }>;
+  requests: ServerAccessRequest[];
+}
+
+function readAccessControlStore(): AccessControlStore {
+  try {
+    if (!fs.existsSync(ACCESS_CONTROL_PATH)) return { grants: {}, requests: [] };
+    const parsed = JSON.parse(fs.readFileSync(ACCESS_CONTROL_PATH, 'utf-8'));
+    return {
+      grants: parsed?.grants && typeof parsed.grants === 'object' ? parsed.grants : {},
+      requests: Array.isArray(parsed?.requests) ? parsed.requests : []
+    };
+  } catch {
+    return { grants: {}, requests: [] };
+  }
+}
+
+function writeAccessControlStore(store: AccessControlStore) {
+  try {
+    fs.writeFileSync(ACCESS_CONTROL_PATH, JSON.stringify(store, null, 2), { mode: 0o600 });
+  } catch (err) {
+    console.warn('Unable to persist access control store:', err);
+  }
+}
+
+function isServerAdminEmail(email?: string): boolean {
+  if (!email) return false;
+  const clean = email.trim().toLowerCase();
+  if (clean === OWNER_EMAIL) return true;
+  const members = getAdminMembersStore();
+  return members.some((m) => m.isActive && m.email.toLowerCase() === clean);
+}
+
+function hasServerFeatureGrant(verified: VerifiedFirebaseUser, featureKey: string): boolean {
+  if (isServerAdminEmail(verified.email)) return true;
+  const store = readAccessControlStore();
+  const grant = store.grants[verified.uid];
+  return Boolean(grant && Array.isArray(grant.grantedFeatures) && grant.grantedFeatures.includes(featureKey));
+}
+
+app.get('/api/access/me', async (req, res) => {
+  const verified = await verifyFirebaseIdToken(extractFirebaseToken(req));
+  if (!verified) {
+    return res.status(401).json({ error: 'يجب تسجيل الدخول للتحقق من صلاحيات الوصول' });
+  }
+  const store = readAccessControlStore();
+  const grant = store.grants[verified.uid];
+  const isAdminUser = isServerAdminEmail(verified.email);
+  const myRequests = store.requests.filter((r) => r.userId === verified.uid);
+  return res.json({
+    success: true,
+    uid: verified.uid,
+    isAdmin: isAdminUser,
+    grantedFeatures: isAdminUser
+      ? Array.from(VALID_ACCESS_FEATURES)
+      : (grant?.grantedFeatures || []).filter((f) => VALID_ACCESS_FEATURES.has(f)),
+    requests: myRequests
+  });
+});
+
+app.post('/api/access/request', rateLimit({ windowMs: 60 * 60 * 1000, max: 15, keyPrefix: 'access_req' }), async (req, res) => {
+  const verified = await verifyFirebaseIdToken(extractFirebaseToken(req));
+  if (!verified) {
+    return res.status(401).json({ error: 'يجب تسجيل الدخول لتقديم طلب صلاحية' });
+  }
+  const { id, featureKey, businessOrActivity, phone, reason } = req.body || {};
+  if (typeof featureKey !== 'string' || !VALID_ACCESS_FEATURES.has(featureKey)) {
+    return res.status(400).json({ error: 'نوع الصلاحية المطلوب غير صالح' });
+  }
+  const cleanActivity = typeof businessOrActivity === 'string' ? businessOrActivity.trim().slice(0, 140) : '';
+  const cleanPhone = typeof phone === 'string' ? phone.trim().slice(0, 25) : '';
+  const cleanReason = typeof reason === 'string' ? reason.trim().slice(0, 600) : '';
+  if (cleanActivity.length < 2 || cleanPhone.length < 8 || cleanReason.length < 6) {
+    return res.status(400).json({ error: 'يرجى استكمال اسم النشاط ورقم الهاتف وسبب الطلب بدقة' });
+  }
+
+  const store = readAccessControlStore();
+  const hasPending = store.requests.some(
+    (r) => r.userId === verified.uid && r.featureKey === featureKey && r.status === 'pending'
+  );
+  if (hasPending) {
+    return res.status(409).json({ error: 'لديك طلب قيد المراجعة بالفعل لهذه الصلاحية' });
+  }
+
+  const now = new Date().toISOString();
+  const reqRecord: ServerAccessRequest = {
+    id: typeof id === 'string' && /^[a-zA-Z0-9_-]{4,80}$/.test(id) ? id : `ar_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    userId: verified.uid,
+    userEmail: (verified.email || '').toLowerCase(),
+    userName: (verified.name || verified.email?.split('@')[0] || 'مستخدم شها ون').slice(0, 120),
+    featureKey,
+    businessOrActivity: cleanActivity,
+    phone: cleanPhone,
+    reason: cleanReason,
+    status: 'pending',
+    createdAt: now,
+    updatedAt: now
+  };
+
+  store.requests.unshift(reqRecord);
+  if (store.requests.length > 1000) store.requests = store.requests.slice(0, 1000);
+  writeAccessControlStore(store);
+
+  appendAuditLog({
+    action: 'ACCESS_REQUEST_SUBMITTED',
+    adminUser: verified.email || verified.uid,
+    target: `${reqRecord.userName} (${featureKey})`,
+    details: `نشاط: ${cleanActivity}`
+  });
+
+  return res.status(201).json({ success: true, request: reqRecord });
+});
+
+app.get('/api/access/admin/requests', requireAdmin, requirePermission('manage_users'), (_req, res) => {
+  const store = readAccessControlStore();
+  return res.json({
+    success: true,
+    requests: store.requests,
+    grants: store.grants
+  });
+});
+
+app.post('/api/access/admin/review', requireAdmin, requirePermission('manage_users'), (req, res) => {
+  const admin = (req as any).admin as TokenPayload;
+  const { requestId, targetUid, targetName, targetEmail, featureKey, action, reviewNote } = req.body || {};
+
+  if (!['approve', 'reject', 'revoke'].includes(action)) {
+    return res.status(400).json({ error: 'إجراء المراجعة غير صالح' });
+  }
+  if (typeof featureKey !== 'string' || !VALID_ACCESS_FEATURES.has(featureKey)) {
+    return res.status(400).json({ error: 'الصلاحية المحددة غير صالحة' });
+  }
+  if (typeof targetUid !== 'string' || targetUid.trim().length < 3 || targetUid.trim().length > 128) {
+    return res.status(400).json({ error: 'معرف المستخدم المستهدف غير صالح' });
+  }
+
+  const uid = targetUid.trim();
+  const cleanNote = typeof reviewNote === 'string' ? reviewNote.trim().slice(0, 400) : '';
+  const now = new Date().toISOString();
+  const store = readAccessControlStore();
+
+  const existingGrant = store.grants[uid] || {
+    uid,
+    grantedFeatures: [],
+    updatedBy: admin.email,
+    updatedAt: now
+  };
+  let nextFeatures = Array.from(new Set(existingGrant.grantedFeatures.filter((f) => VALID_ACCESS_FEATURES.has(f))));
+
+  if (action === 'approve') {
+    if (!nextFeatures.includes(featureKey)) nextFeatures.push(featureKey);
+  } else if (action === 'revoke') {
+    nextFeatures = nextFeatures.filter((f) => f !== featureKey);
+  }
+
+  if (action === 'approve' || action === 'revoke') {
+    store.grants[uid] = {
+      uid,
+      grantedFeatures: nextFeatures,
+      updatedBy: admin.email,
+      updatedAt: now
+    };
+  }
+
+  const nextStatus = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'revoked';
+  const idx = store.requests.findIndex((r) => r.id === requestId);
+  if (idx >= 0) {
+    store.requests[idx] = {
+      ...store.requests[idx],
+      status: nextStatus,
+      reviewedBy: admin.email,
+      reviewedAt: now,
+      reviewNote: cleanNote,
+      updatedAt: now
+    };
+  }
+
+  writeAccessControlStore(store);
+
+  const auditAction =
+    action === 'approve'
+      ? 'ACCESS_GRANT_APPROVED'
+      : action === 'reject'
+        ? 'ACCESS_REQUEST_REJECTED'
+        : 'ACCESS_GRANT_REVOKED';
+
+  appendAuditLog({
+    action: auditAction,
+    adminUser: admin.email,
+    target: `${targetName || uid}${targetEmail ? ` (${targetEmail})` : ''}`,
+    details: `الصلاحية: ${featureKey} | القرار: ${nextStatus}${cleanNote ? ` | ملاحظة: ${cleanNote}` : ''}`
+  });
+
+  return res.json({
+    success: true,
+    grant: store.grants[uid] || null
+  });
+});
+
 app.get('/api/workspace', async (req, res) => {
   const verified = await verifyFirebaseIdToken(extractFirebaseToken(req));
   if (!verified) {
     return res.status(401).json({ error: 'يجب تسجيل الدخول للوصول إلى مساحة العمل الخاصة بك' });
+  }
+  if (!hasServerFeatureGrant(verified, 'workspace')) {
+    appendAuditLog({
+      action: 'UNAUTHORIZED_WORKSPACE_ACCESS_BLOCKED',
+      adminUser: verified.email || verified.uid,
+      target: verified.uid,
+      details: 'محاولة قراءة مساحة العمل بدون صلاحية معتمدة من الإدارة'
+    });
+    return res.status(403).json({
+      error: 'غير مصرح بالوصول إلى مساحة العمل قبل موافقة الإدارة على طلب الصلاحية',
+      code: 'ACCESS_NOT_GRANTED',
+      featureKey: 'workspace'
+    });
   }
   const map = readWorkspacesMap();
   const record = map[verified.uid];
@@ -1574,6 +1808,19 @@ app.post('/api/workspace/sync', rateLimit({ windowMs: 60000, max: 60, keyPrefix:
   const verified = await verifyFirebaseIdToken(extractFirebaseToken(req));
   if (!verified) {
     return res.status(401).json({ error: 'جلسة الدخول غير صالحة لمزامنة مساحة العمل' });
+  }
+  if (!hasServerFeatureGrant(verified, 'workspace')) {
+    appendAuditLog({
+      action: 'UNAUTHORIZED_WORKSPACE_SYNC_BLOCKED',
+      adminUser: verified.email || verified.uid,
+      target: verified.uid,
+      details: 'محاولة مزامنة مساحة العمل بدون صلاحية معتمدة من الإدارة'
+    });
+    return res.status(403).json({
+      error: 'غير مصرح بمزامنة مساحة العمل قبل اعتماد صلاحيتك من الإدارة',
+      code: 'ACCESS_NOT_GRANTED',
+      featureKey: 'workspace'
+    });
   }
   const { workspace, operations } = req.body || {};
   if (!workspace || typeof workspace !== 'object') {
