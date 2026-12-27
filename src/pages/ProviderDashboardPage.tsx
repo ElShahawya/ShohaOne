@@ -10,7 +10,13 @@ import {
   Search,
   ShieldCheck,
   Send,
-  ShoppingCart
+  ShoppingCart,
+  Eye,
+  PhoneCall,
+  Share2,
+  TrendingUp,
+  CalendarClock,
+  PackageCheck
 } from 'lucide-react';
 import { useCommunityHub, OrderStatus, BookingStatus, TransportStatus } from '../context/CommunityHubContext';
 import { useDirectory } from '../context/DirectoryContext';
@@ -41,7 +47,7 @@ export const ProviderDashboardPage: React.FC<ProviderDashboardPageProps> = (prop
 };
 
 const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({ onShowToast }) => {
-  const { listings, currentUser } = useDirectory();
+  const { listings, currentUser, isAdmin } = useDirectory();
   const {
     storeProducts,
     saveStoreProduct,
@@ -101,6 +107,52 @@ const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({
 
   const doctorsList = useMemo(() => listings.filter(l => l.categoryId === 'doctors' && l.status === 'active'), [listings]);
   const pharmaciesList = useMemo(() => listings.filter(l => l.categoryId === 'pharmacies' && l.status === 'active'), [listings]);
+
+  // Real-time Performance Metrics strictly from the provider's owned listings & active hub data (ZERO fake numbers)
+  const providerAnalytics = useMemo(() => {
+    const ownedListings = currentUser?.uid
+      ? listings.filter((l) => l.ownerUserId === currentUser.uid)
+      : [];
+    const scopeListings = ownedListings.length > 0 ? ownedListings : isAdmin ? listings : [];
+
+    const totalViews = scopeListings.reduce((sum, l) => sum + (l.viewsCount || 0), 0);
+    const totalCalls = scopeListings.reduce((sum, l) => sum + (l.callsCount || 0), 0);
+    const totalSharesAndQr = scopeListings.reduce(
+      (sum, l) => sum + (l.sharesCount || 0) + (l.qrScansCount || 0),
+      0
+    );
+    const activeOrdersCount = orders.filter((o) => !['completed', 'cancelled'].includes(o.status)).length;
+    const completedOrdersRevenue = orders
+      .filter((o) => o.status === 'completed')
+      .reduce((sum, o) => sum + (o.total || 0), 0);
+    const pendingBookingsCount = doctorBookings.filter(
+      (b) => b.status === 'waiting' || b.status === 'confirmed'
+    ).length;
+    const lowStockProductsCount = storeProducts.filter(
+      (p) => p.stock <= (p.lowStockThreshold ?? 3)
+    ).length;
+
+    const nowMs = Date.now();
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+    const expiringMedsCount = pharmacyMedicines.filter((m) => {
+      if (!m.expiryDate) return false;
+      const exp = Date.parse(m.expiryDate);
+      return !Number.isNaN(exp) && exp - nowMs <= thirtyDaysMs;
+    }).length;
+
+    return {
+      ownedCount: scopeListings.length,
+      isAdminAggregate: ownedListings.length === 0 && isAdmin,
+      totalViews,
+      totalCalls,
+      totalSharesAndQr,
+      activeOrdersCount,
+      completedOrdersRevenue,
+      pendingBookingsCount,
+      lowStockProductsCount,
+      expiringMedsCount
+    };
+  }, [listings, currentUser?.uid, isAdmin, orders, doctorBookings, storeProducts, pharmacyMedicines]);
 
   // Public medicine search — NEVER exposes internal stock quantity!
   const publicMedicineResults = useMemo(() => {
@@ -201,6 +253,72 @@ const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({
   return (
     <div className="space-y-5">
       <NativeTopBar title="بوابة مقدمي الخدمات والأنظمة المتخصصة" onBack={() => goBack()} />
+
+      {/* Live Provider Performance Command Center (Real Firestore + Hub Metrics) */}
+      <section className="relative overflow-hidden rounded-[1.85rem] bg-gradient-to-l from-[#062823] via-[#0d3b34] to-slate-950 text-white p-5 sm:p-6 shadow-xl border border-emerald-500/25 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/35 text-amber-200 text-[11px] font-black">
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span>
+                {providerAnalytics.isAdminAggregate
+                  ? `ملخص أداء جميع الخدمات النشطة (${providerAnalytics.ownedCount})`
+                  : `ملخص الأداء اللحظي لنشاطك (${providerAnalytics.ownedCount} نشاط موثّق)`}
+              </span>
+            </div>
+            <h2 className="font-display text-base sm:text-lg font-black">
+              مؤشرات التفاعل والطلبات والمخزون
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {providerAnalytics.lowStockProductsCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setRoleTab('shop')}
+                className="px-3 py-1.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-200 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>{providerAnalytics.lowStockProductsCount} منتج قرب النفاد</span>
+              </button>
+            )}
+            {providerAnalytics.expiringMedsCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setRoleTab('pharmacy')}
+                className="px-3 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>{providerAnalytics.expiringMedsCount} دواء قريب الصلاحية</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {[
+            { label: 'المشاهدات', value: providerAnalytics.totalViews.toLocaleString('ar-EG'), Icon: Eye, tone: 'text-emerald-300' },
+            { label: 'المكالمات', value: providerAnalytics.totalCalls.toLocaleString('ar-EG'), Icon: PhoneCall, tone: 'text-amber-300' },
+            { label: 'مشاركات وQR', value: providerAnalytics.totalSharesAndQr.toLocaleString('ar-EG'), Icon: Share2, tone: 'text-sky-300' },
+            { label: 'طلبات جارية', value: String(providerAnalytics.activeOrdersCount), Icon: PackageCheck, tone: 'text-teal-300' },
+            { label: 'حجوزات منتظرة', value: String(providerAnalytics.pendingBookingsCount), Icon: CalendarClock, tone: 'text-violet-300' },
+            { label: 'مبيعات مكتملة', value: `${providerAnalytics.completedOrdersRevenue.toLocaleString('ar-EG')} ج.م`, Icon: TrendingUp, tone: 'text-amber-200' }
+          ].map((kpi) => (
+            <div
+              key={kpi.label}
+              className="rounded-2xl bg-white/10 backdrop-blur-md border border-white/10 p-3 space-y-1"
+            >
+              <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-emerald-100/80">
+                <span className="truncate">{kpi.label}</span>
+                <kpi.Icon className={`w-3.5 h-3.5 shrink-0 ${kpi.tone}`} />
+              </div>
+              <div className="text-base sm:text-lg font-black text-white tabular-nums truncate">
+                {kpi.value}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
       <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 flex items-center gap-2.5 text-xs font-bold text-emerald-900 dark:text-emerald-200">
         <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />

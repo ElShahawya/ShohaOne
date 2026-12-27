@@ -10,13 +10,20 @@ import {
   XCircle,
   Sparkles,
   Calendar,
-  Settings2
+  Settings2,
+  Bell,
+  BellRing
 } from 'lucide-react';
 import { useLiveUpdates, TrainScheduleItem } from '../context/LiveUpdatesContext';
 import { useDirectory } from '../context/DirectoryContext';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { goBack, navigateTo } from '../utils/navigation';
 import { matchesQuery } from '../utils/search';
+import { addScheduledReminder } from '../utils/pushNotifications';
+
+interface TrainsPageProps {
+  onShowToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
+}
 
 function parseMinutes(hhmm: string): number {
   const [h, m] = (hhmm || '00:00').split(':').map(Number);
@@ -40,18 +47,42 @@ function formatRemaining(diffMins: number): string {
   return `بعد ${hrs} س و ${mins} د`;
 }
 
-export const TrainsPage: React.FC = () => {
+function computeTrainReminderDelayMinutes(train: TrainScheduleItem, now: Date): number {
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const depMins = parseMinutes(train.departureTime) + (train.status === 'delayed' ? train.delayMinutes || 0 : 0);
+  const diff = depMins >= nowMins ? depMins - nowMins : 24 * 60 - nowMins + depMins;
+  return Math.max(1, diff - 15);
+}
+
+export const TrainsPage: React.FC<TrainsPageProps> = ({ onShowToast }) => {
   const { trains } = useLiveUpdates();
   const { isAdmin } = useDirectory();
   const [search, setSearch] = useState('');
   const [selectedTo, setSelectedTo] = useState<string>('all');
   const [selectedType, setSelectedType] = useState<string>('all');
   const [now, setNow] = useState(() => new Date());
+  const [remindedTrainIds, setRemindedTrainIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 60000);
     return () => window.clearInterval(id);
   }, []);
+
+  const handleScheduleTrainReminder = (tr: TrainScheduleItem) => {
+    const delayMins = computeTrainReminderDelayMinutes(tr, new Date());
+    const fireAtIso = new Date(Date.now() + delayMins * 60 * 1000).toISOString();
+    addScheduledReminder(
+      `تذكير قطار ${tr.trainNumber} (${tr.fromStation} ← ${tr.toStation})`,
+      `باقي 15 دقيقة على قيام القطار الساعة ${formatArabicTime12(tr.departureTime)}${tr.status === 'delayed' ? ` (متأخر ${tr.delayMinutes || 15} د)` : ''}.`,
+      delayMins,
+      fireAtIso
+    );
+    setRemindedTrainIds((prev) => ({ ...prev, [tr.id]: true }));
+    onShowToast?.(
+      `تم ضبط تذكير ذكي قبل قيام قطار ${tr.trainNumber} بـ 15 دقيقة (${formatRemaining(delayMins)}).`,
+      'success'
+    );
+  };
 
   const activeTrains = useMemo(
     () =>
@@ -156,10 +187,34 @@ export const TrainsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="text-left bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-2.5">
-              <div className="text-[10px] text-emerald-200 font-bold">موعد القيام</div>
-              <div className="text-xl font-black text-amber-300 tabular-nums">
-                {formatArabicTime12(nextTrainInfo.train.departureTime)}
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => handleScheduleTrainReminder(nextTrainInfo.train)}
+                className={`px-3.5 py-2.5 rounded-2xl text-xs font-black inline-flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
+                  remindedTrainIds[nextTrainInfo.train.id]
+                    ? 'bg-emerald-500/25 border border-emerald-300/50 text-emerald-100'
+                    : 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md'
+                }`}
+              >
+                {remindedTrainIds[nextTrainInfo.train.id] ? (
+                  <>
+                    <BellRing className="w-4 h-4" />
+                    <span>تم ضبط التذكير</span>
+                  </>
+                ) : (
+                  <>
+                    <Bell className="w-4 h-4" />
+                    <span>ذكّرني قبل 15 د</span>
+                  </>
+                )}
+              </button>
+
+              <div className="text-left bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-2.5">
+                <div className="text-[10px] text-emerald-200 font-bold">موعد القيام</div>
+                <div className="text-xl font-black text-amber-300 tabular-nums">
+                  {formatArabicTime12(nextTrainInfo.train.departureTime)}
+                </div>
               </div>
             </div>
           </div>
@@ -329,6 +384,32 @@ export const TrainsPage: React.FC = () => {
                   <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/50 dark:border-amber-900/40 rounded-xl px-3 py-2">
                     {tr.notes}
                   </p>
+                )}
+
+                {tr.status !== 'cancelled' && (
+                  <div className="pt-1 flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={() => handleScheduleTrainReminder(tr)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer border ${
+                        remindedTrainIds[tr.id]
+                          ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                          : 'bg-slate-50 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {remindedTrainIds[tr.id] ? (
+                        <>
+                          <BellRing className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>تم ضبط تذكير القطار</span>
+                        </>
+                      ) : (
+                        <>
+                          <Bell className="w-3.5 h-3.5 text-amber-500" />
+                          <span>تذكير قبل القيام بـ 15 د</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 )}
               </article>
             );

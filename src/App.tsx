@@ -828,7 +828,7 @@ function DirectoryMain() {
         {/* Page 20: LIVE TRAIN SCHEDULES */}
         {currentRoute.page === 'trains' && (
           <ErrorBoundary moduleName="مواعيد القطارات">
-            <TrainsPage />
+            <TrainsPage onShowToast={addToast} />
           </ErrorBoundary>
         )}
 

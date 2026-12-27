@@ -110,6 +110,7 @@ import { EmergencyAdminTab } from './EmergencyAdminTab';
 import { PlatformCreditsAdmin } from './PlatformCreditsAdmin';
 import { EmergencyScheduleAdmin } from './EmergencyScheduleAdmin';
 import { AccessRequestsAdminTab } from './AccessRequestsAdminTab';
+import { AuditLogsAdminTab } from './AuditLogsAdminTab';
 import { watchAllAccessRequestsAdmin } from '../../utils/accessControl';
 import { optimizeProfileImage } from '../../utils/imageOptimizer';
 
@@ -4690,47 +4691,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <FeatureFlagsAdmin onSuccessToast={onSuccessToast} />
         )}
 
-        {/* ================= TAB 10: AUDIT LOGS ================= */}
+        {/* ================= TAB 10: AUDIT LOGS & INTELLIGENCE ================= */}
         {activeAdminTab === 'audit' && (hasPermission('manage_audit') || hasPermission('manage_settings')) && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-                <History className="w-5 h-5 text-blue-600" />
-                <span>سجل العمليات الإدارية والمراجعات Audit Log</span>
-              </h3>
-              <button
-                onClick={refreshAuditLogs}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 hover:bg-slate-100 cursor-pointer"
-                title="تحديث السجل"
-              >
-                <RefreshCw className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
-              {auditLogs.length > 0 ? (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                  {auditLogs.map(log => (
-                    <div key={log.id} className="p-4 flex items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-blue-600">{log.action}</span>
-                          {log.target && <span className="text-slate-700 dark:text-slate-300 font-semibold">• {log.target}</span>}
-                        </div>
-                        {log.details && <p className="text-slate-500">{log.details}</p>}
-                      </div>
-                      <div className="text-left shrink-0 text-[11px] text-slate-400">
-                        <span>{new Date(log.timestamp).toLocaleString('ar-EG')}</span>
-                        <span className="block text-slate-500 font-bold">{log.adminUser}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="p-8 text-center text-xs text-slate-400">لا توجد سجلات بعد.</p>
-              )}
-            </div>
-          </div>
+          <AuditLogsAdminTab
+            auditLogs={auditLogs}
+            onRefresh={refreshAuditLogs}
+            onSuccessToast={onSuccessToast}
+          />
         )}
 
         {/* ================= TAB 11: SETTINGS & SECURITY CENTER ================= */}
