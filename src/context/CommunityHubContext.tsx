@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import { readCache, scheduleCacheWrite } from '../utils/storage';
 import { auth } from '../lib/firebase';
+import { getFavoriteIds, mergeFavoriteIds, setFavoriteIds } from '../utils/favorites';
 import {
   fetchPublicCollection,
   syncPublicDoc,
@@ -412,12 +414,56 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
         if (Array.isArray(privateState.cashbackBalances) && privateState.cashbackBalances.length > 0) {
           setCashbackBalances(prev => (prev.length === 0 ? (privateState.cashbackBalances as CashbackBalance[]) : prev));
         }
+        if (Array.isArray(privateState.favoriteIds) && privateState.favoriteIds.length > 0) {
+          const localFavs = getFavoriteIds();
+          const mergedFavs = mergeFavoriteIds(localFavs, privateState.favoriteIds);
+          if (mergedFavs.length !== localFavs.length || mergedFavs.some((id, i) => id !== localFavs[i])) {
+            setFavoriteIds(mergedFavs, { emitEvent: true, source: 'cloud' });
+          }
+          if (mergedFavs.length > privateState.favoriteIds.length) {
+            void savePrivateHubState({ favoriteIds: mergedFavs });
+          }
+        }
       }
     };
 
     hydrateFromCloud().catch(() => {});
+
+    // Re-sync private hub favorites when user signs in mid-session (preserving guest favorites!)
+    const unsubAuth = auth
+      ? onAuthStateChanged(auth, user => {
+          if (!user || cancelled) return;
+          loadPrivateHubState()
+            .then(remoteState => {
+              if (cancelled) return;
+              const localFavs = getFavoriteIds();
+              const remoteFavs = Array.isArray(remoteState?.favoriteIds) ? remoteState.favoriteIds : [];
+              const merged = mergeFavoriteIds(localFavs, remoteFavs);
+              if (merged.length !== localFavs.length || merged.some((id, i) => id !== localFavs[i])) {
+                setFavoriteIds(merged, { emitEvent: true, source: 'cloud' });
+              }
+              if (merged.length > 0 && merged.length !== remoteFavs.length) {
+                void savePrivateHubState({ favoriteIds: merged });
+              }
+            })
+            .catch(() => {});
+        })
+      : undefined;
+
+    // Push user-initiated favorite toggles to cloud PrivateHubState
+    const onFavoritesUpdated = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ source?: string; favorites?: string[] }>).detail;
+      if (detail?.source === 'cloud') return;
+      if (!auth?.currentUser?.uid) return;
+      const latest = Array.isArray(detail?.favorites) ? detail.favorites : getFavoriteIds();
+      void savePrivateHubState({ favoriteIds: latest });
+    };
+    window.addEventListener('shaha_favorites_updated', onFavoritesUpdated);
+
     return () => {
       cancelled = true;
+      unsubAuth?.();
+      window.removeEventListener('shaha_favorites_updated', onFavoritesUpdated);
     };
   }, []);
 

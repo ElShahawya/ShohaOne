@@ -1,5 +1,5 @@
 // DevMeDoAnDrOiD
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import {
   ShieldCheck,
   BarChart3,
@@ -71,12 +71,6 @@ import {
   type BackupInspectionResult
 } from '../../utils/shahaBackup';
 import { ListingCard } from '../listings/ListingCard';
-import { NewsAdmin } from './NewsAdmin';
-import { TrainsAdminTab } from './TrainsAdminTab';
-import { DynamicModulesAdminTab } from './DynamicModulesAdminTab';
-import { InstantBroadcastAdminTab } from './InstantBroadcastAdminTab';
-import { SadaqahAdminTab } from './SadaqahAdminTab';
-import { SiteTextsAdmin } from './SiteTextsAdmin';
 import { useSadaqah } from '../../context/SadaqahContext';
 import {
   Listing,
@@ -96,23 +90,31 @@ import { CustomSelect } from '../common/CustomSelect';
 import { CustomModal } from '../common/CustomModal';
 import { CategoryIconBadge } from '../common/CategoryIcon';
 import { HorizontalScrollStrip } from '../common/HorizontalScrollStrip';
-import { VerificationBadgesAdmin } from './VerificationBadgesAdmin';
-import { HumanitarianAidAdmin } from './HumanitarianAidAdmin';
-import { ReviewModerationAdmin } from './ReviewModerationAdmin';
-import { AdminMessagesTab } from './AdminMessagesTab';
-import { CommunityPagesAdmin } from './CommunityPagesAdmin';
-import { ClaimsAdmin } from './ClaimsAdmin';
-import { DataQualityAdmin } from './DataQualityAdmin';
-import { CSVDataImportAdmin } from './CSVDataImportAdmin';
-import { CommunitySuggestionsAdmin } from './CommunitySuggestionsAdmin';
-import { FeatureFlagsAdmin } from './FeatureFlagsAdmin';
-import { EmergencyAdminTab } from './EmergencyAdminTab';
-import { PlatformCreditsAdmin } from './PlatformCreditsAdmin';
-import { EmergencyScheduleAdmin } from './EmergencyScheduleAdmin';
-import { AccessRequestsAdminTab } from './AccessRequestsAdminTab';
-import { AuditLogsAdminTab } from './AuditLogsAdminTab';
 import { watchAllAccessRequestsAdmin } from '../../utils/accessControl';
 import { optimizeProfileImage } from '../../utils/imageOptimizer';
+
+// Lazy-loaded Admin Sub-Tabs (splits 21 heavy modules into on-demand chunks)
+const NewsAdmin = lazy(() => import('./NewsAdmin').then(m => ({ default: m.NewsAdmin })));
+const TrainsAdminTab = lazy(() => import('./TrainsAdminTab').then(m => ({ default: m.TrainsAdminTab })));
+const DynamicModulesAdminTab = lazy(() => import('./DynamicModulesAdminTab').then(m => ({ default: m.DynamicModulesAdminTab })));
+const InstantBroadcastAdminTab = lazy(() => import('./InstantBroadcastAdminTab').then(m => ({ default: m.InstantBroadcastAdminTab })));
+const SadaqahAdminTab = lazy(() => import('./SadaqahAdminTab').then(m => ({ default: m.SadaqahAdminTab })));
+const SiteTextsAdmin = lazy(() => import('./SiteTextsAdmin').then(m => ({ default: m.SiteTextsAdmin })));
+const VerificationBadgesAdmin = lazy(() => import('./VerificationBadgesAdmin').then(m => ({ default: m.VerificationBadgesAdmin })));
+const HumanitarianAidAdmin = lazy(() => import('./HumanitarianAidAdmin').then(m => ({ default: m.HumanitarianAidAdmin })));
+const ReviewModerationAdmin = lazy(() => import('./ReviewModerationAdmin').then(m => ({ default: m.ReviewModerationAdmin })));
+const AdminMessagesTab = lazy(() => import('./AdminMessagesTab').then(m => ({ default: m.AdminMessagesTab })));
+const CommunityPagesAdmin = lazy(() => import('./CommunityPagesAdmin').then(m => ({ default: m.CommunityPagesAdmin })));
+const ClaimsAdmin = lazy(() => import('./ClaimsAdmin').then(m => ({ default: m.ClaimsAdmin })));
+const DataQualityAdmin = lazy(() => import('./DataQualityAdmin').then(m => ({ default: m.DataQualityAdmin })));
+const CSVDataImportAdmin = lazy(() => import('./CSVDataImportAdmin').then(m => ({ default: m.CSVDataImportAdmin })));
+const CommunitySuggestionsAdmin = lazy(() => import('./CommunitySuggestionsAdmin').then(m => ({ default: m.CommunitySuggestionsAdmin })));
+const FeatureFlagsAdmin = lazy(() => import('./FeatureFlagsAdmin').then(m => ({ default: m.FeatureFlagsAdmin })));
+const EmergencyAdminTab = lazy(() => import('./EmergencyAdminTab').then(m => ({ default: m.EmergencyAdminTab })));
+const PlatformCreditsAdmin = lazy(() => import('./PlatformCreditsAdmin').then(m => ({ default: m.PlatformCreditsAdmin })));
+const EmergencyScheduleAdmin = lazy(() => import('./EmergencyScheduleAdmin').then(m => ({ default: m.EmergencyScheduleAdmin })));
+const AccessRequestsAdminTab = lazy(() => import('./AccessRequestsAdminTab').then(m => ({ default: m.AccessRequestsAdminTab })));
+const AuditLogsAdminTab = lazy(() => import('./AuditLogsAdminTab').then(m => ({ default: m.AuditLogsAdminTab })));
 
 // Curated high quality presets for village ads
 const AD_IMAGE_PRESETS = [
@@ -336,6 +338,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const [tabGroupFilter, setTabGroupFilter] = useState<'all' | 'live' | 'directory' | 'moderation' | 'community' | 'system'>('all');
   const [tabQuickSearch, setTabQuickSearch] = useState('');
+  const [adminConfirmModal, setAdminConfirmModal] = useState<{
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    onConfirm: () => void | Promise<void>;
+  } | null>(null);
   const isTabLoading = false;
 
   const handleTabChange = (tab: any) => {
@@ -473,21 +481,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleRevokeSession = async (sessionId: string) => {
     if (!adminSession?.token || !isOwner) return;
-    if (!confirm('هل تريد تأكيد إنهاء هذه الجلسة؟')) return;
-    try {
-      const res = await fetch(apiUrl('/api/admin/sessions/revoke'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminSession.token}`
-        },
-        body: JSON.stringify({ sessionId })
-      });
-      if (res.ok) {
-        onSuccessToast('تم إنهاء الجلسة بنجاح');
-        await loadSecurityStatus();
+    setAdminConfirmModal({
+      title: 'تأكيد إنهاء الجلسة',
+      message: sessionId === 'all' ? 'هل تريد تأكيد إنهاء جميع الجلسات النشطة؟' : 'هل تريد تأكيد إنهاء هذه الجلسة؟',
+      confirmLabel: 'إنهاء الجلسة',
+      onConfirm: async () => {
+        try {
+          const res = await fetch(apiUrl('/api/admin/sessions/revoke'), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminSession.token}`
+            },
+            body: JSON.stringify({ sessionId })
+          });
+          if (res.ok) {
+            onSuccessToast('تم إنهاء الجلسة بنجاح');
+            await loadSecurityStatus();
+          }
+        } catch {}
       }
-    } catch {}
+    });
   };
 
   const allowedTabIds = React.useMemo(() => {
@@ -616,7 +630,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       onSuccessToast('تم ضغط وتجهيز صورة الإعلان بنجاح!');
     } catch (err) {
       console.error('Image processing failed', err);
-      alert('حدث خطأ أثناء معالجة الصورة، يرجى تجربة صورة أخرى');
+      onSuccessToast('حدث خطأ أثناء معالجة الصورة، يرجى تجربة صورة أخرى');
     } finally {
       setIsUploadingAdImage(false);
     }
@@ -638,10 +652,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleDeleteAd = async (ad: Advertisement) => {
-    if (confirm(`هل أنت متأكد من حذف إعلان «${ad.title}» نهائياً من الدليل؟`)) {
-      await deleteAdvertisement(ad.id);
-      onSuccessToast('تم حذف الإعلان بنجاح');
-    }
+    setAdminConfirmModal({
+      title: 'حذف الإعلان',
+      message: `هل أنت متأكد من حذف إعلان «${ad.title}» نهائياً من الدليل؟`,
+      confirmLabel: 'حذف الإعلان',
+      onConfirm: async () => {
+        await deleteAdvertisement(ad.id);
+        onSuccessToast('تم حذف الإعلان بنجاح');
+      }
+    });
   };
 
   // Batch Operations Execution
@@ -661,13 +680,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleBulkDelete = async () => {
     if (selectedListingIds.length === 0) return;
-    if (confirm(`هل أنت متأكد من حذف ${selectedListingIds.length} أرقام محددة من الدليل؟ (يمكنك استعادتها من سلة المحذوفات)`)) {
-      const toTrash = listings.filter(l => selectedListingIds.includes(l.id));
-      pushToTrash(toTrash);
-      await bulkDeleteListings(selectedListingIds);
-      onSuccessToast(`تم حذف ${selectedListingIds.length} أرقام (متاحة للاستعادة في سلة المحذوفات)`);
-      setSelectedListingIds([]);
-    }
+    const idsToDelete = [...selectedListingIds];
+    setAdminConfirmModal({
+      title: 'حذف جماعي إلى سلة المحذوفات',
+      message: `هل أنت متأكد من حذف (${idsToDelete.length}) أرقام محددة من الدليل؟ يمكنك استعادتها من سلة المحذوفات في أي وقت.`,
+      confirmLabel: 'نقل إلى سلة المحذوفات',
+      onConfirm: async () => {
+        const toTrash = listings.filter(l => idsToDelete.includes(l.id));
+        pushToTrash(toTrash);
+        await bulkDeleteListings(idsToDelete);
+        onSuccessToast(`تم حذف ${idsToDelete.length} أرقام (متاحة للاستعادة في سلة المحذوفات)`);
+        setSelectedListingIds([]);
+      }
+    });
   };
 
   // Category Reorder Execution
@@ -731,20 +756,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleConfirmUnban = async (user: UserRecord) => {
-    if (confirm(`هل أنت متأكد من إلغاء حظر حساب ${user.displayName || user.email}؟`)) {
-      const success = await unbanUser(user.id, user.email);
-      if (success) {
-        onSuccessToast(`تم إلغاء حظر ${user.displayName || user.email} واستعادة صلاحياته بنجاح`);
-        fetchUsers();
+    setAdminConfirmModal({
+      title: 'إلغاء حظر الحساب',
+      message: `هل أنت متأكد من إلغاء حظر حساب ${user.displayName || user.email} واستعادة صلاحياته؟`,
+      confirmLabel: 'إلغاء الحظر',
+      onConfirm: async () => {
+        const success = await unbanUser(user.id, user.email);
+        if (success) {
+          onSuccessToast(`تم إلغاء حظر ${user.displayName || user.email} واستعادة صلاحياته بنجاح`);
+          fetchUsers();
+        }
       }
-    }
+    });
   };
 
   // Add Moderator Execution
   const handleAddModeratorSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newAdminName.trim() || !newAdminEmail.trim()) {
-      alert('يرجى ملء الاسم والبريد الإلكتروني');
+      onSuccessToast('يرجى ملء الاسم والبريد الإلكتروني');
       return;
     }
 
@@ -1071,7 +1101,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
         ) : (
-          <>
+          <Suspense
+            fallback={
+              <div className="space-y-4 p-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="h-24 rounded-3xl skeleton-shimmer" />
+                  <div className="h-24 rounded-3xl skeleton-shimmer" />
+                  <div className="h-24 rounded-3xl skeleton-shimmer" />
+                </div>
+                <div className="h-72 rounded-3xl skeleton-shimmer" />
+              </div>
+            }
+          >
             {/* ================= TAB 1: OVERVIEW ================= */}
             {activeAdminTab === 'overview' && hasPermission('manage_overview') && (
           <div className="space-y-6">
@@ -1540,11 +1581,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </button>
                     <button
                       onClick={() => {
-                        if (confirm(`هل أنت متأكد من حذف ${listing.name} من الدليل؟`)) {
-                          pushToTrash([listing]);
-                          deleteListing(listing.id);
-                          onSuccessToast('تم حذف الرقم (يمكنك استعادته من سلة المحذوفات)');
-                        }
+                        setAdminConfirmModal({
+                          title: 'نقل إلى سلة المحذوفات',
+                          message: `هل أنت متأكد من حذف «${listing.name}» من الدليل؟ يمكنك استعادته من سلة المحذوفات.`,
+                          confirmLabel: 'حذف ونقل للسلة',
+                          onConfirm: () => {
+                            pushToTrash([listing]);
+                            deleteListing(listing.id);
+                            onSuccessToast('تم حذف الرقم (يمكنك استعادته من سلة المحذوفات)');
+                          }
+                        });
                       }}
                       className="p-2 rounded-xl text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
                       title="حذف"
@@ -1725,7 +1771,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 setEditingListing({ ...editingListing, coverImageUrl: res.dataUrl });
                                 onSuccessToast('تم ضغط ورفع صورة الغلاف بنجاح!');
                               } catch (err: any) {
-                                alert(err.message || 'فشل معالجة صورة الغلاف');
+                                onSuccessToast(err?.message || 'فشل معالجة صورة الغلاف');
                               }
                             }}
                             className="hidden"
@@ -1991,7 +2037,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 setEditingListing({ ...editingListing, imageUrl: dataUrl });
                                 onSuccessToast('تم حفظ وضغط صورة البروفايل بنجاح!');
                               } catch {
-                                alert('حدث خطأ أثناء معالجة الصورة');
+                                onSuccessToast('حدث خطأ أثناء معالجة الصورة');
                               } finally {
                                 setIsUploadingListingPhoto(false);
                               }
@@ -2503,10 +2549,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                     <button
                       onClick={() => {
-                        if (confirm(`هل أنت متأكد من حذف قسم «${cat.nameAr}» نهائياً؟`)) {
-                          deleteCategory(cat.id);
-                          onSuccessToast(`تم حذف قسم ${cat.nameAr} بنجاح`);
-                        }
+                        setAdminConfirmModal({
+                          title: 'حذف القسم نهائياً',
+                          message: `هل أنت متأكد من حذف قسم «${cat.nameAr}» نهائياً؟`,
+                          confirmLabel: 'حذف القسم',
+                          onConfirm: () => {
+                            deleteCategory(cat.id);
+                            onSuccessToast(`تم حذف قسم ${cat.nameAr} بنجاح`);
+                          }
+                        });
                       }}
                       className="p-2 rounded-xl text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
                       title="حذف القسم"
@@ -3915,10 +3966,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                   <button
                     onClick={() => {
-                      if (confirm(`حذف المتبرع ${donor.name}؟`)) {
-                        deleteBloodDonor(donor.id);
-                        onSuccessToast('تم حذف المتبرع');
-                      }
+                      setAdminConfirmModal({
+                        title: 'حذف المتبرع',
+                        message: `هل أنت متأكد من حذف بيانات المتبرع «${donor.name}» من بنك الدم؟`,
+                        confirmLabel: 'حذف المتبرع',
+                        onConfirm: () => {
+                          deleteBloodDonor(donor.id);
+                          onSuccessToast('تم حذف المتبرع');
+                        }
+                      });
                     }}
                     className="p-2 text-slate-400 hover:text-red-500 rounded-lg cursor-pointer"
                   >
@@ -4308,11 +4364,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             تعديل الدور والصلاحيات
                           </button>
                           <button
-                            onClick={async () => {
-                              if (confirm(`هل أنت متأكد من حذف ${member.name} من فريق الإدارة؟`)) {
-                                const ok = await deleteAdminMember(member.id);
-                                if (ok) onSuccessToast('تم حذف العضو من النظام بنجاح');
-                              }
+                            onClick={() => {
+                              setAdminConfirmModal({
+                                title: 'حذف عضو من الإدارة',
+                                message: `هل أنت متأكد من حذف «${member.name}» من فريق الإدارة؟`,
+                                confirmLabel: 'حذف العضو',
+                                onConfirm: async () => {
+                                  const ok = await deleteAdminMember(member.id);
+                                  if (ok) onSuccessToast('تم حذف العضو من النظام بنجاح');
+                                }
+                              });
                             }}
                             className="p-2 text-slate-400 hover:text-red-500 rounded-xl hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
                             title="حذف العضو"
@@ -5002,8 +5063,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
         )}
-      </>
+      </Suspense>
     )}
+
+      {adminConfirmModal && (
+        <CustomModal
+          isOpen={true}
+          onClose={() => setAdminConfirmModal(null)}
+          title={adminConfirmModal.title}
+        >
+          <div className="space-y-4 text-right" dir="rtl">
+            <p className="text-sm font-bold text-slate-700 dark:text-slate-200 leading-relaxed">
+              {adminConfirmModal.message}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setAdminConfirmModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const fn = adminConfirmModal.onConfirm;
+                  setAdminConfirmModal(null);
+                  await fn();
+                }}
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black cursor-pointer shadow-xs"
+              >
+                {adminConfirmModal.confirmLabel || 'تأكيد'}
+              </button>
+            </div>
+          </div>
+        </CustomModal>
+      )}
 
       </div>
     </div>

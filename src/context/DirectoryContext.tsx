@@ -1023,14 +1023,26 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           creditsSnap,
           mansouraSnap
         ] = await Promise.all([
-          getDocs(collection(db, 'blood_donors')).catch(() => null),
+          isAdmin
+            ? getDocs(collection(db, 'blood_donors')).catch(() => null)
+            : currentUser?.uid
+              ? getDocs(query(collection(db, 'blood_donors'), where('userId', '==', currentUser.uid))).catch(() => null)
+              : Promise.resolve(null),
           getDocs(isAdmin ? collection(db, 'blood_requests') : query(collection(db, 'blood_requests'), where('status', '==', 'urgent'))).catch(() => null),
           getDocs(collection(db, 'charity_initiatives')).catch(() => null),
           getDocs(isAdmin ? collection(db, 'reviews') : query(collection(db, 'reviews'), where('status', '==', 'approved'))).catch(() => null),
           getDocs(collection(db, 'verification_badges')).catch(() => null),
-          getDocs(collection(db, 'humanitarian_requests')).catch(() => null),
+          isAdmin
+            ? getDocs(collection(db, 'humanitarian_requests')).catch(() => null)
+            : currentUser?.uid
+              ? getDocs(query(collection(db, 'humanitarian_requests'), where('userId', '==', currentUser.uid))).catch(() => null)
+              : Promise.resolve(null),
           getDocs(query(collection(db, 'donors_directory'), where('isPublic', '==', true))).catch(() => null),
-          getDocs(collection(db, 'suggestions')).catch(() => null),
+          getDocs(
+            isAdmin
+              ? collection(db, 'suggestions')
+              : query(collection(db, 'suggestions'), where('status', 'in', ['approved', 'implemented']))
+          ).catch(() => null),
           getDocs(collection(db, 'platform_credits')).catch(() => null),
           getDocs(collection(db, 'mansoura_schedule')).catch(() => null)
         ]);
@@ -1801,6 +1813,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ...(currentUser?.uid ? { userId: currentUser.uid } : {}),
       id,
       status: 'new',
+      isPubliclyVisible: false,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -1865,6 +1878,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const id = 'donor_' + Date.now();
     const newEntry: DonorEntry = {
       ...entry,
+      ...(currentUser?.uid ? { userId: currentUser.uid } : {}),
       id,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
@@ -2204,18 +2218,27 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // ================= COMMUNITY SUGGESTIONS OPERATIONS =================
   const submitCommunitySuggestion = async (suggData: Omit<CommunitySuggestion, 'id' | 'upvotes' | 'status' | 'createdAt'>): Promise<boolean> => {
     const id = 'sugg_' + Date.now();
+    const { contactPhone, ...publicSuggData } = suggData;
+    const nowIso = new Date().toISOString();
     const payload: CommunitySuggestion = {
-      ...suggData,
+      ...publicSuggData,
       ...(currentUser?.uid ? { userId: currentUser.uid } : {}),
       id,
       upvotes: 0,
       votedUsers: [],
       status: 'pending',
-      createdAt: new Date().toISOString()
+      createdAt: nowIso
     };
 
     try {
       await setDoc(doc(db, 'suggestions', id), payload);
+      if (contactPhone && contactPhone.trim() && currentUser?.uid) {
+        await setDoc(doc(db, 'suggestions', id, 'private', 'contact'), {
+          userId: currentUser.uid,
+          contactPhone: contactPhone.trim().slice(0, 30),
+          createdAt: nowIso
+        });
+      }
     } catch {}
 
     setSuggestions(prev => {

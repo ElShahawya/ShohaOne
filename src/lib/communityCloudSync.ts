@@ -28,15 +28,28 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<strin
   return out;
 }
 
-export async function fetchPublicCollection<T extends { id: string }>(
+const PUBLIC_STATUSES: Record<'village_questions' | 'marketplace_items' | 'real_estate_listings' | 'job_posts', string[]> = {
+  village_questions: ['open', 'resolved'],
+  marketplace_items: ['active'],
+  real_estate_listings: ['active'],
+  job_posts: ['active']
+};
+
+export async function fetchPublicCollection<T extends { id: string; createdAt?: string }>(
   collectionName: 'village_questions' | 'marketplace_items' | 'real_estate_listings' | 'job_posts',
   maxItems = 60
 ): Promise<T[] | null> {
   if (!canUseFirestore()) return null;
   try {
-    const q = query(collection(db, collectionName), orderBy('createdAt', 'desc'), limit(maxItems));
+    const q = query(
+      collection(db, collectionName),
+      where('status', 'in', PUBLIC_STATUSES[collectionName]),
+      limit(maxItems)
+    );
     const snap = await getDocs(q);
-    return snap.docs.map(d => ({ ...(d.data() as T), id: d.id }));
+    return snap.docs
+      .map(d => ({ ...(d.data() as T), id: d.id }))
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   } catch {
     return null;
   }
@@ -108,6 +121,7 @@ export interface PrivateHubState {
   monthlyBudget?: number;
   cashbackBalances?: unknown[];
   preferences?: Record<string, unknown>;
+  favoriteIds?: string[];
   updatedAt?: string;
 }
 

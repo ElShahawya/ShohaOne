@@ -956,6 +956,7 @@ function DirectoryMain() {
           <ShahaAssistantWidget
             externalOpen={assistantOpenTrigger}
             onExternalOpenHandled={() => setAssistantOpenTrigger(false)}
+            onShowToast={addToast}
           />
         </Suspense>
       )}

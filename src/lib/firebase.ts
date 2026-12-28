@@ -25,17 +25,20 @@ import {
   type Firestore
 } from 'firebase/firestore';
 
-const firebaseDatabaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID || '';
+const viteEnv: Record<string, string | undefined> =
+  ((import.meta as unknown as { env?: Record<string, string | undefined> })?.env) ?? {};
+
+const firebaseDatabaseId = viteEnv.VITE_FIREBASE_DATABASE_ID || '';
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
-  ...(import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
-    ? { measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID }
+  apiKey: viteEnv.VITE_FIREBASE_API_KEY || '',
+  authDomain: viteEnv.VITE_FIREBASE_AUTH_DOMAIN || '',
+  projectId: viteEnv.VITE_FIREBASE_PROJECT_ID || '',
+  storageBucket: viteEnv.VITE_FIREBASE_STORAGE_BUCKET || '',
+  messagingSenderId: viteEnv.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: viteEnv.VITE_FIREBASE_APP_ID || '',
+  ...(viteEnv.VITE_FIREBASE_MEASUREMENT_ID
+    ? { measurementId: viteEnv.VITE_FIREBASE_MEASUREMENT_ID }
     : {})
 };
 

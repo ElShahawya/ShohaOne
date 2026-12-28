@@ -69,28 +69,25 @@
 ---
 
 ## 4. نقطة التوقف الحالية (أين وصلنا الآن؟)
-- **تاريخ آخر تحديث:** 27 ديسمبر 2026.
-- **نظام الصلاحيات وطلبات الوصول الذكي + الميزات المجانية الاحترافية (`ShohaOne` + `ShohaOne-Mobile`):**
-  - **محرك الصلاحيات الذكي (`src/utils/accessControl.ts`, `src/context/AccessControlContext.tsx`, `src/components/common/AccessRequestGate.tsx`):**
-    - لا تظهر الأقسام الخاصة (`workspace`, `provider_portal`, `verified_publisher`, `blood_coordinator`) لأي مستخدم تلقائيًا؛ تم إخفاء الاختصارات المقيدة من `TodayInShahaCard.tsx` و`AccountPage.tsx` وحماية `WorkspacePage.tsx` و`ProviderDashboardPage.tsx` ببوابة طلبات وصول حقيقية.
-    - لوحة مراجعة إدارية متكاملة (`AccessRequestsAdminTab.tsx` داخل `AdminDashboard.tsx`) للموافقة والرفض وإلغاء الصلاحيات فورًا مع توثيق تلقائي في **Audit Logs**.
-    - **تحقق صارم من الخادم وقواعد البيانات:** فرض الصلاحيات على مسارات `/api/workspace`, `/api/workspace/sync`, `/api/access/*` في `server.ts` (مع تسجيل محاولات الوصول غير المصرح بها)، وفرض `hasAccessGrant` على `/workspaces`, `/listings`, `/platform_orders`, `/doctor_bookings` داخل `firestore.rules`.
-  - **تشديد قواعد `firestore.rules` وتدقيق مستقل بدرجة `4/5` (`firebase-rules-auditor`):**
-    - منع انتحال البريد الإلكتروني في `/access_requests`، قفل الحقول المرسلة من المستخدم ضد التعديل، استخدام `.get()` الآمن لـ `email_verified` في `isOwner()` و`sadaqah_memorials`، حماية بيانات مرضى نداءات الدم المكتملة (`/blood_requests`) والمراجعات غير المعتمدة (`/reviews`)، إضافة مخططات صارمة (`isValidWsSubdoc`) لجميع المجموعات الفرعية السبع في `/workspaces`، والتحقق الحسابي من إجمالي الطلبات والكاش باك في `/platform_orders`.
-  - **ميزات مجانية بمستوى احترافي (Premium-Level Free — بدون اشتراكات):**
-    - **بطاقة الطوارئ الطبية الشخصية (ICE Card):** (`PersonalIceCard.tsx`) مشفّرة محليًا على الجهاز (`shaha_enc_v2`) بدون إنترنت لحفظ فصيلة الدم والحساسية ورقم الطوارئ العائلي داخل «الطوارئ» و«حسابي».
-    - **محرك المقارنة الذكية للخدمات:** (`ServiceComparisonDrawer.tsx` + `ListingCard.tsx` + `CategoryPage.tsx`) مقارنة فورية حتى 3 خدمات بتصميم Liquid Glass (مفتوح الآن، الأعلى تقييماً، التوثيق، التوصيل، واتساب واتصال مباشر).
-  - **المرحلة 1 من خطة تطوير الويب (`WEB_DEVELOPMENT_PLAN.md` — الويب فقط):**
-    - **مركز الأداء اللحظي في بوابة مقدمي الخدمات (`ProviderDashboardPage.tsx`):** مؤشرات حقيقية للمشاهدات والمكالمات ومشاركات QR والطلبات والمبيعات والحجوزات المنتظرة مع تنبيهات فورية لنواقص المخزون وصلاحية الأدوية.
-    - **مركز سجل العمليات والمراقبة الأمنية (`AuditLogsAdminTab.tsx` داخل `AdminDashboard.tsx`):** بحث فوري + فلاتر تصنيف (`الصلاحيات`/`الأمان`/`الدليل`/`النظام`) + مؤشرات إحصائية + تصدير `CSV` متوافق مع Excel العربي (`UTF-8 BOM`).
-    - **تنبيهات القطارات الذكية (`TrainsPage.tsx`):** زر بضغطة واحدة لضبط تذكير قبل القيام بـ 15 دقيقة عبر `addScheduledReminder` وService Worker.
-- **التحديث السابق (26 ديسمبر 2026 — الأمان والمصادقة وتجربة الاستخدام):**
-  - نظام المصادقة الموحد (`AdminLoginModal.tsx` + `authSecurity.ts` + `sessionManager.ts`)، مركز الأجهزة والجلسات، `storage.rules`، `sw.js v10`، وشاشة البداية `SplashScreen.tsx`.
+- **تاريخ آخر تحديث:** 28 ديسمبر 2026.
+- **اكتمال خطة تطوير الويب الشاملة (`WEB_DEVELOPMENT_PLAN.md` المراحل 1–4 — الويب `ElShahawya/ShohaOne` فقط):**
+  - **المساعد الذكي المصري بالذاكرة المستمرة المشفرة (`src/utils/assistantBrain.ts`, `src/components/assistant/ShahaAssistantWidget.tsx`):**
+    - محرك نطق باللهجة المصرية وتشكيل صوتي طبيعي (`شَهَا وَن`, `دِلْوَقْتِي`, نطق الساعات والأرقام مقطّعة بدون انقطاع)، وفهم ذكي للعامية والفرانكو-أراب، وذاكرة سياقية مشفرة (`shaha_assistant_memory_v2`) تتذكر آخر خدمة ومستشفى وقطار عبر الأدوار والجلسات مع تنظيف آمن للميكروفون وحماية ضد الإغراق وخصوصية كاملة لمخزون الصيدليات.
+  - **المفضلة المشفرة المتزامنة سحابياً (`src/utils/favorites.ts`, `src/lib/communityCloudSync.ts`, `src/context/CommunityHubContext.tsx`):**
+    - تشفير التخزين المحلي مع ترحيل تلقائي شفاف ودمج ثنائي الاتجاه مع `users/{uid}/private_hub/state` عند تسجيل الدخول وإصلاح تزامن الحدث في `ListingDetailPage.tsx`.
+  - **بطاقة التعريف الرقمية QR ومشاركة واتساب (`src/components/common/QrCodeModal.tsx`):**
+    - تصميم **Liquid Glass زمردي ذهبي** + زر مشاركة واتساب الفورية + بوستر PNG عالي الدقة وملصق طباعة رسمي وإغلاق بزر `Escape`.
+  - **تقسيم حزم لوحة الإدارة وتحسين الأنيميشن (`AdminDashboard.tsx`, `src/index.css`):**
+    - تحويل 21 تبويباً فرعياً إلى `React.lazy` مع `<Suspense>` مما خفّض حزمة `AdminDashboard` الأساسية من `437 kB` إلى `181.8 kB` (`-58%`) + استبدال جميع `alert()` و`confirm()` الافتراضية بنوافذ `CustomModal` وToast + إضافة `.liquid-press` و`.skeleton-shimmer` و`html.reduce-motion`.
+  - **التحصين الأمني لقواعد `firestore.rules` (تقييم مستقل `4/5` — صفر ثغرات حرجة أو كبرى أو متوسطة):**
+    - فصل `allow get` الآمن عن `allow list` على 11 مجموعة، عزل `contactPhone` للاقتراحات في `/suggestions/{id}/private/contact`، إغلاق تجاوز إخفاء الإدارة على المجموعات المجتمعية الـ 4، تقييد قراءة الإعلانات المباعة/المغلقة للمالك والإدارة، قفل `activityLocked` ضد الحذف الذاتي في `/workspaces`، وإضافة مخططات صارمة لجميع المجموعات الإدارية.
+  - **التحقق والاختبار الفعلي:** نجاح اختبارات الوحدة (`100%`)، نجاح `tsc --noEmit` وجميع البناءات (`build`, `build:netlify`, `build:worker`)، ونجاح اختبار الموبايل المباشر (`390×844` بصفر تمرير أفقي وصفر أخطاء JS).
+- **الإنجازات السابقة المعتمدة (26–27 ديسمبر 2026):**
+  - نظام الصلاحيات الذكي (`AccessControlContext`, `AccessRequestGate`, `AccessRequestsAdminTab`, تحقق الخادم و`firestore.rules`)، بطاقة الطوارئ الطبية المشفرة (`PersonalIceCard`)، المقارنة الذكية (`ServiceComparisonDrawer`)، مركز أداء مقدمي الخدمات (`ProviderDashboardPage`)، مركز سجل العمليات (`AuditLogsAdminTab`)، وتنبيهات القطارات قبل 15 دقيقة (`TrainsPage`).
 
 ---
 
-## 5. خطة الاستكمال القادمة (الويب أولًا — راجع `WEB_DEVELOPMENT_PLAN.md`)
-1. **المرحلة 2 (التجربة والتفاعل المجتمعي — الويب):** مزامنة المفضلة السحابية الاختيارية لحساب المستخدم + بطاقة مشاركة QR احترافية للخدمات + تدقيق سهولة الوصول AAA.
-2. **المرحلة 3 (الأداء والعمل دون إنترنت — الويب):** تقسيم التبويبات الثقيلة داخل `AdminDashboard.tsx` عبر `React.lazy` + مؤشر حي لحالة المزامنة دون إنترنت + تحسين تحميل الصور (`CLS = 0`).
-3. **المرحلة 4 (الإطلاق النهائي للويب):** رفع تقييم `firestore.rules` إلى `5/5` + اختبارات شاملة + نشر قواعد Firestore/Storage على الإنتاج.
-4. **مزامنة تطبيق الموبايل (`ShohaOne-Mobile`):** مؤجلة تمامًا حتى يطلب صاحب المشروع ذلك بعد اكتمال الويب.
+## 5. الخطوة القادمة عند طلب صاحب المشروع
+1. **نشر قواعد Firebase على المشروع السحابي الحي:** تشغيل `gcloud alpha firebase security-rules release` (أو `firebase deploy --only firestore:rules,storage`) عند ربط مشروع Firebase المستهدف.
+2. **مزامنة تطبيق الموبايل (`ElShahawya/ShohaOne-Mobile`):** مؤجلة تمامًا التزاماً بالقاعدة (8) حتى يطلب صاحب المشروع البدء بها صراحةً.
+
