@@ -110,7 +110,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
             <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]" />
             <div className="absolute top-4 left-4 flex items-center gap-2">
               <span className="text-[11px] font-black tracking-widest uppercase px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-white/90 border border-white/20">
-                SHAHA ONE • شَهَا ون
+                SHAHA ONE • شها ون
               </span>
             </div>
           </div>

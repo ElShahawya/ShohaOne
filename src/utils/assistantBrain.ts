@@ -63,7 +63,7 @@ export const WELCOME_ASSISTANT_MESSAGE: StoredAssistantMessage = {
   sender: 'assistant',
   text: 'أهلاً بيك يا غالي في مساعد شها ون الذكي! 🌿\nكلّمني بالمصري عادي وبفتكر كلامنا مع بعض — اسألني مثلاً:\n• «عايز دكتور أطفال فاتح دلوقتي» وبعدها «طب رقمه كام؟» أو «ابعتله واتساب»\n• «القطر الجاي إمتى؟» وبعدها «فكّرني بيه قبلها»\n• «مستشفى الطوارئ المستلمة النهارده إيه؟» أو «باقي قد إيه على الصلاة؟»',
   spokenText:
-    'أهلاً بيك يا غالي في مساعد شَهَا وَن الذكي. كَلِّمْنِي باللهجة المصري عادي وأنا فَاكِر كَلامنا مع بعض. اسألني عن أي دكتور أو صيدلية فاتحة دِلْوَقْتِي، أو مِيعَاد القَطْر الجاي، أو مستشفى الطوارئ النَّهَارْدَه.',
+    'أهلاً بيك يا غالي في مساعد شها ون الذكي. كَلِّمْنِي باللهجة المصري عادي وأنا فَاكِر كَلامنا مع بعض. اسألني عن أي دكتور أو صيدلية فاتحة دِلْوَقْتِي، أو مِيعَاد القَطْر الجاي، أو مستشفى الطوارئ النَّهَارْدَه.',
   createdAt: new Date().toISOString()
 };
 
@@ -233,8 +233,11 @@ export function prepareTextForEgyptianSpeech(raw: string): string {
   if (!raw) return '';
   let s = raw
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
-    .replace(/SHAHA\s*ONE/gi, 'شَهَا وَن')
-    .replace(/شها\s*ون/g, 'شَهَا وَن')
+    // Village name TTS pronunciation rule (audio-only, never alters UI text):
+    // Written always as «شها», pronounced «شُها (شوها)» — Damma on Sheen, Fatha on Haa, elongated Alif
+    .replace(/\bSH[AO]HA\s*ONE\b/gi, 'شُوهَا وَن')
+    .replace(/\bSH[AO]HA\b/gi, 'شُوهَا')
+    .replace(/(^|[\s،.؟!:«»("'ـ-])ش[\u064E\u064F]?ه[\u064E]?ا\s*ون(?=[\s،.؟!:«»)"'ـ-]|$)/g, '$1شُوهَا وَن')
     .replace(/\b24\/7\b/g, 'أربعة وعشرين ساعة')
     .replace(/ج\.م|EGP/gi, 'جِنِيه')
     .replace(/(^|\s)د\.\s*/g, '$1دُكْتُور ')
@@ -245,7 +248,12 @@ export function prepareTextForEgyptianSpeech(raw: string): string {
     // Format embedded 10-11 digit phone numbers so TTS doesn't read them as billions
     .replace(/\b(01[0125]\d{8}|050\d{7})\b/g, (_, p) => formatPhoneForEgyptianSpeech(p))
     // Egyptian phonetic vowelization dictionary for crisp dialect pronunciation
-    .replace(/(^|\s)شها(?=\s|[،.؟!]|$)/g, '$1شَهَا')
+    .replace(/(^|[\s،.؟!:«»("'ـ-])لش[\u064E\u064F]?ه[\u064E]?ا(?=[\s،.؟!:«»)"'ـ-]|$)/g, '$1لِشُوهَا')
+    .replace(/(^|[\s،.؟!:«»("'ـ-])بش[\u064E\u064F]?ه[\u064E]?ا(?=[\s،.؟!:«»)"'ـ-]|$)/g, '$1بِشُوهَا')
+    .replace(/(^|[\s،.؟!:«»("'ـ-])وش[\u064E\u064F]?ه[\u064E]?ا(?=[\s،.؟!:«»)"'ـ-]|$)/g, '$1وَشُوهَا')
+    .replace(/(^|[\s،.؟!:«»("'ـ-])فش[\u064E\u064F]?ه[\u064E]?ا(?=[\s،.؟!:«»)"'ـ-]|$)/g, '$1فَشُوهَا')
+    .replace(/(^|[\s،.؟!:«»("'ـ-])كش[\u064E\u064F]?ه[\u064E]?ا(?=[\s،.؟!:«»)"'ـ-]|$)/g, '$1كَشُوهَا')
+    .replace(/(^|[\s،.؟!:«»("'ـ-])ش[\u064E\u064F]?ه[\u064E]?ا(?=[\s،.؟!:«»)"'ـ-]|$)/g, '$1شُوهَا')
     .replace(/ازيك|إزيك/g, 'إِزَّيَّك')
     .replace(/دلوقتي/g, 'دِلْوَقْتِي')
     .replace(/النهاردة|النهارده/g, 'النَّهَارْدَه')
