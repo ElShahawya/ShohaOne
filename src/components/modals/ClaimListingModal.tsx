@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, ShieldCheck, CheckCircle2, Upload, Phone, AlertCircle, FileText, Lock } from 'lucide-react';
 import { Listing } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
+import { notify } from '../../lib/notify';
 
 interface ClaimListingModalProps {
   listing: Listing | null;
@@ -29,7 +30,7 @@ export const ClaimListingModal: React.FC<ClaimListingModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ownerName.trim() || !contactPhone.trim() || !proofNotes.trim()) {
-      alert('يرجى كتابة الاسم ورقم الهاتف وتأكيد أهليتك لملكية هذا النشاط');
+      notify('يرجى كتابة الاسم ورقم الهاتف وتأكيد أهليتك لملكية هذا النشاط', 'warning');
       return;
     }
 
@@ -49,7 +50,7 @@ export const ClaimListingModal: React.FC<ClaimListingModalProps> = ({
         onSuccessToast('تم إرسال طلب توثيق واستلام ملكية النشاط بنجاح! سيقوم فريق إدارة شها ون بمراجعته والتواصل معك.');
         onClose();
       } else {
-        alert('حدث خطأ أثناء إرسال الطلب. يرجى المحاولة لاحقاً.');
+        notify('حدث خطأ أثناء إرسال الطلب. يرجى المحاولة لاحقاً.', 'error');
       }
     } catch (err) {
       console.error(err);

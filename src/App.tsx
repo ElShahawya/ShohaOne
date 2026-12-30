@@ -89,6 +89,7 @@ const ShahaAssistantWidget = lazyWithRetry(() => import('./components/assistant/
 const OnboardingModal = lazyWithRetry(() => import('./components/onboarding/OnboardingModal').then(m => ({ default: m.OnboardingModal })));
 
 import { ToastContainer, ToastMessage, ToastType } from './components/common/Toast';
+import { GlobalConfirmHost } from './components/common/GlobalConfirmHost';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
 import { ScrollToTopButton } from './components/common/ScrollToTopButton';
@@ -895,8 +896,9 @@ function DirectoryMain() {
         )}
       </Suspense>
 
-      {/* Global Toast Notifications */}
+      {/* Global Toast Notifications & Liquid Glass Confirm Dialog Host */}
       <ToastContainer toasts={toasts} onRemove={removeToast} />
+      <GlobalConfirmHost />
 
       {/* Global Native Footer: rendered strictly on Homepage only (never on navbar tabs or sub-pages) */}
       {currentRoute.page === 'home' && (

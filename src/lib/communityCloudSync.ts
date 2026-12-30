@@ -5,6 +5,7 @@ import {
   getDocs,
   setDoc,
   updateDoc,
+  deleteDoc,
   query,
   where,
   limit,
@@ -28,7 +29,13 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<strin
   return out;
 }
 
-const PUBLIC_STATUSES: Record<'village_questions' | 'marketplace_items' | 'real_estate_listings' | 'job_posts', string[]> = {
+export type CommunityPublicCollection =
+  | 'village_questions'
+  | 'marketplace_items'
+  | 'real_estate_listings'
+  | 'job_posts';
+
+const PUBLIC_STATUSES: Record<CommunityPublicCollection, string[]> = {
   village_questions: ['open', 'resolved'],
   marketplace_items: ['active'],
   real_estate_listings: ['active'],
@@ -36,7 +43,7 @@ const PUBLIC_STATUSES: Record<'village_questions' | 'marketplace_items' | 'real_
 };
 
 export async function fetchPublicCollection<T extends { id: string; createdAt?: string }>(
-  collectionName: 'village_questions' | 'marketplace_items' | 'real_estate_listings' | 'job_posts',
+  collectionName: CommunityPublicCollection,
   maxItems = 60
 ): Promise<T[] | null> {
   if (!canUseFirestore()) return null;
@@ -55,8 +62,24 @@ export async function fetchPublicCollection<T extends { id: string; createdAt?: 
   }
 }
 
+export async function fetchAdminCommunityCollection<T extends { id: string; createdAt?: string }>(
+  collectionName: CommunityPublicCollection,
+  maxItems = 120
+): Promise<T[] | null> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return null;
+  try {
+    const snap = await getDocs(query(collection(db, collectionName), limit(maxItems)));
+    return snap.docs
+      .map(d => ({ ...(d.data() as T), id: d.id }))
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  } catch {
+    return null;
+  }
+}
+
 export async function syncPublicDoc(
-  collectionName: 'village_questions' | 'marketplace_items' | 'real_estate_listings' | 'job_posts',
+  collectionName: CommunityPublicCollection,
   docId: string,
   data: Record<string, unknown>,
   ownerField: 'authorId' | 'sellerId' | 'ownerId' | 'posterId'
@@ -79,7 +102,7 @@ export async function syncPublicDoc(
 }
 
 export async function updatePublicDoc(
-  collectionName: 'village_questions' | 'marketplace_items' | 'real_estate_listings' | 'job_posts',
+  collectionName: CommunityPublicCollection,
   docId: string,
   patch: Record<string, unknown>
 ): Promise<boolean> {
@@ -87,6 +110,20 @@ export async function updatePublicDoc(
   if (!canUseFirestore() || !uid) return false;
   try {
     await updateDoc(doc(db, collectionName, docId), stripUndefined(patch));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function deletePublicDoc(
+  collectionName: CommunityPublicCollection,
+  docId: string
+): Promise<boolean> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return false;
+  try {
+    await deleteDoc(doc(db, collectionName, docId));
     return true;
   } catch {
     return false;

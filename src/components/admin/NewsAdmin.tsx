@@ -17,6 +17,7 @@ import {
 import { useDirectory } from '../../context/DirectoryContext';
 import { VillageNews, NewsCategory } from '../../types';
 import { CustomSelect } from '../common/CustomSelect';
+import { notify, requestConfirm } from '../../lib/notify';
 
 interface NewsAdminProps {
   onSuccessToast?: (msg: string) => void;
@@ -82,7 +83,7 @@ export const NewsAdmin: React.FC<NewsAdminProps> = ({ onSuccessToast }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title?.trim() || !formData.summary?.trim()) {
-      alert('يُرجى كتابة عنوان الخبر وخلاصة الإعلان');
+      notify('يُرجى كتابة عنوان الخبر وخلاصة الإعلان', 'warning');
       return;
     }
 
@@ -96,7 +97,13 @@ export const NewsAdmin: React.FC<NewsAdminProps> = ({ onSuccessToast }) => {
   };
 
   const handleDelete = async (id: string, title: string) => {
-    if (window.confirm(`هل أنت تأكد من حذف الخبر «${title}»؟`)) {
+    const ok = await requestConfirm({
+      title: 'حذف الخبر',
+      description: `هل أنت متأكد من حذف الخبر «${title}»؟`,
+      confirmLabel: 'حذف',
+      variant: 'danger'
+    });
+    if (ok) {
       const success = await deleteVillageNews(id);
       if (success && onSuccessToast) {
         onSuccessToast('تم حذف الخبر بنجاح');

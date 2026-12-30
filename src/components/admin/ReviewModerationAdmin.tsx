@@ -16,6 +16,7 @@ import { useDirectory } from '../../context/DirectoryContext';
 import { Review } from '../../types';
 import { CustomModal } from '../common/CustomModal';
 import { CustomSelect } from '../common/CustomSelect';
+import { requestConfirm } from '../../lib/notify';
 
 interface ReviewModerationAdminProps {
   onSuccessToast: (msg: string) => void;
@@ -73,7 +74,13 @@ export const ReviewModerationAdmin: React.FC<ReviewModerationAdminProps> = ({ on
   };
 
   const handleDelete = async (review: Review) => {
-    if (confirm(`هل أنت متأكد من حذف تقييم ${review.userName} نهائياً؟`)) {
+    const ok = await requestConfirm({
+      title: 'حذف التقييم',
+      description: `هل أنت متأكد من حذف تقييم ${review.userName} نهائياً؟`,
+      confirmLabel: 'حذف نهائي',
+      variant: 'danger'
+    });
+    if (ok) {
       await deleteReview(review.id);
       onSuccessToast('تم حذف التقييم بنجاح');
     }

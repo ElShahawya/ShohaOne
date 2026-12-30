@@ -1,12 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { readCache, scheduleCacheWrite } from '../utils/storage';
+import { readCache, scheduleCacheWrite, removeCache } from '../utils/storage';
 import { auth } from '../lib/firebase';
 import { getFavoriteIds, mergeFavoriteIds, setFavoriteIds } from '../utils/favorites';
 import {
   fetchPublicCollection,
+  fetchAdminCommunityCollection,
   syncPublicDoc,
   updatePublicDoc,
+  deletePublicDoc,
   syncUserOrderOrBooking,
   loadPrivateHubState,
   savePrivateHubState
@@ -48,6 +50,7 @@ export interface MarketplaceItem {
   location: string;
   sellerName: string;
   sellerPhone: string;
+  sellerId?: string;
   imageUrl?: string;
   status: 'active' | 'sold' | 'hidden';
   createdAt: string;
@@ -67,6 +70,7 @@ export interface RealEstateListing {
   description: string;
   ownerName: string;
   ownerPhone: string;
+  ownerId?: string;
   imageUrl?: string;
   status: 'active' | 'closed' | 'hidden';
   createdAt: string;
@@ -83,6 +87,7 @@ export interface JobPost {
   salaryText?: string;
   requirements: string;
   contactPhone: string;
+  posterId?: string;
   status: 'active' | 'closed' | 'hidden';
   createdAt: string;
 }
@@ -290,19 +295,31 @@ interface CommunityHubContextType {
   addQuestion: (q: Omit<VillageQuestion, 'id' | 'answers' | 'status' | 'createdAt'>) => void;
   addAnswer: (questionId: string, answer: Omit<VillageAnswer, 'id' | 'upvotes' | 'createdAt'>) => void;
   upvoteAnswer: (questionId: string, answerId: string) => void;
+  updateQuestionStatus: (id: string, status: VillageQuestion['status']) => void;
+  toggleOfficialAnswer: (questionId: string, answerId: string) => void;
+  deleteQuestion: (id: string) => void;
 
   // Marketplace
   marketplaceItems: MarketplaceItem[];
   addMarketplaceItem: (item: Omit<MarketplaceItem, 'id' | 'status' | 'createdAt'>) => void;
   markMarketplaceSold: (id: string) => void;
+  updateMarketplaceStatus: (id: string, status: MarketplaceItem['status']) => void;
+  deleteMarketplaceItem: (id: string) => void;
 
   // Real Estate
   realEstateListings: RealEstateListing[];
   addRealEstateListing: (item: Omit<RealEstateListing, 'id' | 'status' | 'createdAt'>) => void;
+  updateRealEstateStatus: (id: string, status: RealEstateListing['status']) => void;
+  deleteRealEstateListing: (id: string) => void;
 
   // Jobs
   jobPosts: JobPost[];
   addJobPost: (job: Omit<JobPost, 'id' | 'status' | 'createdAt'>) => void;
+  updateJobStatus: (id: string, status: JobPost['status']) => void;
+  deleteJobPost: (id: string) => void;
+
+  // Admin full-hydration helper (includes sold/closed/hidden items)
+  refreshAdminCommunityData: () => Promise<void>;
 
   // Store Products, Cart, Orders, Cashback
   storeProducts: StoreProduct[];
@@ -512,6 +529,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const addQuestion = useCallback((q: Omit<VillageQuestion, 'id' | 'answers' | 'status' | 'createdAt'>) => {
     const entry: VillageQuestion = {
       ...q,
+      authorId: auth?.currentUser?.uid || q.authorId || undefined,
       id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       answers: [],
       status: 'open',
@@ -560,10 +578,48 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
     });
   }, []);
 
+  const updateQuestionStatus = useCallback((id: string, status: VillageQuestion['status']) => {
+    setQuestions(prev => {
+      const next = prev.map(q => (q.id === id ? { ...q, status } : q));
+      scheduleCacheWrite('shaha_ask_village_v1', next);
+      return next;
+    });
+    void updatePublicDoc('village_questions', id, { status });
+  }, []);
+
+  const toggleOfficialAnswer = useCallback((questionId: string, answerId: string) => {
+    setQuestions(prev => {
+      const next = prev.map(q =>
+        q.id === questionId
+          ? {
+              ...q,
+              answers: q.answers.map(a => (a.id === answerId ? { ...a, isOfficial: !a.isOfficial } : a))
+            }
+          : q
+      );
+      scheduleCacheWrite('shaha_ask_village_v1', next);
+      const updated = next.find(q => q.id === questionId);
+      if (updated) {
+        void updatePublicDoc('village_questions', questionId, { answers: updated.answers });
+      }
+      return next;
+    });
+  }, []);
+
+  const deleteQuestion = useCallback((id: string) => {
+    setQuestions(prev => {
+      const next = prev.filter(q => q.id !== id);
+      scheduleCacheWrite('shaha_ask_village_v1', next);
+      return next;
+    });
+    void deletePublicDoc('village_questions', id);
+  }, []);
+
   // Marketplace
   const addMarketplaceItem = useCallback((item: Omit<MarketplaceItem, 'id' | 'status' | 'createdAt'>) => {
     const entry: MarketplaceItem = {
       ...item,
+      sellerId: auth?.currentUser?.uid || item.sellerId || undefined,
       id: `mkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       status: 'active',
       createdAt: new Date().toISOString()
@@ -576,19 +632,33 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
     void syncPublicDoc('marketplace_items', entry.id, entry as unknown as Record<string, unknown>, 'sellerId');
   }, []);
 
-  const markMarketplaceSold = useCallback((id: string) => {
+  const updateMarketplaceStatus = useCallback((id: string, status: MarketplaceItem['status']) => {
     setMarketplaceItems(prev => {
-      const next = prev.map(item => (item.id === id ? { ...item, status: 'sold' as const } : item));
+      const next = prev.map(item => (item.id === id ? { ...item, status } : item));
       scheduleCacheWrite('shaha_marketplace_v1', next);
       return next;
     });
-    void updatePublicDoc('marketplace_items', id, { status: 'sold' });
+    void updatePublicDoc('marketplace_items', id, { status });
+  }, []);
+
+  const markMarketplaceSold = useCallback((id: string) => {
+    updateMarketplaceStatus(id, 'sold');
+  }, [updateMarketplaceStatus]);
+
+  const deleteMarketplaceItem = useCallback((id: string) => {
+    setMarketplaceItems(prev => {
+      const next = prev.filter(item => item.id !== id);
+      scheduleCacheWrite('shaha_marketplace_v1', next);
+      return next;
+    });
+    void deletePublicDoc('marketplace_items', id);
   }, []);
 
   // Real Estate
   const addRealEstateListing = useCallback((item: Omit<RealEstateListing, 'id' | 'status' | 'createdAt'>) => {
     const entry: RealEstateListing = {
       ...item,
+      ownerId: auth?.currentUser?.uid || item.ownerId || undefined,
       id: `re_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       status: 'active',
       createdAt: new Date().toISOString()
@@ -601,10 +671,29 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
     void syncPublicDoc('real_estate_listings', entry.id, entry as unknown as Record<string, unknown>, 'ownerId');
   }, []);
 
+  const updateRealEstateStatus = useCallback((id: string, status: RealEstateListing['status']) => {
+    setRealEstateListings(prev => {
+      const next = prev.map(item => (item.id === id ? { ...item, status } : item));
+      scheduleCacheWrite('shaha_realestate_v1', next);
+      return next;
+    });
+    void updatePublicDoc('real_estate_listings', id, { status });
+  }, []);
+
+  const deleteRealEstateListing = useCallback((id: string) => {
+    setRealEstateListings(prev => {
+      const next = prev.filter(item => item.id !== id);
+      scheduleCacheWrite('shaha_realestate_v1', next);
+      return next;
+    });
+    void deletePublicDoc('real_estate_listings', id);
+  }, []);
+
   // Jobs
   const addJobPost = useCallback((job: Omit<JobPost, 'id' | 'status' | 'createdAt'>) => {
     const entry: JobPost = {
       ...job,
+      posterId: auth?.currentUser?.uid || job.posterId || undefined,
       id: `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       status: 'active',
       createdAt: new Date().toISOString()
@@ -615,6 +704,46 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return next;
     });
     void syncPublicDoc('job_posts', entry.id, entry as unknown as Record<string, unknown>, 'posterId');
+  }, []);
+
+  const updateJobStatus = useCallback((id: string, status: JobPost['status']) => {
+    setJobPosts(prev => {
+      const next = prev.map(item => (item.id === id ? { ...item, status } : item));
+      scheduleCacheWrite('shaha_jobs_v1', next);
+      return next;
+    });
+    void updatePublicDoc('job_posts', id, { status });
+  }, []);
+
+  const deleteJobPost = useCallback((id: string) => {
+    setJobPosts(prev => {
+      const next = prev.filter(item => item.id !== id);
+      scheduleCacheWrite('shaha_jobs_v1', next);
+      return next;
+    });
+    void deletePublicDoc('job_posts', id);
+  }, []);
+
+  const refreshAdminCommunityData = useCallback(async () => {
+    const mergeById = <T extends { id: string }>(local: T[], remote: T[] | null): T[] => {
+      if (!remote || remote.length === 0) return local;
+      const map = new Map<string, T>();
+      remote.forEach(item => map.set(item.id, item));
+      local.forEach(item => {
+        if (!map.has(item.id)) map.set(item.id, item);
+      });
+      return Array.from(map.values());
+    };
+    const [rQ, rM, rRe, rJ] = await Promise.all([
+      fetchAdminCommunityCollection<VillageQuestion>('village_questions'),
+      fetchAdminCommunityCollection<MarketplaceItem>('marketplace_items'),
+      fetchAdminCommunityCollection<RealEstateListing>('real_estate_listings'),
+      fetchAdminCommunityCollection<JobPost>('job_posts')
+    ]);
+    if (rQ) setQuestions(prev => mergeById(prev, rQ));
+    if (rM) setMarketplaceItems(prev => mergeById(prev, rM));
+    if (rRe) setRealEstateListings(prev => mergeById(prev, rRe));
+    if (rJ) setJobPosts(prev => mergeById(prev, rJ));
   }, []);
 
   // Store Products
@@ -962,6 +1091,8 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       'shaha_marketplace_v1',
       'shaha_realestate_v1',
       'shaha_jobs_v1',
+      'shaha_store_products_v1',
+      'shaha_pharmacy_meds_v1',
       'shaha_cart_v1',
       'shaha_orders_v1',
       'shaha_cashback_v1',
@@ -973,13 +1104,14 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       'shaha_notifications_v1',
       'shaha_user_prefs_v1',
       'shaha_favorites',
+      'shaha_user_favorites_enc_v2',
+      'shaha_assistant_memory_v2',
+      'shaha_ice_card_enc_v1',
+      'shaha_chat_threads_v1',
       'shaha_recently_viewed'
     ];
-    keys.forEach(k => {
-      try {
-        localStorage.removeItem(k);
-      } catch {}
-    });
+    keys.forEach(k => removeCache(k));
+    setFavoriteIds([], { emitEvent: true, source: 'cloud' });
     setQuestions([]);
     setCart([]);
     setOrders([]);
@@ -999,13 +1131,23 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
         addQuestion,
         addAnswer,
         upvoteAnswer,
+        updateQuestionStatus,
+        toggleOfficialAnswer,
+        deleteQuestion,
         marketplaceItems,
         addMarketplaceItem,
         markMarketplaceSold,
+        updateMarketplaceStatus,
+        deleteMarketplaceItem,
         realEstateListings,
         addRealEstateListing,
+        updateRealEstateStatus,
+        deleteRealEstateListing,
         jobPosts,
         addJobPost,
+        updateJobStatus,
+        deleteJobPost,
+        refreshAdminCommunityData,
         storeProducts,
         saveStoreProduct,
         deleteStoreProduct,

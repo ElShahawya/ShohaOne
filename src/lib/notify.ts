@@ -1,9 +1,27 @@
 // DevMeDoAnDrOiD
-export type ToastKind = 'success' | 'error' | 'info';
+export type ToastKind = 'success' | 'error' | 'info' | 'warning';
 
 export interface ToastDetail {
   message: string;
   type: ToastKind;
+  title?: string;
+}
+
+export interface ConfirmRequestOptions {
+  title?: string;
+  description: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  variant?: 'danger' | 'warning' | 'logout';
+}
+
+export interface InternalConfirmPayload {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  variant: 'danger' | 'warning' | 'logout';
+  resolve: (accepted: boolean) => void;
 }
 
 export interface ErrorEntry {
@@ -34,9 +52,41 @@ function writeErrorLog(entries: ErrorEntry[]): void {
   errorListeners.forEach(fn => fn(entries.slice(0, 30)));
 }
 
-export function notify(message: string, type: ToastKind = 'info'): void {
+export function notify(message: string, type: ToastKind = 'info', title?: string): void {
   if (typeof window === 'undefined' || !message) return;
-  window.dispatchEvent(new CustomEvent<ToastDetail>('shaha_toast', { detail: { message, type } }));
+  window.dispatchEvent(new CustomEvent<ToastDetail>('shaha_toast', { detail: { message, type, title } }));
+}
+
+/**
+ * Non-blocking Liquid Glass confirmation modal promise.
+ * Replaces native browser window.confirm() everywhere across SHAHA ONE.
+ */
+export function requestConfirm(options: string | ConfirmRequestOptions): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  const normalized: Omit<InternalConfirmPayload, 'resolve'> =
+    typeof options === 'string'
+      ? {
+          title: 'تأكيد العملية',
+          description: options,
+          confirmLabel: 'تأكيد',
+          cancelLabel: 'إلغاء',
+          variant: 'danger'
+        }
+      : {
+          title: options.title || 'تأكيد العملية',
+          description: options.description,
+          confirmLabel: options.confirmLabel || 'تأكيد',
+          cancelLabel: options.cancelLabel || 'إلغاء',
+          variant: options.variant || 'danger'
+        };
+
+  return new Promise<boolean>(resolve => {
+    window.dispatchEvent(
+      new CustomEvent<InternalConfirmPayload>('shaha_confirm_request', {
+        detail: { ...normalized, resolve }
+      })
+    );
+  });
 }
 
 export function reportError(userMessage: string, technicalContext?: string): void {

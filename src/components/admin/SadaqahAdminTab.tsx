@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useSadaqah } from '../../context/SadaqahContext';
 import { CustomSelect } from '../common/CustomSelect';
+import { requestConfirm } from '../../lib/notify';
 import {
   AUTHENTIC_DECEASED_DUAS,
   AUTHENTIC_ADHKAR,
@@ -387,7 +388,13 @@ export const SadaqahAdminTab: React.FC<SadaqahAdminTabProps> = ({ onSuccessToast
                   <button
                     type="button"
                     onClick={async () => {
-                      if (!confirm(`هل تريد حذف صفحة «${m.fullName}» نهائياً؟`)) return;
+                      const ok = await requestConfirm({
+                        title: 'حذف الصفحة التذكارية',
+                        description: `هل تريد حذف صفحة «${m.fullName}» نهائياً؟`,
+                        confirmLabel: 'حذف نهائي',
+                        variant: 'danger'
+                      });
+                      if (!ok) return;
                       await deleteMemorial(m.id);
                       onSuccessToast('تم حذف الصفحة التذكارية');
                     }}

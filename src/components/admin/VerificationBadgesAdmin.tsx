@@ -20,6 +20,8 @@ import { VerificationBadge, Listing, ListingEntityType, VerificationBadgeShape }
 import { CustomModal } from '../common/CustomModal';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
 import { IconicVerifiedBadge } from '../common/IconicVerifiedBadge';
+import { notify, requestConfirm } from '../../lib/notify';
+import { verifyUploadedImageFile } from '../../utils/fileSecurity';
 
 const BADGE_COLOR_OPTIONS: { value: VerificationBadge['color']; label: string }[] = [
   { value: 'blue', label: 'أزرق ملكي موثق (Blue Official)' },
@@ -125,7 +127,7 @@ export const VerificationBadgesAdmin: React.FC<VerificationBadgesAdminProps> = (
   const handleAssignBadge = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedListingId || !selectedBadgeId || !assignReason.trim()) {
-      alert('يرجى اختيار الرقم وعلامة التوثيق وكتابة سبب التوثيق المعتمد');
+      notify('يرجى اختيار الرقم وعلامة التوثيق وكتابة سبب التوثيق المعتمد', 'warning');
       return;
     }
 
@@ -269,7 +271,13 @@ export const VerificationBadgesAdmin: React.FC<VerificationBadgesAdminProps> = (
 
                     <button
                       onClick={async () => {
-                        if (confirm(`هل أنت متأكد من حذف علامة «${badge.nameAr}» نهائياً؟`)) {
+                        const ok = await requestConfirm({
+                          title: 'حذف علامة التوثيق',
+                          description: `هل أنت متأكد من حذف علامة «${badge.nameAr}» نهائياً؟`,
+                          confirmLabel: 'حذف نهائي',
+                          variant: 'danger'
+                        });
+                        if (ok) {
                           await deleteVerificationBadge(badge.id);
                           onSuccessToast('تم حذف علامة التوثيق');
                         }
@@ -520,16 +528,18 @@ export const VerificationBadgesAdmin: React.FC<VerificationBadgesAdminProps> = (
                   className="flex-1 px-3 py-2 rounded-xl text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none"
                 />
                 <label className="px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-xs font-bold cursor-pointer hover:bg-blue-100 shrink-0">
-                  <span>رفع SVG / PNG</span>
+                  <span>رفع PNG / WebP</span>
                   <input
                     type="file"
-                    accept=".svg,image/svg+xml,image/png,image/webp"
+                    accept="image/png,image/webp,image/jpeg"
                     className="hidden"
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
-                      if (file.size > 250 * 1024) {
-                        alert('حجم أيقونة الشارة يجب ألا يتجاوز 250 كيلوبايت');
+                      const check = await verifyUploadedImageFile(file, 250 * 1024);
+                      if (!check.valid) {
+                        notify(check.error || 'حجم أيقونة الشارة يجب ألا يتجاوز 250 كيلوبايت وبصيغة PNG أو WebP أو JPG آمنة', 'error');
+                        e.target.value = '';
                         return;
                       }
                       const reader = new FileReader();

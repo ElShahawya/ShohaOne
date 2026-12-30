@@ -21,6 +21,7 @@ import {
 import { DonorEntry, DonorCategory } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
 import { DonorRegisterModal } from './DonorRegisterModal';
+import { notify } from '../../lib/notify';
 
 interface DonorsDirectoryProps {
   onShowToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
@@ -64,7 +65,9 @@ export const DonorsDirectory: React.FC<DonorsDirectoryProps> = ({ onShowToast, o
       if (onOpenContactAdmin) {
         onOpenContactAdmin(`طلب وسيلة تواصل لمبادرة تبرع: ${donor.donationDetails.slice(0, 40)}... (المتبرع: ${donor.donorName})`);
       } else {
-        alert(`للحفاظ على خصوصية المتبرع (${donor.donorName})، يتم التنسيق وتوصيل المساعدة عبر المشرفين المعتمدين لضمان وصولها للمستحقين.`);
+        const msg = `للحفاظ على خصوصية المتبرع (${donor.donorName})، يتم التنسيق وتوصيل المساعدة عبر المشرفين المعتمدين لضمان وصولها للمستحقين.`;
+        if (onShowToast) onShowToast(msg, 'info');
+        else notify(msg, 'info');
       }
     }
   };

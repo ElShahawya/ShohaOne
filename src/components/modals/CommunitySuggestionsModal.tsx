@@ -3,6 +3,7 @@ import { X, ThumbsUp, Plus, Lightbulb, CheckCircle2, MessageSquare } from 'lucid
 import { CommunitySuggestion } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
 import { CustomSelect } from '../common/CustomSelect';
+import { notify } from '../../lib/notify';
 
 interface CommunitySuggestionsModalProps {
   isOpen: boolean;
@@ -35,7 +36,7 @@ export const CommunitySuggestionsModal: React.FC<CommunitySuggestionsModalProps>
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !description.trim() || !suggestedBy.trim()) {
-      alert('يرجى ملء عنوان وتفاصيل الاقتراح واسمك الكريـم');
+      notify('يرجى ملء عنوان وتفاصيل الاقتراح واسمك الكريـم', 'warning');
       return;
     }
 

@@ -20,6 +20,7 @@ import { useDirectory } from '../../context/DirectoryContext';
 import { HumanitarianRequest, HumanitarianStatus, HumanitarianCategory } from '../../types';
 import { CustomModal } from '../common/CustomModal';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
+import { requestConfirm } from '../../lib/notify';
 
 const STATUS_LABELS: Record<HumanitarianStatus, { label: string; color: string }> = {
   new: { label: 'طلب جديد', color: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' },
@@ -312,7 +313,13 @@ export const HumanitarianAidAdmin: React.FC<HumanitarianAidAdminProps> = ({ onSu
 
                 <button
                   onClick={async () => {
-                    if (confirm(`هل أنت متأكد من حذف الحالة «${req.title}»؟`)) {
+                    const ok = await requestConfirm({
+                      title: 'حذف الحالة الإنسانية',
+                      description: `هل أنت متأكد من حذف الحالة «${req.title}»؟`,
+                      confirmLabel: 'حذف',
+                      variant: 'danger'
+                    });
+                    if (ok) {
                       await deleteHumanitarianRequest(req.id);
                       onSuccessToast('تم حذف الطلب بنجاح');
                     }
@@ -442,7 +449,13 @@ export const HumanitarianAidAdmin: React.FC<HumanitarianAidAdminProps> = ({ onSu
                     <button
                       type="button"
                       onClick={async () => {
-                        if (confirm(`هل أنت متأكد من حذف المتبرع (${donor.donorName})؟`)) {
+                        const ok = await requestConfirm({
+                          title: 'حذف المتبرع',
+                          description: `هل أنت متأكد من حذف المتبرع (${donor.donorName})؟`,
+                          confirmLabel: 'حذف',
+                          variant: 'danger'
+                        });
+                        if (ok) {
                           await deleteDonorEntry(donor.id);
                           onSuccessToast('تم حذف المتبرع من الدليل');
                         }

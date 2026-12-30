@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useSadaqah } from '../../context/SadaqahContext';
 import { AuthenticDhikr } from '../../data/sadaqahContent';
+import { requestConfirm } from '../../lib/notify';
 
 interface TasbeehWidgetProps {
   memorialName?: string;
@@ -417,8 +418,14 @@ export const TasbeehWidget: React.FC<TasbeehWidgetProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!confirm('حذف هذا التسبيح المحلي من جهازك؟')) return;
+                  onClick={async () => {
+                    const ok = await requestConfirm({
+                      title: 'حذف التسبيح المحلي',
+                      description: 'هل تريد حذف هذا التسبيح المحلي من جهازك؟',
+                      confirmLabel: 'حذف',
+                      variant: 'danger'
+                    });
+                    if (!ok) return;
                     deleteLocalDhikr(activeDhikr.id);
                     onShowToast?.('تم حذف التسبيح المحلي', 'info');
                   }}

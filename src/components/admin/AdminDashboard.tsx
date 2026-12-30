@@ -115,6 +115,7 @@ const PlatformCreditsAdmin = lazy(() => import('./PlatformCreditsAdmin').then(m 
 const EmergencyScheduleAdmin = lazy(() => import('./EmergencyScheduleAdmin').then(m => ({ default: m.EmergencyScheduleAdmin })));
 const AccessRequestsAdminTab = lazy(() => import('./AccessRequestsAdminTab').then(m => ({ default: m.AccessRequestsAdminTab })));
 const AuditLogsAdminTab = lazy(() => import('./AuditLogsAdminTab').then(m => ({ default: m.AuditLogsAdminTab })));
+const CommunityHubModerationAdmin = lazy(() => import('./CommunityHubModerationAdmin').then(m => ({ default: m.CommunityHubModerationAdmin })));
 
 // Curated high quality presets for village ads
 const AD_IMAGE_PRESETS = [
@@ -333,7 +334,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }, []);
 
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'overview' | 'access_requests' | 'trains' | 'dynamic_modules' | 'broadcasts' | 'sadaqah' | 'listings' | 'requests' | 'reports' | 'categories' | 'ads' | 'news' | 'texts' | 'emergency' | 'blood' | 'charity' | 'badges' | 'aid' | 'messages' | 'community_pages' | 'reviews' | 'users' | 'admins' | 'audit' | 'settings' | 'claims' | 'suggestions' | 'quality' | 'import' | 'flags' | 'platform_credits' | 'mansoura_schedule'
+    'overview' | 'access_requests' | 'community_hub' | 'trains' | 'dynamic_modules' | 'broadcasts' | 'sadaqah' | 'listings' | 'requests' | 'reports' | 'categories' | 'ads' | 'news' | 'texts' | 'emergency' | 'blood' | 'charity' | 'badges' | 'aid' | 'messages' | 'community_pages' | 'reviews' | 'users' | 'admins' | 'audit' | 'settings' | 'claims' | 'suggestions' | 'quality' | 'import' | 'flags' | 'platform_credits' | 'mansoura_schedule'
   >('overview');
 
   const [tabGroupFilter, setTabGroupFilter] = useState<'all' | 'live' | 'directory' | 'moderation' | 'community' | 'system'>('all');
@@ -521,6 +522,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       { id: 'requests', ok: hasPermission('manage_requests') },
       { id: 'claims', ok: hasPermission('manage_claims') },
       { id: 'reports', ok: hasPermission('manage_reports') },
+      { id: 'community_hub', ok: isOwner || hasPermission('manage_reports') || hasPermission('manage_listings') },
       { id: 'reviews', ok: hasPermission('manage_reviews') },
       { id: 'messages', ok: hasPermission('manage_messages') },
       { id: 'suggestions', ok: hasPermission('manage_suggestions') },
@@ -1020,6 +1022,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 { id: 'access_requests', label: `طلبات الصلاحيات (${pendingAccessRequestsCount})`, icon: KeyRound, highlight: true, accent: 'emerald' as const, badge: pendingAccessRequestsCount, permission: 'manage_users' as AdminPermission, group: 'moderation' },
                 { id: 'claims', label: `طلبات الملكية (${pendingClaimsCount})`, icon: ShieldCheck, highlight: true, permission: 'manage_claims' as AdminPermission, badge: pendingClaimsCount, group: 'moderation' },
                 { id: 'reports', label: `البلاغات (${pendingReports.length})`, icon: AlertTriangle, badge: pendingReports.length, permission: 'manage_reports' as AdminPermission, group: 'moderation' },
+                { id: 'community_hub', label: 'إشراف المجتمع والسوق', icon: Layers, highlight: true, accent: 'emerald' as const, group: 'moderation' },
                 { id: 'reviews', label: `التقييمات (${pendingReviewsCount})`, icon: Star, highlight: true, permission: 'manage_reviews' as AdminPermission, badge: pendingReviewsCount, group: 'moderation' },
                 { id: 'messages', label: `رسائل المواطنين (${adminMessages.length})`, icon: Mail, highlight: true, permission: 'manage_messages' as AdminPermission, badge: newMessagesCount, group: 'moderation' },
                 { id: 'suggestions', label: `اقتراحات الأهالي (${pendingSuggestionsCount})`, icon: Lightbulb, highlight: true, permission: 'manage_suggestions' as AdminPermission, badge: pendingSuggestionsCount, group: 'moderation' },
@@ -4735,6 +4738,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* ================= TAB: SUGGESTIONS ================= */}
         {activeAdminTab === 'suggestions' && hasPermission('manage_suggestions') && (
           <CommunitySuggestionsAdmin onSuccessToast={onSuccessToast} />
+        )}
+
+        {/* ================= TAB: COMMUNITY HUB & MARKETPLACE MODERATION ================= */}
+        {activeAdminTab === 'community_hub' && (isOwner || hasPermission('manage_reports') || hasPermission('manage_listings')) && (
+          <CommunityHubModerationAdmin onSuccessToast={onSuccessToast} />
         )}
 
         {/* ================= TAB: DATA QUALITY ================= */}

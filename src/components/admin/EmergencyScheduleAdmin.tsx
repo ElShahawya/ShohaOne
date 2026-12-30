@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useDirectory } from '../../context/DirectoryContext';
 import { EmergencyHospitalSchedule, DayScheduleEntry } from '../../types';
+import { notify } from '../../lib/notify';
 import {
   Calendar,
   Save,
@@ -83,7 +84,7 @@ export const EmergencyScheduleAdmin: React.FC = () => {
       setMsg('تم حفظ جدول طوارئ مستشفيات المنصورة وتحديثه فوراً!');
       setTimeout(() => setMsg(null), 3500);
     } else {
-      alert('حدث خطأ أثناء حفظ الجدول.');
+      notify('حدث خطأ أثناء حفظ الجدول.', 'error');
     }
   };
 

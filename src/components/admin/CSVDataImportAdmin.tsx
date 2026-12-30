@@ -3,6 +3,7 @@ import { Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, ArrowDown, Databa
 import { useDirectory } from '../../context/DirectoryContext';
 import { Listing } from '../../types';
 import { CustomSelect } from '../common/CustomSelect';
+import { notify } from '../../lib/notify';
 
 interface CSVDataImportAdminProps {
   onSuccessToast: (msg: string) => void;
@@ -18,7 +19,7 @@ export const CSVDataImportAdmin: React.FC<CSVDataImportAdminProps> = ({ onSucces
 
   const handleParseCSV = () => {
     if (!rawCSVText.trim()) {
-      alert('يرجى لصق بيانات CSV أو اختيار ملف');
+      notify('يرجى لصق بيانات CSV أو اختيار ملف', 'warning');
       return;
     }
 

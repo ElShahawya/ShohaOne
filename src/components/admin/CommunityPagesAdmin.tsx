@@ -15,6 +15,7 @@ import {
 import { CommunityFacebookPage } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
 import { optimizeProfileImage } from '../../utils/imageOptimizer';
+import { notify, requestConfirm } from '../../lib/notify';
 
 interface CommunityPagesAdminProps {
   onSuccessToast: (msg: string) => void;
@@ -98,7 +99,7 @@ export const CommunityPagesAdmin: React.FC<CommunityPagesAdminProps> = ({ onSucc
       setImageUrl(optimized.dataUrl);
       onSuccessToast('تم تجهيز وضغط صورة الصفحة بنجاح');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'تعذر معالجة الصورة المختارة');
+      notify(err instanceof Error ? err.message : 'تعذر معالجة الصورة المختارة', 'error');
     } finally {
       setIsUploadingImage(false);
       e.target.value = '';
@@ -108,7 +109,7 @@ export const CommunityPagesAdmin: React.FC<CommunityPagesAdminProps> = ({ onSucc
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !url.trim()) {
-      alert('يرجى ملء اسم الصفحة والرابط');
+      notify('يرجى ملء اسم الصفحة والرابط', 'warning');
       return;
     }
 
@@ -129,17 +130,23 @@ export const CommunityPagesAdmin: React.FC<CommunityPagesAdminProps> = ({ onSucc
       onSuccessToast(editingId ? 'تم تحديث بيانات وصورة الصفحة بنجاح' : 'تم إضافة الصفحة المجتمعية بنجاح');
       setIsEditing(false);
     } else {
-      alert('تعذر حفظ الصفحة على الخادم. تأكد من تسجيل الدخول بحساب المالك واتصالك بالإنترنت ثم حاول مرة أخرى.');
+      notify('تعذر حفظ الصفحة على الخادم. تأكد من تسجيل الدخول بحساب المالك واتصالك بالإنترنت ثم حاول مرة أخرى.', 'error');
     }
   };
 
   const handleDelete = async (id: string, pageName: string) => {
-    if (confirm(`هل أنت متأكد من حذف صفحة (${pageName})؟`)) {
+    const confirmed = await requestConfirm({
+      title: 'حذف الصفحة المجتمعية',
+      description: `هل أنت متأكد من حذف صفحة (${pageName})؟`,
+      confirmLabel: 'حذف',
+      variant: 'danger'
+    });
+    if (confirmed) {
       const ok = await deleteCommunityPage(id);
       if (ok) {
         onSuccessToast('تم حذف الصفحة من الدليل');
       } else {
-        alert('تعذر حذف الصفحة من الخادم. تأكد من صلاحية المالك.');
+        notify('تعذر حذف الصفحة من الخادم. تأكد من صلاحية المالك.', 'error');
       }
     }
   };
@@ -149,7 +156,7 @@ export const CommunityPagesAdmin: React.FC<CommunityPagesAdminProps> = ({ onSucc
     if (ok) {
       onSuccessToast('تم تحديث حالة التوثيق للصفحة');
     } else {
-      alert('تعذر تحديث حالة التوثيق على الخادم.');
+      notify('تعذر تحديث حالة التوثيق على الخادم.', 'error');
     }
   };
 

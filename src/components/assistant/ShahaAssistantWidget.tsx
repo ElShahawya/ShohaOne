@@ -71,7 +71,15 @@ export const ShahaAssistantWidget: React.FC<ShahaAssistantWidgetProps> = ({
     villageNews,
     mansouraSchedule
   } = useDirectory();
-  const { pharmacyMedicines, orders, cart } = useCommunityHub();
+  const {
+    pharmacyMedicines,
+    orders,
+    cart,
+    marketplaceItems,
+    realEstateListings,
+    jobPosts,
+    questions
+  } = useCommunityHub();
   const { trains } = useLiveUpdates();
   const { memorials } = useSadaqah();
 
@@ -370,6 +378,10 @@ export const ShahaAssistantWidget: React.FC<ShahaAssistantWidgetProps> = ({
       trains,
       approvedMemorialsCount,
       publicMedicines,
+      marketplaceItems,
+      realEstateListings,
+      jobPosts,
+      questions,
       ordersCount: orders.length,
       cartCount
     });

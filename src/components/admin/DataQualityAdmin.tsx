@@ -3,6 +3,7 @@ import { ShieldAlert, RefreshCw, Layers, CheckCircle2, AlertCircle, Merge, Trash
 import { useDirectory } from '../../context/DirectoryContext';
 import { calculateListingQualityScore, findDuplicateListings } from '../../utils/dataQuality';
 import { DuplicatePair, Listing } from '../../types';
+import { requestConfirm } from '../../lib/notify';
 
 interface DataQualityAdminProps {
   onSuccessToast: (msg: string) => void;
@@ -33,7 +34,13 @@ export const DataQualityAdmin: React.FC<DataQualityAdminProps> = ({ onSuccessToa
   }, [listings]);
 
   const handleMergeDuplicates = async (pair: DuplicatePair) => {
-    if (confirm(`هل تريد دمج الخدمتين وتصفية المكرر (${pair.listingB.name}) وحذفه مع الحفاظ على البيانات الأساسية؟`)) {
+    const ok = await requestConfirm({
+      title: 'دمج الخدمتين المكررتين',
+      description: `هل تريد دمج الخدمتين وتصفية المكرر (${pair.listingB.name}) وحذفه مع الحفاظ على البيانات الأساسية؟`,
+      confirmLabel: 'دمج وحذف المكرر',
+      variant: 'warning'
+    });
+    if (ok) {
       // Merge views and calls
       const updatedViews = (pair.listingA.viewsCount || 0) + (pair.listingB.viewsCount || 0);
       const updatedCalls = (pair.listingA.callsCount || 0) + (pair.listingB.callsCount || 0);

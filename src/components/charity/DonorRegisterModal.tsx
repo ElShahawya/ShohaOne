@@ -19,6 +19,7 @@ import {
 import { DonorCategory, SafeContactMethod } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
+import { notify } from '../../lib/notify';
 
 interface DonorRegisterModalProps {
   isOpen: boolean;
@@ -61,11 +62,11 @@ export const DonorRegisterModal: React.FC<DonorRegisterModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!donationDetails.trim() || !phone.trim()) {
-      alert('يرجى ملء تفاصيل المساعدة ورقم الهاتف للتواصل السري');
+      notify('يرجى ملء تفاصيل المساعدة ورقم الهاتف للتواصل السري', 'warning');
       return;
     }
     if (!consentGiven) {
-      alert('يرجى تأكيد الموافقة على شروط التكافل وحماية البيانات');
+      notify('يرجى تأكيد الموافقة على شروط التكافل وحماية البيانات', 'warning');
       return;
     }
 

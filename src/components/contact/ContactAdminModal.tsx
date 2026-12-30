@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AdminMessageTopic, AdminMessage } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
+import { notify } from '../../lib/notify';
 
 interface ContactAdminModalProps {
   isOpen: boolean;
@@ -71,7 +72,7 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!senderName.trim() || !senderPhone.trim() || !subject.trim() || !message.trim()) {
-      alert('يرجى ملء جميع الحقول الإلزامية');
+      notify('يرجى ملء جميع الحقول الإلزامية', 'warning');
       return;
     }
 

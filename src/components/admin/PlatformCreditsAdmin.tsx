@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useDirectory } from '../../context/DirectoryContext';
 import { PlatformCredit } from '../../types';
+import { notify, requestConfirm } from '../../lib/notify';
 import {
   Users,
   Plus,
@@ -45,7 +46,7 @@ export const PlatformCreditsAdmin: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCredit || !editingCredit.name || !editingCredit.role) {
-      alert('يرجى كتابة الاسم والدور الوظيفي للمساهم.');
+      notify('يرجى كتابة الاسم والدور الوظيفي للمساهم.', 'warning');
       return;
     }
 
@@ -59,12 +60,18 @@ export const PlatformCreditsAdmin: React.FC = () => {
       setEditingCredit(null);
       setTimeout(() => setMsg(null), 3000);
     } else {
-      alert('حدث خطأ أثناء الحفظ.');
+      notify('حدث خطأ أثناء الحفظ.', 'error');
     }
   };
 
   const handleDelete = async (id: string, name: string) => {
-    if (!window.confirm(`هل أنت تأكد من حذف المساهم (${name})؟`)) return;
+    const ok = await requestConfirm({
+      title: 'حذف المساهم',
+      description: `هل أنت متأكد من حذف المساهم (${name})؟`,
+      confirmLabel: 'حذف',
+      variant: 'danger'
+    });
+    if (!ok) return;
     const success = await deletePlatformCredit(id);
     if (success) {
       setMsg('تم حذف المساهم.');

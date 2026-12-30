@@ -5,6 +5,12 @@ import {
   BloodRequest,
   EmergencyHospitalSchedule
 } from '../types';
+import type {
+  MarketplaceItem,
+  RealEstateListing,
+  JobPost,
+  VillageQuestion
+} from '../context/CommunityHubContext';
 import { TrainScheduleItem } from '../context/LiveUpdatesContext';
 import { getShahaPrayerTimes } from './prayerTimes';
 import { getAvailabilityStatus } from './availability';
@@ -82,6 +88,8 @@ export function sanitizeAssistantInput(raw: string): string {
   return raw
     .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, '')
     .replace(/<[^>]*>/g, ' ')
+    // Normalize microphone STT transcription of spoken village name back to canonical written «شها»
+    .replace(/(^|\s)(ل|ب|و|ف|ك)?ش\u0648ها(?=\s|[،.؟!:«»)"'-]|$)/g, '$1$2شها')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, MAX_ASSISTANT_INPUT_CHARS);
@@ -361,7 +369,23 @@ function extractCoreSearchTerms(rawQuery: string): string {
   return cleaned.replace(/\s+/g, ' ').trim();
 }
 
-function getTodayMansouraHospital(schedules: EmergencyHospitalSchedule[]): {
+function stripArabicStopwords(rawQuery: string, domainStopwords: string[]): string {
+  const stopSet = new Set(
+    [
+      'في', 'من', 'على', 'علي', 'عن', 'الى', 'الي', 'حد', 'فيه', 'فيها', 'هل',
+      'ايه', 'اي', 'او', 'شها', 'بشها', 'لشها', 'قرية', 'قريه', 'المنصورة', 'المنصوره',
+      'معروض', 'متاح', 'موجود',
+      ...domainStopwords
+    ].map((w) => normalizeArabicText(w))
+  );
+  return extractCoreSearchTerms(rawQuery)
+    .split(/\s+/)
+    .filter((tok) => tok && !stopSet.has(tok) && !stopSet.has(tok.replace(/^ال/, '')) && !stopSet.has(tok.replace(/^لل/, '')))
+    .join(' ')
+    .trim();
+}
+
+function getTodayMansouraHospital(schedules?: EmergencyHospitalSchedule[]): {
   dayName: string;
   hospitalName: string;
   phone: string;
@@ -399,13 +423,17 @@ function getTodayMansouraHospital(schedules: EmergencyHospitalSchedule[]): {
 export interface AssistantKnowledgeInputs {
   categories: Category[];
   listings: Listing[];
-  emergencyNumbers: EmergencyNumber[];
-  bloodRequests: BloodRequest[];
-  villageNews: { id: string; title: string }[];
-  mansouraSchedule: EmergencyHospitalSchedule[];
+  emergencyNumbers?: EmergencyNumber[];
+  bloodRequests?: BloodRequest[];
+  villageNews?: { id: string; title: string }[];
+  mansouraSchedule?: EmergencyHospitalSchedule[];
   trains: TrainScheduleItem[];
   approvedMemorialsCount: number;
-  publicMedicines: Array<{ id: string; medicineName: string; pharmacyName: string; price: number; isAvailable: boolean }>;
+  publicMedicines?: Array<{ id: string; medicineName: string; pharmacyName: string; price: number; isAvailable: boolean }>;
+  marketplaceItems?: MarketplaceItem[];
+  realEstateListings?: RealEstateListing[];
+  jobPosts?: JobPost[];
+  questions?: VillageQuestion[];
   ordersCount: number;
   cartCount: number;
 }
@@ -426,9 +454,9 @@ export function generateSmartEgyptianReply(
   const id = `a_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const nowIso = new Date().toISOString();
 
-  const activeListings = kb.listings.filter((l) => l.status === 'active');
-  const activeCategories = kb.categories.filter((c) => c.isActive !== false);
-  const activeTrains = kb.trains
+  const activeListings = (kb.listings || []).filter((l) => l.status === 'active');
+  const activeCategories = (kb.categories || []).filter((c) => c.isActive !== false);
+  const activeTrains = (kb.trains || [])
     .filter((t) => t.isActive !== false)
     .sort((a, b) => (a.departureTime || '').localeCompare(b.departureTime || ''));
 
@@ -928,21 +956,35 @@ export function generateSmartEgyptianReply(
     };
   }
 
-  if (hasAny(['طوارئ', 'طواري', 'اسعاف', 'شرطة', 'شرطه', 'نجدة', 'نجده', 'مطافي', 'حريق', 'اعطال الكهرباء', 'طوارئ المياه', 'طوارئ الغاز'])) {
+  if (hasAny(['طوارئ', 'طواري', 'اسعاف', 'شرطة', 'شرطه', 'نجدة', 'نجده', 'مطافي', 'حريق', 'اعطال الكهرباء', 'طوارئ المياه', 'طوارئ الغاز', 'كهرباء طوارئ'])) {
     const todayHosp = getTodayMansouraHospital(kb.mansouraSchedule);
-    const extra = kb.emergencyNumbers
+    const emergencyList = kb.emergencyNumbers || [];
+    const specificMatch = emergencyList.find(
+      (e) => matchesQuery(e.titleAr, q) || (e.descriptionAr && matchesQuery(e.descriptionAr, q))
+    );
+    const extra = emergencyList
       .slice(0, 4)
       .map((e) => `${e.titleAr}: ${sanitizeTelPhone(e.phone)}`)
       .join(' · ');
+    const specificSafePhone = specificMatch ? sanitizeTelPhone(specificMatch.phone) : '';
+
     return {
       message: {
         id,
         sender: 'assistant',
         createdAt: nowIso,
-        text: `أرقام الطوارئ المعتمدة فوراً:\n🚑 الإسعاف: 123 · 🚓 النجدة: 122 · 🚒 المطافئ: 180\n🏥 مستشفى الطوارئ النهارده (${todayHosp.dayName}): ${todayHosp.hospitalName}${extra ? `\nأرقام المرافق: ${extra}` : ''}`,
-        spokenText: `أرقام الطوارئ الفورية: الإسعاف واحد اتنين تلاتة، النجدة واحد اتنين اتنين، والمطافئ واحد تمنية صفر. ومستشفى الطوارئ النهارده هي ${todayHosp.hospitalName}.`,
+        text: specificMatch
+          ? `لقيتلك رقم «${specificMatch.titleAr}»: ${specificSafePhone}${
+              specificMatch.descriptionAr ? ` (${specificMatch.descriptionAr})` : ''
+            }\n🚑 الإسعاف: 123 · 🚓 النجدة: 122 · 🚒 المطافئ: 180\n🏥 مستشفى الطوارئ النهارده (${todayHosp.dayName}): ${todayHosp.hospitalName}`
+          : `أرقام الطوارئ المعتمدة فوراً:\n🚑 الإسعاف: 123 · 🚓 النجدة: 122 · 🚒 المطافئ: 180\n🏥 مستشفى الطوارئ النهارده (${todayHosp.dayName}): ${todayHosp.hospitalName}${extra ? `\nأرقام المرافق: ${extra}` : ''}`,
+        spokenText: specificMatch
+          ? `رقم ${specificMatch.titleAr} هو ${formatPhoneForEgyptianSpeech(specificSafePhone)}. وللإسعاف اتصل على واحد اتنين تلاتة.`
+          : `أرقام الطوارئ الفورية: الإسعاف واحد اتنين تلاتة، النجدة واحد اتنين اتنين، والمطافئ واحد تمنية صفر. ومستشفى الطوارئ النهارده هي ${todayHosp.hospitalName}.`,
         primaryAction: { kind: 'navigate', label: 'صفحة الطوارئ وأرقام المرافق', route: { page: 'emergency' } },
-        secondaryAction: { kind: 'tel', label: 'اتصال بالإسعاف 123', phone: '123' }
+        secondaryAction: specificSafePhone
+          ? { kind: 'tel', label: `اتصال بـ ${specificMatch?.titleAr}`, phone: specificSafePhone }
+          : { kind: 'tel', label: 'اتصال بالإسعاف 123', phone: '123' }
       },
       nextContext: {
         ...baseNextContext,
@@ -954,12 +996,13 @@ export function generateSmartEgyptianReply(
   }
 
   // ── 7. Public Medicine Availability Lookup (Privacy-Safe: NEVER leaks internal stock counts!) ──
-  if (kb.publicMedicines.length > 0 && hasAny(['دوا ', 'دواء ', 'برشام', 'حقنة', 'حقنه', 'شراب', 'متوفر في صيدلية', 'الاقي دوا'])) {
-    const coreMed = extractCoreSearchTerms(q)
-      .replace(/\b(دوا|دواء|علاج|برشام|حقنة|حقنه|شراب|صيدلية|صيدليه|متوفر|الاقي)\b/g, ' ')
-      .trim();
+  const publicMeds = kb.publicMedicines || [];
+  if (publicMeds.length > 0 && hasAny(['دوا ', 'دواء ', 'برشام', 'حقنة', 'حقنه', 'شراب', 'متوفر في صيدلية', 'الاقي دوا'])) {
+    const coreMed = stripArabicStopwords(q, [
+      'دوا', 'دواء', 'علاج', 'برشام', 'حقنة', 'حقنه', 'شراب', 'صيدلية', 'صيدليه', 'متوفر', 'الاقي'
+    ]);
     if (coreMed.length >= 2) {
-      const matchedMeds = kb.publicMedicines.filter(
+      const matchedMeds = publicMeds.filter(
         (m) => m.isAvailable && (matchesQuery(m.medicineName, coreMed) || scoreSearchMatch([m.medicineName], coreMed) > 35)
       );
       if (matchedMeds.length > 0) {
@@ -981,7 +1024,7 @@ export function generateSmartEgyptianReply(
     }
   }
 
-  // ── 8. Sadaqah, Blood Bank, Marketplace, Real Estate, Jobs, Wallet, Workspace, News, Offers ──
+  // ── 8. Sadaqah, Blood Bank, Live Marketplace, Live Real Estate, Live Jobs, Ask the Village, Wallet, Workspace, News, Offers ──
   if (hasAny(['صدقة', 'صدقه', 'جارية', 'جاريه', 'متوفي', 'متوفى', 'سبحة', 'سبحه', 'تسبيح', 'اذكار', 'ادعية', 'مصحف', 'قران', 'قرآن'])) {
     return {
       message: {
@@ -997,7 +1040,7 @@ export function generateSmartEgyptianReply(
   }
 
   if (hasAny(['دم', 'متبرع', 'فصيلة', 'فصيله', 'بنك الدم', 'تبرع بالدم'])) {
-    const urgentCount = kb.bloodRequests.filter((r) => r.status === 'urgent').length;
+    const urgentCount = (kb.bloodRequests || []).filter((r) => r.status === 'urgent').length;
     return {
       message: {
         id,
@@ -1017,13 +1060,58 @@ export function generateSmartEgyptianReply(
     };
   }
 
-  if (hasAny(['سوق', 'بيع', 'شراء', 'استبدال', 'مستعمل'])) {
+  if (hasAny(['سوق', 'استبدال', 'مستعمل', 'عارض للبيع', 'منتج للبيع'])) {
+    const activeMkt = (kb.marketplaceItems || []).filter((m) => m.status === 'active');
+    const mktTerm = stripArabicStopwords(q, [
+      'سوق', 'بيع', 'شراء', 'استبدال', 'مستعمل', 'عارض', 'منتج', 'منتجات'
+    ]);
+    const matchedMkt =
+      mktTerm.length >= 2
+        ? activeMkt.filter(
+            (m) =>
+              matchesQuery(m.title, mktTerm) ||
+              matchesQuery(m.description, mktTerm) ||
+              Boolean(m.swapFor && matchesQuery(m.swapFor, mktTerm))
+          )
+        : activeMkt;
+
+    if (matchedMkt.length > 0) {
+      const topMkt = matchedMkt.slice(0, 3);
+      const firstPhone = sanitizeTelPhone(topMkt[0].sellerPhone);
+      return {
+        message: {
+          id,
+          sender: 'assistant',
+          createdAt: nowIso,
+          text: `لقيت في سوق شها (${matchedMkt.length} إعلان متاح):\n${topMkt
+            .map(
+              (m) =>
+                `• ${m.title}${m.price ? ` — ${m.price.toLocaleString()} ج.م` : ''}${
+                  m.swapFor ? ` (بدل بـ ${m.swapFor})` : ''
+                } · ${m.location}`
+            )
+            .join('\n')}`,
+          spokenText: `لقيت في سوق شها ${matchedMkt.length} إعلان متاح، أولهم ${topMkt[0].title}${
+            topMkt[0].price ? ` بسعر ${topMkt[0].price} جنيه` : ''
+          }.`,
+          primaryAction: { kind: 'navigate', label: 'فتح سوق شها', route: { page: 'marketplace' } },
+          secondaryAction: firstPhone
+            ? { kind: 'tel', label: `اتصال بالبائع (${topMkt[0].sellerName})`, phone: firstPhone }
+            : undefined
+        },
+        nextContext: baseNextContext
+      };
+    }
+
     return {
       message: {
         id,
         sender: 'assistant',
         createdAt: nowIso,
-        text: 'سوق شها متاح لأهالي القرية لعرض المنتجات للبيع أو الاستبدال مجاناً وبدون أي عمولات.',
+        text:
+          activeMkt.length > 0
+            ? `ملقيتش منتج مطابق لـ «${mktTerm}» حالياً، لكن فيه ${activeMkt.length} منتج معروض في سوق شها للبيع والاستبدال مجاناً بدون أي عمولات.`
+            : 'سوق شها متاح لأهالي القرية لعرض المنتجات للبيع أو الاستبدال مجاناً وبدون أي عمولات — تقدر تكون أول من يعرض منتجه الآن.',
         spokenText: 'سوق شها متاح للبيع والشراء والاستبدال بين أهالي القرية مجاناً وبدون أي عمولات.',
         primaryAction: { kind: 'navigate', label: 'فتح سوق شها', route: { page: 'marketplace' } }
       },
@@ -1031,13 +1119,52 @@ export function generateSmartEgyptianReply(
     };
   }
 
-  if (hasAny(['عقار', 'عقارات', 'شقة', 'شقه', 'شقق', 'بيت للبيع', 'ايجار', 'تمليك', 'ارض للبيع', 'محل للايجار'])) {
+  if (hasAny(['عقار', 'عقارات', 'شقة', 'شقه', 'شقق', 'بيت للبيع', 'ايجار', 'للايجار', 'تمليك', 'ارض للبيع', 'محل للايجار'])) {
+    const activeRe = (kb.realEstateListings || []).filter((r) => r.status === 'active');
+    const wantsRent = hasAny(['ايجار', 'للايجار', 'تاجير']);
+    const wantsSale = hasAny(['تمليك', 'للبيع', 'شراء شقة', 'ارض للبيع', 'بيت للبيع']);
+    const filteredRe = activeRe.filter((r) => {
+      if (wantsRent && !wantsSale && r.transactionType !== 'rent') return false;
+      if (wantsSale && !wantsRent && r.transactionType !== 'sale') return false;
+      if (hasAny(['محل']) && r.propertyType !== 'shop') return false;
+      if (hasAny(['ارض']) && r.propertyType !== 'land') return false;
+      if (hasAny(['شقة', 'شقه', 'شقق']) && r.propertyType !== 'apartment') return false;
+      return true;
+    });
+
+    const listToShow = filteredRe.length > 0 ? filteredRe : activeRe;
+    if (listToShow.length > 0) {
+      const topRe = listToShow.slice(0, 3);
+      const firstPhone = sanitizeTelPhone(topRe[0].ownerPhone);
+      return {
+        message: {
+          id,
+          sender: 'assistant',
+          createdAt: nowIso,
+          text: `العقارات المتاحة حالياً في شها (${listToShow.length} إعلان):\n${topRe
+            .map(
+              (r) =>
+                `• ${r.title} (${r.transactionType === 'sale' ? 'للبيع' : 'للإيجار'}) — ${r.price.toLocaleString()} ج.م · ${
+                  r.areaSqm
+                } م²${r.rooms ? ` · ${r.rooms} غرف` : ''} · ${r.location}`
+            )
+            .join('\n')}`,
+          spokenText: `لقيت ${listToShow.length} عقار متاح في شها، أولهم ${topRe[0].title} بسعر ${topRe[0].price} جنيه.`,
+          primaryAction: { kind: 'navigate', label: 'فتح قسم العقارات', route: { page: 'realestate' } },
+          secondaryAction: firstPhone
+            ? { kind: 'tel', label: `اتصال بالمعلن (${topRe[0].ownerName})`, phone: firstPhone }
+            : undefined
+        },
+        nextContext: baseNextContext
+      };
+    }
+
     return {
       message: {
         id,
         sender: 'assistant',
         createdAt: nowIso,
-        text: 'قسم العقارات بيعرض الشقق والبيوت والمحلات والأراضي المتاحة للبيع أو الإيجار في شها مع الفلترة بالسعر والمساحة وعدد الغرف.',
+        text: 'مفيش عقارات معروضة حالياً بالمواصفات دي في قسم عقارات شها — تقدر تفتح القسم لإضافة شقة أو محل أو أرض للبيع أو الإيجار مجاناً بدون وسطاء.',
         spokenText: 'قسم العقارات بيعرض كل الشقق والبيوت والمحلات والأراضي المتاحة للبيع أو الإيجار في شها.',
         primaryAction: { kind: 'navigate', label: 'فتح قسم العقارات', route: { page: 'realestate' } }
       },
@@ -1045,15 +1172,79 @@ export function generateSmartEgyptianReply(
     };
   }
 
-  if (hasAny(['وظيفة', 'وظيفه', 'وظائف', 'فرصة عمل', 'فرص شغل', 'بدور على شغل', 'مطلوب عمال'])) {
+  if (hasAny(['وظيفة', 'وظيفه', 'وظائف', 'فرصة عمل', 'فرص عمل', 'فرص شغل', 'بدور على شغل', 'عايز شغل', 'مطلوب عمال', 'توظيف'])) {
+    const activeJobs = (kb.jobPosts || []).filter((j) => j.status === 'active');
+    const hiringJobs = activeJobs.filter((j) => j.postType === 'hiring');
+    const seekingJobs = activeJobs.filter((j) => j.postType === 'seeking');
+    const jobTerm = stripArabicStopwords(q, [
+      'وظيفة', 'وظيفه', 'وظائف', 'فرصة', 'فرص', 'عمل', 'شغل', 'مطلوب', 'توظيف'
+    ]);
+    const matchedJobs =
+      jobTerm.length >= 2
+        ? activeJobs.filter(
+            (j) =>
+              matchesQuery(j.title, jobTerm) ||
+              matchesQuery(j.companyOrPerson, jobTerm) ||
+              matchesQuery(j.requirements, jobTerm)
+          )
+        : hiringJobs.length > 0
+        ? hiringJobs
+        : activeJobs;
+
+    if (matchedJobs.length > 0) {
+      const topJobs = matchedJobs.slice(0, 3);
+      const firstPhone = sanitizeTelPhone(topJobs[0].contactPhone);
+      return {
+        message: {
+          id,
+          sender: 'assistant',
+          createdAt: nowIso,
+          text: `لقيت في بوابة وظائف شها (${hiringJobs.length} فرصة عمل، و${seekingJobs.length} باحث عن عمل):\n${topJobs
+            .map(
+              (j) =>
+                `• ${j.title} — ${j.companyOrPerson} (${j.location})${j.salaryText ? ` · ${j.salaryText}` : ''}`
+            )
+            .join('\n')}`,
+          spokenText: `لقيت في وظائف شها ${matchedJobs.length} إعلان، أولهم ${topJobs[0].title} لدى ${topJobs[0].companyOrPerson}.`,
+          primaryAction: { kind: 'navigate', label: 'فتح قسم الوظائف', route: { page: 'jobs' } },
+          secondaryAction: firstPhone
+            ? { kind: 'tel', label: 'اتصال للتقديم', phone: firstPhone }
+            : undefined
+        },
+        nextContext: baseNextContext
+      };
+    }
+
     return {
       message: {
         id,
         sender: 'assistant',
         createdAt: nowIso,
-        text: 'قسم الوظائف بيجمع إعلانات الشغل المتاحة وطلبات الباحثين عن عمل في شها والمنصورة.',
+        text: 'مفيش وظائف معلنة في اللحظة دي في بوابة توظيف شها — تقدر تعلن عن وظيفة أو تنشر مهاراتك مجاناً ليصل إليك أصحاب الأعمال.',
         spokenText: 'قسم الوظائف بيجمع فرص الشغل المتاحة والباحثين عن عمل في شها والمنصورة.',
         primaryAction: { kind: 'navigate', label: 'فتح قسم الوظائف', route: { page: 'jobs' } }
+      },
+      nextContext: baseNextContext
+    };
+  }
+
+  if (hasAny(['اسال القرية', 'اسأل القرية', 'اسال البلد', 'اسئلة الاهالي', 'نقاشات القرية'])) {
+    const publicQs = (kb.questions || []).filter((vq) => vq.status !== 'hidden');
+    const latestQ = publicQs[0];
+    return {
+      message: {
+        id,
+        sender: 'assistant',
+        createdAt: nowIso,
+        text:
+          publicQs.length > 0 && latestQ
+            ? `قسم «اسأل القرية» فيه ${publicQs.length} سؤال ونقاش بين أهالي شها. أحدث سؤال: «${latestQ.title}» (${latestQ.answers.length} إجابات).`
+            : 'مساحة «اسأل القرية» في الصفحة الرئيسية بتسمحلك تطرح أي سؤال لأهالي شها وتلاقي إجابات معتمدة.',
+        spokenText:
+          publicQs.length > 0 && latestQ
+            ? `قسم اسأل القرية فيه ${publicQs.length} سؤال، وأحدث سؤال هو: ${latestQ.title}.`
+            : 'تقدر تطرح سؤالك لأهالي شها في قسم اسأل القرية بالصفحة الرئيسية.',
+        primaryAction: { kind: 'navigate', label: 'الذهاب للرئيسية (اسأل القرية)', route: { page: 'home' } }
       },
       nextContext: baseNextContext
     };
@@ -1065,7 +1256,7 @@ export function generateSmartEgyptianReply(
         id,
         sender: 'assistant',
         createdAt: nowIso,
-        text: 'المحفظة الشخصية أداة مجانية لتنظيم دخلك ومصروفاتك وميزانية البيت (بياناتها مشفرة على جهازك ومفيش أي دفع إلكتروني في المنصة).',
+        text: 'المحفظة الشخصية أداة مجانية لتنظيم دخلك ومصروفاتك وتقسيم الميزانية حسب البنود مع تصدير CSV (بياناتها مشفرة على جهازك ومفيش أي دفع إلكتروني في المنصة).',
         spokenText: 'المحفظة الشخصية بتساعدك تنظم مصروفاتك وميزانية البيت بخصوصية كاملة على جهازك.',
         primaryAction: { kind: 'navigate', label: 'فتح المحفظة الشخصية', route: { page: 'wallet' } }
       },
@@ -1087,6 +1278,7 @@ export function generateSmartEgyptianReply(
     };
   }
 
+  const newsList = kb.villageNews || [];
   if (hasAny(['اخبار', 'خبر', 'ايه الجديد في شها', 'حصل ايه في البلد'])) {
     return {
       message: {
@@ -1094,12 +1286,12 @@ export function generateSmartEgyptianReply(
         sender: 'assistant',
         createdAt: nowIso,
         text:
-          kb.villageNews.length > 0
-            ? `أحدث خبر في شها ون: «${kb.villageNews[0].title}» (إجمالي الأخبار المنشورة: ${kb.villageNews.length}).`
+          newsList.length > 0
+            ? `أحدث خبر في شها ون: «${newsList[0].title}» (إجمالي الأخبار المنشورة: ${newsList.length}).`
             : 'مفيش أخبار جديدة منشورة في اللحظة دي. تابع صفحة أخبار شها لأي تنويهات جديدة.',
         spokenText:
-          kb.villageNews.length > 0
-            ? `أحدث خبر في شها هو: ${kb.villageNews[0].title}.`
+          newsList.length > 0
+            ? `أحدث خبر في شها هو: ${newsList[0].title}.`
             : 'مفيش أخبار جديدة منشورة حالياً.',
         primaryAction: { kind: 'navigate', label: 'فتح أخبار شها', route: { page: 'news' } }
       },

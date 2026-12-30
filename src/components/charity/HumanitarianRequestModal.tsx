@@ -21,6 +21,7 @@ import {
 } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
+import { notify } from '../../lib/notify';
 
 interface HumanitarianRequestModalProps {
   isOpen: boolean;
@@ -102,7 +103,7 @@ export const HumanitarianRequestModal: React.FC<HumanitarianRequestModalProps> =
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !contactPhone.trim() || !description.trim()) {
-      alert('يرجى ملء جميع الحقول الإلزامية');
+      notify('يرجى ملء جميع الحقول الإلزامية', 'warning');
       return;
     }
 

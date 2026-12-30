@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AdminMessage, AdminMessageTopic, AdminMessageStatus } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
+import { requestConfirm } from '../../lib/notify';
 
 interface AdminMessagesTabProps {
   onSuccessToast: (msg: string) => void;
@@ -86,7 +87,13 @@ export const AdminMessagesTab: React.FC<AdminMessagesTabProps> = ({ onSuccessToa
   };
 
   const handleDelete = async (id: string) => {
-    if (confirm('هل أنت متأكد من حذف هذه الرسالة نهائياً؟')) {
+    const ok = await requestConfirm({
+      title: 'حذف الرسالة',
+      description: 'هل أنت متأكد من حذف هذه الرسالة نهائياً؟',
+      confirmLabel: 'حذف نهائي',
+      variant: 'danger'
+    });
+    if (ok) {
       await deleteAdminMessage(id);
       onSuccessToast('تم حذف الرسالة بنجاح');
       if (activeMessage?.id === id) {

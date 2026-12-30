@@ -70,8 +70,13 @@
 ---
 
 ## 4. نقطة التوقف الحالية (أين وصلنا الآن؟)
-- **تاريخ آخر تحديث:** 28 ديسمبر 2026.
-- **اكتمال خطة تطوير الويب الشاملة (`WEB_DEVELOPMENT_PLAN.md` المراحل 1–4 — الويب `ElShahawya/ShohaOne` فقط):**
+- **تاريخ آخر تحديث:** 29 ديسمبر 2026.
+- **اكتمال الموجة الثانية لخطة تطوير الويب (`WEB_DEVELOPMENT_PLAN.md` المراحل 5–8 — الويب `ElShahawya/ShohaOne` فقط):**
+  - **إغلاق جذري لجميع نوافذ المتصفح الافتراضية (`0` استدعاءات `alert`/`confirm`/`prompt`/`<select>` في كامل المستودع):** بناء [`GlobalConfirmHost.tsx`](file:///home/antigravity/ElShahawya/ShohaOne/src/components/common/GlobalConfirmHost.tsx) و`requestConfirm` غير الحاجبة واستبدال 55 استدعاءً متبقياً عبر 20 ملفاً + إغلاق رفع ملفات SVG في `VerificationBadgesAdmin.tsx` بفحص البايتات السحرية `verifyUploadedImageFile`.
+  - **ترقية المحفظة الشخصية والطلبات وتأمين مسح البيانات:** تحليل بصري لتقسيم المصروفات وتصدير CSV في `WalletPage.tsx`، وشريط تقدم الطلب (5 مراحل) وإرسال تفاصيل الطلب لواتساب المحل بضغطة واحدة في `OrdersPage.tsx`، وتحديث `clearAllUserLocalData` بـ `removeCache` لمسح جميع الخزائن المشفرة وإلغاء المؤقتات المعلقة.
+  - **تطوير السوق والعقارات والوظائف وإشراف المجتمع الإداري:** ربط ملكية الإعلانات (`sellerId`/`ownerId`/`posterId`) وأزرار واتساب ونسخ الرقم والفلاتر المتقدمة في `MarketplacePage.tsx` و`RealEstatePage.tsx` و`JobsPage.tsx`، وإضافة تبويب الإدارة الكسول [`CommunityHubModerationAdmin.tsx`](file:///home/antigravity/ElShahawya/ShohaOne/src/components/admin/CommunityHubModerationAdmin.tsx) لمراجعة وإخفاء/حذف المنشورات واعتماد الإجابات الرسمية في «اسأل القرية».
+  - **الجيل الثالث للمساعد الذكي المصري + تحصين CSP:** البحث اللحظي في العقارات والوظائف والسوق وأرقام الطوارئ وأسئلة القرية، وتطبيع مدخلات الميكروفون الصوتية إلى «شها» مع نطقها `شُوهَا` في الـ TTS فقط، وتحديث `public/_headers` و`server.ts` لمطابقة نطاق الـ Worker الحي وضبط `camera=(self)`.
+- **اكتمال الموجة الأولى لخطة تطوير الويب (`WEB_DEVELOPMENT_PLAN.md` المراحل 1–4):**
   - **المساعد الذكي المصري بالذاكرة المستمرة المشفرة (`src/utils/assistantBrain.ts`, `src/components/assistant/ShahaAssistantWidget.tsx`):**
     - محرك نطق باللهجة المصرية وتشكيل صوتي طبيعي (`شُوهَا وَن` صوتيًا فقط مع بقاء الكتابة «شها» في الواجهة، `دِلْوَقْتِي`, نطق الساعات والأرقام مقطّعة بدون انقطاع)، وفهم ذكي للعامية والفرانكو-أراب، وذاكرة سياقية مشفرة (`shaha_assistant_memory_v2`) تتذكر آخر خدمة ومستشفى وقطار عبر الأدوار والجلسات مع تنظيف آمن للميكروفون وحماية ضد الإغراق وخصوصية كاملة لمخزون الصيدليات.
   - **المفضلة المشفرة المتزامنة سحابياً (`src/utils/favorites.ts`, `src/lib/communityCloudSync.ts`, `src/context/CommunityHubContext.tsx`):**
@@ -79,12 +84,10 @@
   - **بطاقة التعريف الرقمية QR ومشاركة واتساب (`src/components/common/QrCodeModal.tsx`):**
     - تصميم **Liquid Glass زمردي ذهبي** + زر مشاركة واتساب الفورية + بوستر PNG عالي الدقة وملصق طباعة رسمي وإغلاق بزر `Escape`.
   - **تقسيم حزم لوحة الإدارة وتحسين الأنيميشن (`AdminDashboard.tsx`, `src/index.css`):**
-    - تحويل 21 تبويباً فرعياً إلى `React.lazy` مع `<Suspense>` مما خفّض حزمة `AdminDashboard` الأساسية من `437 kB` إلى `181.8 kB` (`-58%`) + استبدال جميع `alert()` و`confirm()` الافتراضية بنوافذ `CustomModal` وToast + إضافة `.liquid-press` و`.skeleton-shimmer` و`html.reduce-motion`.
+    - تحويل 22 تبويباً فرعياً إلى `React.lazy` مع `<Suspense>` مما خفّض حزمة `AdminDashboard` الأساسية من `437 kB` إلى `~182 kB` (`-58%`) + إضافة `.liquid-press` و`.skeleton-shimmer` و`html.reduce-motion`.
   - **التحصين الأمني لقواعد `firestore.rules` (تقييم مستقل `4/5` — صفر ثغرات حرجة أو كبرى أو متوسطة):**
     - فصل `allow get` الآمن عن `allow list` على 11 مجموعة، عزل `contactPhone` للاقتراحات في `/suggestions/{id}/private/contact`، إغلاق تجاوز إخفاء الإدارة على المجموعات المجتمعية الـ 4، تقييد قراءة الإعلانات المباعة/المغلقة للمالك والإدارة، قفل `activityLocked` ضد الحذف الذاتي في `/workspaces`، وإضافة مخططات صارمة لجميع المجموعات الإدارية.
-  - **التحقق والاختبار الفعلي:** نجاح اختبارات الوحدة (`100%`)، نجاح `tsc --noEmit` وجميع البناءات (`build`, `build:netlify`, `build:worker`)، ونجاح اختبار الموبايل المباشر (`390×844` بصفر تمرير أفقي وصفر أخطاء JS).
-- **الإنجازات السابقة المعتمدة (26–27 ديسمبر 2026):**
-  - نظام الصلاحيات الذكي (`AccessControlContext`, `AccessRequestGate`, `AccessRequestsAdminTab`, تحقق الخادم و`firestore.rules`)، بطاقة الطوارئ الطبية المشفرة (`PersonalIceCard`)، المقارنة الذكية (`ServiceComparisonDrawer`)، مركز أداء مقدمي الخدمات (`ProviderDashboardPage`)، مركز سجل العمليات (`AuditLogsAdminTab`)، وتنبيهات القطارات قبل 15 دقيقة (`TrainsPage`).
+  - **الإنجازات المعتمدة سابقاً:** نظام الصلاحيات الذكي (`AccessControlContext`)، بطاقة الطوارئ الطبية المشفرة (`PersonalIceCard`)، المقارنة الذكية (`ServiceComparisonDrawer`)، مركز أداء مقدمي الخدمات (`ProviderDashboardPage`)، مركز سجل العمليات (`AuditLogsAdminTab`)، وتنبيهات القطارات قبل 15 دقيقة (`TrainsPage`).
 
 ---
 

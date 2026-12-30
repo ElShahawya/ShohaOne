@@ -23,6 +23,7 @@ import {
   persistSiteTextsLocally,
   syncSiteTextsFromServer
 } from '../../hooks/useSiteTexts';
+import { requestConfirm } from '../../lib/notify';
 
 export type { PlatformSiteTexts };
 export { getStoredSiteTexts };
@@ -110,7 +111,13 @@ export const SiteTextsAdmin: React.FC<SiteTextsAdminProps> = ({ onSuccessToast }
   };
 
   const handleReset = async () => {
-    if (window.confirm('هل أنت متأكد من استعادة النصوص الافتراضية للمنصة؟')) {
+    const ok = await requestConfirm({
+      title: 'استعادة النصوص الافتراضية',
+      description: 'هل أنت متأكد من استعادة النصوص الافتراضية للمنصة؟',
+      confirmLabel: 'استعادة',
+      variant: 'warning'
+    });
+    if (ok) {
       setTexts(DEFAULT_SITE_TEXTS);
       const mode = await persistToCloudAndLocal(DEFAULT_SITE_TEXTS);
       setSyncStatus(mode);

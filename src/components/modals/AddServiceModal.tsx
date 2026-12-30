@@ -4,6 +4,7 @@ import { useDirectory } from '../../context/DirectoryContext';
 import { CustomSelect } from '../common/CustomSelect';
 import { CategoryIconBadge } from '../common/CategoryIcon';
 import { optimizeImageFile } from '../../lib/security';
+import { notify } from '../../lib/notify';
 
 interface AddServiceModalProps {
   isOpen: boolean;
@@ -306,7 +307,7 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
                         const dataUrl = await optimizeImageFile(file, 600);
                         setImageUrl(dataUrl);
                       } catch {
-                        alert('تعذر قراءة الصورة، يرجى تجربة صورة أخرى');
+                        notify('تعذر قراءة الصورة، يرجى تجربة صورة أخرى', 'error');
                       } finally {
                         setIsUploadingPhoto(false);
                       }

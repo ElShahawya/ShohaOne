@@ -19,6 +19,7 @@ import { useDirectory } from '../../context/DirectoryContext';
 import { EmergencyNumber } from '../../types';
 import { CustomModal } from '../common/CustomModal';
 import { CustomSelect } from '../common/CustomSelect';
+import { notify, requestConfirm } from '../../lib/notify';
 
 const getCategoryBadge = (category: string) => {
   switch (category) {
@@ -69,7 +70,7 @@ export const EmergencyAdminTab: React.FC<EmergencyAdminTabProps> = ({ onSuccessT
   const handleSaveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingEmergency?.titleAr?.trim() || !editingEmergency?.phone?.trim()) {
-      alert('يُرجى إدخال اسم الجهة ورقم الهاتف');
+      notify('يُرجى إدخال اسم الجهة ورقم الهاتف', 'warning');
       return;
     }
 
@@ -88,14 +89,20 @@ export const EmergencyAdminTab: React.FC<EmergencyAdminTabProps> = ({ onSuccessT
       onSuccessToast(`تم حفظ رقم طوارئ «${full.titleAr}» بنجاح!`);
       setEditingEmergency(null);
     } catch {
-      alert('حدث خطأ أثناء حفظ رقم الطوارئ');
+      notify('حدث خطأ أثناء حفظ رقم الطوارئ', 'error');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleDelete = async (em: EmergencyNumber) => {
-    if (confirm(`هل أنت متأكد من حذف رقم طوارئ «${em.titleAr}» نهائياً؟`)) {
+    const ok = await requestConfirm({
+      title: 'حذف رقم الطوارئ',
+      description: `هل أنت متأكد من حذف رقم طوارئ «${em.titleAr}» نهائياً؟`,
+      confirmLabel: 'حذف نهائي',
+      variant: 'danger'
+    });
+    if (ok) {
       await deleteEmergencyNumber(em.id);
       onSuccessToast(`تم حذف رقم «${em.titleAr}» بنجاح`);
     }

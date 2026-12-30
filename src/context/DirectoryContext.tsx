@@ -43,7 +43,7 @@ import {
 import { apiUrl, fetchWithTimeout, scheduleIdleTask, stripUndefined, withTimeout } from '../lib/net';
 import { isOwnerEmail } from '../lib/security';
 import { offlineQueue } from '../lib/offlineQueue';
-import { reportError } from '../lib/notify';
+import { notify, reportError } from '../lib/notify';
 import { readCache, scheduleCacheWrite, removeCache } from '../utils/storage';
 import {
   Category,
@@ -1519,7 +1519,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Citizen Actions
   const submitServiceRequest = async (req: Omit<ServiceRequest, 'id' | 'status' | 'createdAt'>) => {
     if (userBanStatus?.isBanned) {
-      alert(`عذراً، تم حظر هذا الحساب من إرسال طلبات الإضافة بسبب: ${userBanStatus.banReason || 'مخالفة الشروط'}`);
+      notify(`عذراً، تم حظر هذا الحساب من إرسال طلبات الإضافة بسبب: ${userBanStatus.banReason || 'مخالفة الشروط'}`, 'error');
       return false;
     }
 
@@ -1589,7 +1589,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const submitReview = async (rev: Omit<Review, 'id' | 'createdAt' | 'status'>) => {
     if (userBanStatus?.isBanned) {
-      alert(`عذراً، هذا الحساب محظور من إضافة تقييمات بسبب: ${userBanStatus.banReason || 'مخالفة الشروط'}`);
+      notify(`عذراً، هذا الحساب محظور من إضافة تقييمات بسبب: ${userBanStatus.banReason || 'مخالفة الشروط'}`, 'error');
       return false;
     }
 
@@ -1597,7 +1597,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const lastSubKey = `shaha_last_rev_${rev.listingId}`;
     const lastSubTime = localStorage.getItem(lastSubKey);
     if (lastSubTime && Date.now() - Number(lastSubTime) < 180000 && !isAdmin) {
-      alert('لقد قمت بإضافة تقييم مؤخراً لهذه الخدمة. يُرجى الانتظار قليلاً لمنع التكرار.');
+      notify('لقد قمت بإضافة تقييم مؤخراً لهذه الخدمة. يُرجى الانتظار قليلاً لمنع التكرار.', 'warning');
       return false;
     }
 
@@ -2994,7 +2994,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const saveAdvertisement = async (ad: Partial<Advertisement> & { id?: string }): Promise<boolean> => {
     if (!canManageAds) {
-      alert('عذراً، إضافة وتعديل الإعلانات محصورة فقط على مالك النظام أو المشرف المفوض بصلاحية (إدارة الإعلانات).');
+      notify('عذراً، إضافة وتعديل الإعلانات محصورة فقط على مالك النظام أو المشرف المفوض بصلاحية (إدارة الإعلانات).', 'error');
       return false;
     }
     const isNew = !ad.id;
@@ -3057,7 +3057,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const toggleAdvertisementPin = async (adId: string, isPinned: boolean): Promise<boolean> => {
     if (!canManageAds) {
-      alert('عذراً، صلاحية تثبيت أو إلغاء تثبيت الإعلانات محصورة فقط على مالك النظام أو المشرف المفوض.');
+      notify('عذراً، صلاحية تثبيت أو إلغاء تثبيت الإعلانات محصورة فقط على مالك النظام أو المشرف المفوض.', 'error');
       return false;
     }
     try {
@@ -3088,7 +3088,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const updateAdvertisementPriority = async (adId: string, priority: number): Promise<boolean> => {
     if (!canManageAds) {
-      alert('عذراً، صلاحية تعديل أولوية الإعلانات محصورة فقط على مالك النظام أو المشرف المفوض.');
+      notify('عذراً، صلاحية تعديل أولوية الإعلانات محصورة فقط على مالك النظام أو المشرف المفوض.', 'error');
       return false;
     }
     try {
@@ -3154,7 +3154,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const deleteAdvertisement = async (adId: string): Promise<boolean> => {
     if (!canManageAds) {
-      alert('عذراً، صلاحية حذف الإعلانات محصورة فقط على مالك النظام أو المشرف المفوض.');
+      notify('عذراً، صلاحية حذف الإعلانات محصورة فقط على مالك النظام أو المشرف المفوض.', 'error');
       return false;
     }
     try {
@@ -3174,7 +3174,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const toggleAdvertisementStatus = async (adId: string, isActive: boolean): Promise<boolean> => {
     if (!canManageAds) {
-      alert('عذراً، صلاحية تفعيل أو إيقاف الإعلانات محصورة فقط على مالك النظام أو المشرف المفوض.');
+      notify('عذراً، صلاحية تفعيل أو إيقاف الإعلانات محصورة فقط على مالك النظام أو المشرف المفوض.', 'error');
       return false;
     }
     try {
@@ -3301,11 +3301,11 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         refreshAuditLogs();
         return true;
       } else {
-        alert(data.error || 'تعذر حظر المستخدم');
+        notify(data.error || 'تعذر حظر المستخدم', 'error');
         return false;
       }
     } catch (err) {
-      alert('فشل الاتصال بالخادم لحظر المستخدم');
+      notify('فشل الاتصال بالخادم لحظر المستخدم', 'error');
       return false;
     }
   };
@@ -3327,11 +3327,11 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         refreshAuditLogs();
         return true;
       } else {
-        alert(data.error || 'تعذر إلغاء الحظر');
+        notify(data.error || 'تعذر إلغاء الحظر', 'error');
         return false;
       }
     } catch (err) {
-      alert('فشل الاتصال بالخادم لإلغاء الحظر');
+      notify('فشل الاتصال بالخادم لإلغاء الحظر', 'error');
       return false;
     }
   };
@@ -3368,11 +3368,11 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         refreshAuditLogs();
         return true;
       } else {
-        alert(data.error || 'تعذر إضافة المشرف');
+        notify(data.error || 'تعذر إضافة المشرف', 'error');
         return false;
       }
     } catch (err) {
-      alert('فشل الاتصال بالخادم');
+      notify('فشل الاتصال بالخادم', 'error');
       return false;
     }
   };
@@ -3394,11 +3394,11 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         refreshAuditLogs();
         return true;
       } else {
-        alert(data.error || 'تعذر تحديث المشرف');
+        notify(data.error || 'تعذر تحديث المشرف', 'error');
         return false;
       }
     } catch (err) {
-      alert('فشل الاتصال بالخادم');
+      notify('فشل الاتصال بالخادم', 'error');
       return false;
     }
   };
@@ -3416,11 +3416,11 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         refreshAuditLogs();
         return true;
       } else {
-        alert(data.error || 'تعذر حذف المشرف');
+        notify(data.error || 'تعذر حذف المشرف', 'error');
         return false;
       }
     } catch (err) {
-      alert('فشل الاتصال بالخادم');
+      notify('فشل الاتصال بالخادم', 'error');
       return false;
     }
   };
