@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, Suspense } from 'react';
 import {
   Briefcase,
   Plus,
+  Minus,
   Trash2,
   ShieldCheck,
   Cloud,
@@ -40,7 +41,9 @@ import {
   FolderArchive,
   Building2,
   QrCode,
-  KeyRound
+  KeyRound,
+  MessageCircle,
+  Tag
 } from 'lucide-react';
 import {
   useWorkspace,
@@ -60,6 +63,13 @@ import {
   inspectBackupFile,
   type BackupInspectionResult
 } from '../utils/shahaBackup';
+import {
+  SHOP_SPECIALTY_LIST,
+  getShopSpecialtyConfig,
+  buildWhatsAppLink,
+  type ShopSubType
+} from '../utils/workspaceSpecialties';
+import { requestConfirm } from '../lib/notify';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { CustomSelect } from '../components/common/CustomSelect';
 import { MemberPassCardModal } from '../components/workspace/MemberPassCardModal';
@@ -67,6 +77,33 @@ import { PassCheckInKioskModal } from '../components/workspace/PassCheckInKioskM
 import { navigateTo } from '../utils/navigation';
 import { useAccessControl } from '../context/AccessControlContext';
 import { AccessRequestGate } from '../components/common/AccessRequestGate';
+
+const ShopPosCashierPanel = React.lazy(() =>
+  import('../components/workspace/ShopPosCashierPanel').then(m => ({ default: m.ShopPosCashierPanel }))
+);
+const PharmacyProPanel = React.lazy(() =>
+  import('../components/workspace/PharmacyProPanel').then(m => ({ default: m.PharmacyProPanel }))
+);
+const EducationProPanel = React.lazy(() =>
+  import('../components/workspace/EducationProPanel').then(m => ({ default: m.EducationProPanel }))
+);
+const MedicalProPanel = React.lazy(() =>
+  import('../components/workspace/MedicalProPanel').then(m => ({ default: m.MedicalProPanel }))
+);
+const ProOperationsPanel = React.lazy(() =>
+  import('../components/workspace/ProOperationsPanel').then(m => ({ default: m.ProOperationsPanel }))
+);
+
+const PanelLoadingSkeleton: React.FC = () => (
+  <div className="card-luxe p-5 space-y-3">
+    <div className="h-5 w-48 rounded-xl skeleton-shimmer" />
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+      <div className="h-20 rounded-2xl skeleton-shimmer" />
+      <div className="h-20 rounded-2xl skeleton-shimmer" />
+      <div className="h-20 rounded-2xl skeleton-shimmer hidden sm:block" />
+    </div>
+  </div>
+);
 
 interface WorkspacePageProps {
   onShowToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
@@ -151,6 +188,7 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
     activateInitialWorkspaceActivity,
     updateWorkspaceMeta,
     upsertWorkspaceItem,
+    adjustItemStock,
     deleteWorkspaceItem,
     upsertWorkspaceClient,
     deleteWorkspaceClient,
@@ -173,6 +211,9 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
     restoreWorkspaceData
   } = useWorkspace();
 
+  const shopSpecialty = getShopSpecialtyConfig(workspace.shopSubType);
+  const isShopWorkspace = workspace.activityType === 'shop';
+
   const [activeTab, setActiveTab] = useState<WorkspaceTabId>(activityConfig.tabs[0]?.id || 'overview');
   const [searchTerm, setSearchTerm] = useState('');
   const [businessNameDraft, setBusinessNameDraft] = useState(workspace.businessName || '');
@@ -186,12 +227,17 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
 
   // One-time initial activation state (ONLY shown if user registered as citizen without a locked business activity)
   const [initialRolePick, setInitialRolePick] = useState<UserRoleType>('shop');
+  const [initialShopSubType, setInitialShopSubType] = useState<ShopSubType>('grocery');
   const [initialBizName, setInitialBizName] = useState('');
   const [initialCustomName, setInitialCustomName] = useState('');
   const [initialRoleSearch, setInitialRoleSearch] = useState('');
 
   // Item form
   const [itemName, setItemName] = useState('');
+  const [itemCategory, setItemCategory] = useState('');
+  const [itemVariantSpec, setItemVariantSpec] = useState('');
+  const [itemUnitLabel, setItemUnitLabel] = useState('');
+  const [itemBatchNo, setItemBatchNo] = useState('');
   const [itemCost, setItemCost] = useState('');
   const [itemPrice, setItemPrice] = useState('');
   const [itemStock, setItemStock] = useState('');
@@ -428,12 +474,54 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
             })}
           </div>
 
+          {initialRolePick === 'shop' && (
+            <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/60 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs sm:text-sm font-black text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                  <Tag className="w-4 h-4 text-emerald-600" /> اختر نوع المحل لتخصيص نظامك تلقائياً
+                </span>
+                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                  ملابس · بقالة · إكسسوارات · إلكترونيات · مطعم
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {SHOP_SPECIALTY_LIST.map(sp => {
+                  const selected = initialShopSubType === sp.id;
+                  return (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => setInitialShopSubType(sp.id)}
+                      className={`p-3 rounded-xl border text-right transition-all cursor-pointer ${
+                        selected
+                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                          : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                      }`}
+                    >
+                      <div className="text-xs font-black flex items-center justify-between gap-1">
+                        <span className="truncate">{sp.shortLabelAr}</span>
+                        {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </div>
+                      <p className={`text-[10.5px] mt-0.5 line-clamp-1 ${selected ? 'text-emerald-100' : 'text-slate-500'}`}>
+                        {sp.variantLabelAr}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <input
               type="text"
               value={initialBizName}
               onChange={e => setInitialBizName(e.target.value)}
-              placeholder={WORKSPACE_ACTIVITY_REGISTRY[initialRolePick]?.businessPlaceholderAr || 'اسم نشاطك (اختياري)'}
+              placeholder={
+                initialRolePick === 'shop'
+                  ? getShopSpecialtyConfig(initialShopSubType).businessPlaceholderAr
+                  : WORKSPACE_ACTIVITY_REGISTRY[initialRolePick]?.businessPlaceholderAr || 'اسم نشاطك (اختياري)'
+              }
               className="px-3.5 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-bold"
             />
             {initialRolePick === 'other' && (
@@ -450,7 +538,12 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
           <button
             type="button"
             onClick={() => {
-              activateInitialWorkspaceActivity(initialRolePick, initialBizName, initialCustomName);
+              activateInitialWorkspaceActivity(
+                initialRolePick,
+                initialBizName,
+                initialCustomName,
+                initialRolePick === 'shop' ? initialShopSubType : undefined
+              );
               setActiveTab(WORKSPACE_ACTIVITY_REGISTRY[initialRolePick].tabs[0]?.id || 'overview');
               onShowToast?.(`تم تفعيل ${WORKSPACE_ACTIVITY_REGISTRY[initialRolePick].workspaceTitleAr} بنجاح!`, 'success');
             }}
@@ -469,6 +562,10 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
     if (!itemName.trim()) return;
     upsertWorkspaceItem({
       name: itemName.trim(),
+      category: itemCategory.trim() || undefined,
+      variantSpec: itemVariantSpec.trim() || undefined,
+      unitLabel: itemUnitLabel.trim() || undefined,
+      batchNo: itemBatchNo.trim() || undefined,
       costPrice: itemCost ? Number(itemCost) : undefined,
       price: itemPrice ? Number(itemPrice) : undefined,
       stock: itemStock !== '' ? Number(itemStock) : undefined,
@@ -479,6 +576,10 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
       normalRange: itemNormalRange.trim() || undefined
     });
     setItemName('');
+    setItemCategory('');
+    setItemVariantSpec('');
+    setItemUnitLabel('');
+    setItemBatchNo('');
     setItemCost('');
     setItemPrice('');
     setItemStock('');
@@ -728,15 +829,41 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
 
   const RoleIcon = ROLE_ICONS[workspace.activityType] || Briefcase;
   const maxBarBase = Math.max(kpis.totalIncome, kpis.totalExpense, 1);
+  const topBarSubtitle = isShopWorkspace
+    ? `${shopSpecialty.labelAr} · مساحة عمل مستقلة ومعزولة`
+    : `${activityConfig.labelAr} · مساحة عمل مستقلة ومعزولة`;
+  const topBarBadge = isShopWorkspace ? shopSpecialty.shortLabelAr : activityConfig.shortLabelAr;
+
+  const renderSpecializedStudio = () => {
+    const t = workspace.activityType;
+    if (t === 'shop' || t === 'stationery') {
+      return <ShopPosCashierPanel onShowToast={onShowToast} />;
+    }
+    if (t === 'pharmacy') {
+      return <PharmacyProPanel onShowToast={onShowToast} />;
+    }
+    if (t === 'teacher' || t === 'edu_center') {
+      return (
+        <EducationProPanel
+          onShowToast={onShowToast}
+          onOpenCheckInKiosk={() => setShowCheckInKiosk(true)}
+        />
+      );
+    }
+    if (t === 'doctor' || t === 'lab') {
+      return <MedicalProPanel onShowToast={onShowToast} />;
+    }
+    return <ProOperationsPanel onShowToast={onShowToast} />;
+  };
 
   return (
     <div className="space-y-5 pb-10" dir="rtl">
       <NativeTopBar
         title={workspace.businessName || activityConfig.workspaceTitleAr}
-        subtitle={`${activityConfig.labelAr} · مساحة عمل مستقلة ومعزولة`}
+        subtitle={topBarSubtitle}
         backLabel="العودة للمنصة"
         onBack={() => navigateTo({ page: 'home' })}
-        badgeText={activityConfig.shortLabelAr}
+        badgeText={topBarBadge}
         badgeVariant="emerald"
       />
 
@@ -762,11 +889,16 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-black text-emerald-200">
                   <Lock className="w-3 h-3 text-amber-300" /> خاص ومعزول
                 </span>
+                {isShopWorkspace && workspace.shopSubType && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/35 text-[10px] font-black text-amber-200">
+                    <Tag className="w-3 h-3" /> {shopSpecialty.shortLabelAr}
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-emerald-100/80 truncate">
                 {activityConfig.features.medicalPrivacy
-                  ? 'حماية كاملة لخصوصية البيانات والنتائج الطبية — لا تظهر للعامة أو لأي مستخدم آخر'
-                  : 'نظام إداري مستقل لحساباتك وديونك ومخزونك وعملائك — يعمل حتى بدون إنترنت'}
+                  ? 'حماية كاملة لخصوصية البيانات والنتائج الطبية — مشفّرة محلياً ولا تظهر لأي مستخدم آخر'
+                  : 'نظام إداري مستقل ومشفّر محلياً لحساباتك وديونك ومخزونك وعملائك — يعمل حتى بدون إنترنت'}
               </p>
             </div>
           </div>
@@ -849,7 +981,7 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
                 مرحباً بك في {activityConfig.workspaceTitleAr}
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                {activityConfig.descriptionAr}. ابدأ بتسمية نشاطك (اختياري) ثم أضف أول {activityConfig.entityLabels.item} أو {activityConfig.entityLabels.client} أو عملية.
+                {isShopWorkspace ? shopSpecialty.descriptionAr : activityConfig.descriptionAr}. ابدأ بتسمية نشاطك (اختياري) ثم أضف أول {activityConfig.entityLabels.item} أو {activityConfig.entityLabels.client} أو عملية.
               </p>
             </div>
             <button
@@ -923,7 +1055,7 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
         </div>
       )}
 
-      {/* ── TAB: OVERVIEW & ANALYTICS DASHBOARD ──────────────────────── */}
+      {/* ── TAB: OVERVIEW & SPECIALIZED ERP STUDIO ───────────────────── */}
       {activeTab === 'overview' && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -960,6 +1092,11 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
               </div>
             </div>
           </div>
+
+          {/* Dedicated Lazy-Loaded Profession ERP Studio */}
+          <Suspense fallback={<PanelLoadingSkeleton />}>
+            {renderSpecializedStudio()}
+          </Suspense>
 
           {/* Visual Financial Health Chart */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1027,31 +1164,149 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
       {activeTab === 'items' && (
         <div className="space-y-4">
           <form onSubmit={handleAddItem} className="card-luxe p-4 sm:p-5 space-y-3">
-            <h3 className="font-display text-sm sm:text-base font-black flex items-center gap-2">
-              <Package className="w-4 h-4 text-emerald-600" /> إضافة {activityConfig.entityLabels.item} جديد
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-sm sm:text-base font-black flex items-center gap-2">
+                <Package className="w-4 h-4 text-emerald-600" /> إضافة {activityConfig.entityLabels.item} جديد
+              </h3>
+              {isShopWorkspace && (
+                <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
+                  {shopSpecialty.labelAr}
+                </span>
+              )}
+            </div>
+
+            {isShopWorkspace && shopSpecialty.quickCategories.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] font-bold text-slate-500">تصنيف سريع:</span>
+                {shopSpecialty.quickCategories.map(cat => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setItemCategory(prev => (prev === cat ? '' : cat))}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-black cursor-pointer transition-all ${
+                      itemCategory === cat
+                        ? 'bg-emerald-700 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-400'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <input required value={itemName} onChange={e => setItemName(e.target.value)} placeholder={`اسم ${activityConfig.entityLabels.item} *`} className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
-              <input type="number" min="0" value={itemPrice} onChange={e => setItemPrice(e.target.value)} placeholder={workspace.activityType === 'teacher' ? 'الاشتراك الشهري (ج.م)' : 'السعر / الأتعاب (ج.م)'} className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-black" />
+              <input
+                required
+                value={itemName}
+                onChange={e => setItemName(e.target.value)}
+                placeholder={isShopWorkspace ? shopSpecialty.itemNamePlaceholderAr : `اسم ${activityConfig.entityLabels.item} *`}
+                className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+              />
+              <input
+                type="number"
+                min="0"
+                value={itemPrice}
+                onChange={e => setItemPrice(e.target.value)}
+                placeholder={workspace.activityType === 'teacher' ? 'الاشتراك الشهري (ج.م)' : 'سعر البيع / الأتعاب (ج.م)'}
+                className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-black"
+              />
               {activityConfig.features.inventory ? (
-                <input type="number" min="0" value={itemStock} onChange={e => setItemStock(e.target.value)} placeholder="الكمية بالمخزون" className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
+                <input
+                  type="number"
+                  min="0"
+                  value={itemStock}
+                  onChange={e => setItemStock(e.target.value)}
+                  placeholder="الكمية بالمخزون"
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                />
               ) : (
-                <input value={itemSchedule} onChange={e => setItemSchedule(e.target.value)} placeholder={workspace.activityType === 'lawyer' ? 'المحكمة / رقم القضية' : workspace.activityType === 'teacher' ? 'مواعيد المجموعة (سبت وثلاثاء 4م)' : 'المواعيد أو التفاصيل'} className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
+                <input
+                  value={itemSchedule}
+                  onChange={e => setItemSchedule(e.target.value)}
+                  placeholder={
+                    workspace.activityType === 'lawyer'
+                      ? 'المحكمة / رقم القضية'
+                      : workspace.activityType === 'teacher'
+                        ? 'مواعيد المجموعة (سبت وثلاثاء 4م)'
+                        : 'المواعيد أو التفاصيل'
+                  }
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                />
               )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {activityConfig.features.inventory && (
-                <input type="number" min="0" value={itemCost} onChange={e => setItemCost(e.target.value)} placeholder="سعر الشراء / التكلفة (اختياري)" className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
+                <input
+                  type="number"
+                  min="0"
+                  value={itemCost}
+                  onChange={e => setItemCost(e.target.value)}
+                  placeholder="سعر الشراء / التكلفة (لحساب الربح)"
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                />
+              )}
+              {isShopWorkspace && (
+                <>
+                  <input
+                    value={itemVariantSpec}
+                    onChange={e => setItemVariantSpec(e.target.value)}
+                    placeholder={shopSpecialty.variantPlaceholderAr}
+                    className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                  />
+                  <CustomSelect
+                    options={[
+                      { value: '', label: 'وحدة البيع (اختياري)' },
+                      ...shopSpecialty.unitOptions.map(u => ({ value: u, label: u }))
+                    ]}
+                    value={itemUnitLabel}
+                    onChange={setItemUnitLabel}
+                    searchable={false}
+                    size="sm"
+                  />
+                </>
+              )}
+              {workspace.activityType === 'pharmacy' && (
+                <>
+                  <input
+                    value={itemVariantSpec}
+                    onChange={e => setItemVariantSpec(e.target.value)}
+                    placeholder="المادة الفعالة والتركيز (مثال: Paracetamol 500mg)"
+                    className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                  />
+                  <input
+                    value={itemBatchNo}
+                    onChange={e => setItemBatchNo(e.target.value)}
+                    placeholder="رقم التشغيلة Batch (اختياري)"
+                    className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"
+                  />
+                </>
               )}
               {activityConfig.features.barcode && (
-                <input value={itemBarcode} onChange={e => setItemBarcode(e.target.value)} placeholder="الباركود (اختياري)" className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" />
+                <input
+                  value={itemBarcode}
+                  onChange={e => setItemBarcode(e.target.value)}
+                  placeholder="الباركود (اختياري)"
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"
+                />
               )}
-              {activityConfig.features.expiry && (
-                <input type="date" value={itemExpiry} onChange={e => setItemExpiry(e.target.value)} className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+              {(activityConfig.features.expiry || (isShopWorkspace && shopSpecialty.supportsExpiry)) && (
+                <input
+                  type="date"
+                  value={itemExpiry}
+                  onChange={e => setItemExpiry(e.target.value)}
+                  aria-label="تاريخ انتهاء الصلاحية"
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                />
               )}
               {activityConfig.features.labSamples && (
-                <input value={itemNormalRange} onChange={e => setItemNormalRange(e.target.value)} placeholder="المعدل الطبيعي للتحليل (مثال: 70 - 110 mg/dL)" className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+                <input
+                  value={itemNormalRange}
+                  onChange={e => setItemNormalRange(e.target.value)}
+                  placeholder="المعدل الطبيعي للتحليل (مثال: 70 - 110 mg/dL)"
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                />
               )}
             </div>
 
@@ -1063,27 +1318,92 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
           <div className="card-luxe p-4 sm:p-5 space-y-2.5">
             <h3 className="font-display text-sm font-black">{activityConfig.entityLabels.itemsPlural} ({filteredItems.length})</h3>
             {filteredItems.length > 0 ? (
-              filteredItems.map(it => (
-                <div key={it.id} className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="font-black text-sm text-slate-900 dark:text-white">{it.name}</div>
-                    <div className="text-slate-500 flex items-center gap-2.5 flex-wrap">
-                      {typeof it.price === 'number' && <span className="font-bold text-emerald-700 dark:text-emerald-400">{it.price} ج.م</span>}
-                      {typeof it.costPrice === 'number' && <span>التكلفة: {it.costPrice} ج.م</span>}
-                      {typeof it.stock === 'number' && (
-                        <span className={it.stock <= (it.lowStockThreshold ?? 3) ? 'text-rose-600 font-black' : ''}>
-                          المخزون: {it.stock}
-                        </span>
+              filteredItems.map(it => {
+                const margin =
+                  typeof it.price === 'number' && typeof it.costPrice === 'number' && it.price > 0
+                    ? Math.round((it.price - it.costPrice) * 100) / 100
+                    : null;
+                return (
+                  <div key={it.id} className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="font-black text-sm text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
+                        <span>{it.name}</span>
+                        {it.category && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                            {it.category}
+                          </span>
+                        )}
+                        {it.variantSpec && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+                            {it.variantSpec}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-slate-500 flex items-center gap-2.5 flex-wrap">
+                        {typeof it.price === 'number' && (
+                          <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                            {it.price.toLocaleString()} ج.م{it.unitLabel ? ` / ${it.unitLabel}` : ''}
+                          </span>
+                        )}
+                        {typeof it.costPrice === 'number' && <span>التكلفة: {it.costPrice.toLocaleString()} ج.م</span>}
+                        {margin !== null && margin > 0 && (
+                          <span className="text-amber-700 dark:text-amber-300 font-bold">ربح: +{margin.toLocaleString()} ج.م</span>
+                        )}
+                        {typeof it.stock === 'number' && (
+                          <span className={it.stock <= (it.lowStockThreshold ?? 3) ? 'text-rose-600 font-black' : ''}>
+                            المخزون: {it.stock}
+                          </span>
+                        )}
+                        {it.barcode && <span className="font-mono">#{it.barcode}</span>}
+                        {it.batchNo && <span className="font-mono">تشغيلة: {it.batchNo}</span>}
+                        {it.expiryDate && <span>الصلاحية: {it.expiryDate}</span>}
+                        {it.normalRange && <span>الطبيعي: {it.normalRange}</span>}
+                        {it.scheduleText && <span>{it.scheduleText}</span>}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {activityConfig.features.inventory && (
+                        <div className="inline-flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-1">
+                          <button
+                            type="button"
+                            onClick={() => adjustItemStock(it.id, -1)}
+                            className="w-6 h-6 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                            aria-label="إنقاص المخزون"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="px-1.5 font-black tabular-nums text-[11px]">{it.stock ?? 0}</span>
+                          <button
+                            type="button"
+                            onClick={() => adjustItemStock(it.id, 1)}
+                            className="w-6 h-6 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                            aria-label="زيادة المخزون"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       )}
-                      {it.barcode && <span className="font-mono">#{it.barcode}</span>}
-                      {it.expiryDate && <span>الصلاحية: {it.expiryDate}</span>}
-                      {it.normalRange && <span>الطبيعي: {it.normalRange}</span>}
-                      {it.scheduleText && <span>{it.scheduleText}</span>}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await requestConfirm({
+                            title: `حذف ${activityConfig.entityLabels.item}`,
+                            description: `هل تريد حذف "${it.name}" من مساحة عملك؟`,
+                            confirmLabel: 'حذف',
+                            variant: 'danger'
+                          });
+                          if (ok) deleteWorkspaceItem(it.id);
+                        }}
+                        className="p-2 text-rose-500 cursor-pointer"
+                        aria-label="حذف"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
-                  <button type="button" onClick={() => deleteWorkspaceItem(it.id)} className="p-2 text-rose-500 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
-                </div>
-              ))
+                );
+              })
             ) : (
               <div className="py-8 text-center text-xs text-slate-500">لا توجد عناصر مسجلة حالياً.</div>
             )}
@@ -1333,7 +1653,7 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
                     </div>
 
                     {d.remainingAmount > 0 && (
-                      <div className="flex items-center gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
                         <input
                           type="number"
                           min="1"
@@ -1356,6 +1676,26 @@ const WorkspacePageAuthorized: React.FC<WorkspacePageProps> = ({ onShowToast }) 
                         >
                           تسجيل دفعة
                         </button>
+                        {d.direction === 'receivable' && d.partyPhone && (() => {
+                          const waReminder = buildWhatsAppLink(
+                            d.partyPhone,
+                            `السلام عليكم ${d.partyName}، تذكير لطيف من ${
+                              workspace.businessName || activityConfig.workspaceTitleAr
+                            } بخصوص (${d.title}): المتبقي ${d.remainingAmount.toLocaleString()} ج.م${
+                              d.dueDate ? ` — موعد الاستحقاق: ${d.dueDate}` : ''
+                            }.`
+                          );
+                          return waReminder ? (
+                            <a
+                              href={waReminder}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" /> تذكير واتساب
+                            </a>
+                          ) : null;
+                        })()}
                       </div>
                     )}
                   </div>

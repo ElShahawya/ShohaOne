@@ -70,7 +70,17 @@
 ---
 
 ## 4. نقطة التوقف الحالية (أين وصلنا الآن؟)
-- **تاريخ آخر تحديث:** 29 ديسمبر 2026.
+- **تاريخ آخر تحديث:** 31 ديسمبر 2026.
+- **اكتمال الموجة الثالثة لخطة تطوير الويب (`WEB_DEVELOPMENT_PLAN.md` المراحل 9–11 — منظومة مساحات العمل والأنظمة المهنية المتكاملة على الويب `ElShahawya/ShohaOne` فقط):**
+  - **تشفير التخزين المحلي لمساحات العمل + تخصصات المحلات (`src/utils/workspaceSpecialties.ts`, `src/context/WorkspaceContext.tsx`, `OnboardingModal.tsx`):** تشفير بيانات مساحة العمل بالكامل عبر `encryptLocalString`/`decryptLocalString` مع ترحيل تلقائي شفاف، وإتاحة اختيار نوع المحل (`بقالة وسوبر ماركت`، `ملابس وأحذية`، `إكسسوارات ومستحضرات وهدايا`، `موبايلات وإلكترونيات`، `مطعم وكافيه`، `أدوات منزلية`، `محل تجاري عام`) مع الإبقاء على قفل المهنة الأساسية بدون قائمة تبديل بين المهن.
+  - **عمليات ERP ذرية مترابطة (`WorkspaceContext.tsx`):** إضافة `checkoutPosSale` (فاتورة متعددة الأصناف + خصم مخزون تلقائي + قيد خزينة + قيد آجل تلقائي للمتبقي)، `recordBulkAttendance`، `recordBulkExamScores`، `generateMonthlyTuitionDues`، `advanceClinicQueue`، `advanceLabSampleStage`، وتعديل المخزون ونسب الإنجاز لحظياً.
+  - **5 لوحات تشغيل مهنية متخصصة مقسّمة كسولاً (`React.lazy`) لجميع الأنظمة الـ 13:**
+    - [`ShopPosCashierPanel.tsx`](file:///home/antigravity/ElShahawya/ShohaOne/src/components/workspace/ShopPosCashierPanel.tsx) (كاشير POS وباركود وطباعة/واتساب فاتورة وتخصصات المحلات والمكتبات).
+    - [`PharmacyProPanel.tsx`](file:///home/antigravity/ElShahawya/ShohaOne/src/components/workspace/PharmacyProPanel.tsx) (صرف سريع مانع للمنتهي + رادار صلاحية 4 مراحل + كشف نواقص واتساب لشركات التوزيع).
+    - [`EducationProPanel.tsx`](file:///home/antigravity/ElShahawya/ShohaOne/src/components/workspace/EducationProPanel.tsx) (تحضير جماعي بضغطة واحدة + رصد امتحانات + توليد مصروفات الشهر بدون تكرار + تقارير أولياء الأمور عبر واتساب + ربط مباشر بكارنيهات الباسورد).
+    - [`MedicalProPanel.tsx`](file:///home/antigravity/ElShahawya/ShohaOne/src/components/workspace/MedicalProPanel.tsx) (طابور عيادة حي ومنشئ روشتة رقمية قابلة للطباعة للأطباء + مسار عينات 5 مراحل وتقرير مخبري سري وإشعار جاهزية آمن للمعامل).
+    - [`ProOperationsPanel.tsx`](file:///home/antigravity/ElShahawya/ShohaOne/src/components/workspace/ProOperationsPanel.tsx) (نسب إنجاز القضايا والمقاولات، تتبع صيانة الورش، هامش النقل والوقود، وحجوزات التجميل والأنشطة الأخرى).
+  - **تدقيق قواعد `firestore.rules` (درجة `4/5` + تشديد قوائم Enum المغلقة):** إضافة حقول ERP المهنية الجديدة بحدود صارمة (`shopSubType` مقيدة للمحلات فقط، `activityType`, `kind`, `sampleStage`, `attendanceStatus`, `variantSpec`, `unitLabel`, `batchNo`, `lineItems`, `paymentType`, `orderChannel`) واجتياز اختبارات الوحدة والبناء الإنتاجي الكامل.
 - **اكتمال الموجة الثانية لخطة تطوير الويب (`WEB_DEVELOPMENT_PLAN.md` المراحل 5–8 — الويب `ElShahawya/ShohaOne` فقط):**
   - **إغلاق جذري لجميع نوافذ المتصفح الافتراضية (`0` استدعاءات `alert`/`confirm`/`prompt`/`<select>` في كامل المستودع):** بناء [`GlobalConfirmHost.tsx`](file:///home/antigravity/ElShahawya/ShohaOne/src/components/common/GlobalConfirmHost.tsx) و`requestConfirm` غير الحاجبة واستبدال 55 استدعاءً متبقياً عبر 20 ملفاً + إغلاق رفع ملفات SVG في `VerificationBadgesAdmin.tsx` بفحص البايتات السحرية `verifyUploadedImageFile`.
   - **ترقية المحفظة الشخصية والطلبات وتأمين مسح البيانات:** تحليل بصري لتقسيم المصروفات وتصدير CSV في `WalletPage.tsx`، وشريط تقدم الطلب (5 مراحل) وإرسال تفاصيل الطلب لواتساب المحل بضغطة واحدة في `OrdersPage.tsx`، وتحديث `clearAllUserLocalData` بـ `removeCache` لمسح جميع الخزائن المشفرة وإلغاء المؤقتات المعلقة.

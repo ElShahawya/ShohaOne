@@ -32,6 +32,7 @@ import {
   UserRoleType,
   WORKSPACE_ACTIVITY_REGISTRY
 } from '../../context/WorkspaceContext';
+import { SHOP_SPECIALTY_LIST, type ShopSubType } from '../../utils/workspaceSpecialties';
 import { matchesQuery } from '../../utils/search';
 import { BrandMark } from '../common/BrandMark';
 
@@ -83,6 +84,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onShowToast })
 
   const [step, setStep] = useState<number>(0);
   const [role, setRole] = useState<UserRoleType>(workspace.activityLocked ? workspace.activityType : onboarding.role || 'citizen');
+  const [shopSubType, setShopSubType] = useState<ShopSubType>(workspace.shopSubType || onboarding.shopSubType || 'grocery');
   const [roleSearch, setRoleSearch] = useState('');
   const [customActivityName, setCustomActivityName] = useState(onboarding.customActivityName || '');
   const [interests, setInterests] = useState<string[]>(onboarding.interests || []);
@@ -104,9 +106,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onShowToast })
   };
 
   const finishAsGuestOrSignedIn = () => {
+    const resolvedRole = workspace.activityLocked ? workspace.activityType : role;
     completeOnboarding({
-      role: workspace.activityLocked ? workspace.activityType : role,
-      customActivityName: role === 'other' ? customActivityName.trim() || undefined : undefined,
+      role: resolvedRole,
+      shopSubType: resolvedRole === 'shop' ? shopSubType : undefined,
+      customActivityName: resolvedRole === 'other' ? customActivityName.trim() || undefined : undefined,
       interests
     });
     onShowToast?.('تم تجهيز شها ون حسب اختياراتك بنجاح!', 'success');
@@ -115,9 +119,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onShowToast })
   const handleGoogleLoginAndFinish = async () => {
     setAuthLoading(true);
     try {
+      const resolvedRole = workspace.activityLocked ? workspace.activityType : role;
       completeOnboarding({
-        role: workspace.activityLocked ? workspace.activityType : role,
-        customActivityName: role === 'other' ? customActivityName.trim() || undefined : undefined,
+        role: resolvedRole,
+        shopSubType: resolvedRole === 'shop' ? shopSubType : undefined,
+        customActivityName: resolvedRole === 'other' ? customActivityName.trim() || undefined : undefined,
         interests
       });
       await signInWithGoogle();
@@ -288,6 +294,48 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onShowToast })
                       );
                     })}
                   </div>
+
+                  {role === 'shop' && (
+                    <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/60 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-emerald-900 dark:text-emerald-200">
+                          اختر نوع المحل لتخصيص نظامك تلقائياً:
+                        </span>
+                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                          مقاسات / صلاحية / ضمان / مطعم
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {SHOP_SPECIALTY_LIST.map(sp => {
+                          const active = shopSubType === sp.id;
+                          return (
+                            <button
+                              key={sp.id}
+                              type="button"
+                              onClick={() => setShopSubType(sp.id)}
+                              className={`p-2.5 rounded-xl border text-right transition-all cursor-pointer ${
+                                active
+                                  ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                                  : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                              }`}
+                            >
+                              <div className="text-[11px] font-black flex items-center justify-between gap-1">
+                                <span className="truncate">{sp.shortLabelAr}</span>
+                                {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                              </div>
+                              <p
+                                className={`text-[10px] mt-0.5 line-clamp-1 ${
+                                  active ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                {sp.variantLabelAr}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {role === 'other' && (
                     <input

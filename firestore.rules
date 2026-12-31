@@ -757,10 +757,11 @@ service cloud.firestore {
     }
 
     function isValidWorkspaceRoot(data) {
-      return data.keys().hasOnly(['ownerId', 'activityType', 'activityLocked', 'businessName', 'customActivityName', 'setupWelcomeDismissed', 'items', 'clients', 'records', 'ledger', 'debts', 'suppliers', 'staff', 'updatedAt']) &&
+      return data.keys().hasOnly(['ownerId', 'activityType', 'activityLocked', 'shopSubType', 'businessName', 'customActivityName', 'setupWelcomeDismissed', 'items', 'clients', 'records', 'ledger', 'debts', 'suppliers', 'staff', 'updatedAt']) &&
              data.ownerId == request.auth.uid &&
-             data.activityType is string && data.activityType.size() <= 40 &&
+             data.activityType in ['citizen', 'shop', 'pharmacy', 'doctor', 'lab', 'teacher', 'edu_center', 'stationery', 'lawyer', 'workshop', 'transport', 'contractor', 'beauty', 'other'] &&
              (!('activityLocked' in data) || data.activityLocked is bool) &&
+             (!('shopSubType' in data) || (data.activityType == 'shop' && data.shopSubType in ['grocery', 'clothing', 'accessories', 'electronics', 'restaurant', 'homeware', 'general'])) &&
              (!('businessName' in data) || (data.businessName is string && data.businessName.size() <= 150)) &&
              (!('customActivityName' in data) || (data.customActivityName is string && data.customActivityName.size() <= 120)) &&
              (!('setupWelcomeDismissed' in data) || data.setupWelcomeDismissed is bool) &&
@@ -776,10 +777,13 @@ service cloud.firestore {
 
     function isValidWsSubdoc(sub, data) {
       return (sub == 'items' &&
-              data.keys().hasOnly(['id', 'name', 'category', 'costPrice', 'price', 'stock', 'lowStockThreshold', 'barcode', 'expiryDate', 'supplierName', 'scheduleText', 'normalRange', 'progressPercent', 'notes', 'updatedAt']) &&
+              data.keys().hasOnly(['id', 'name', 'category', 'variantSpec', 'unitLabel', 'batchNo', 'costPrice', 'price', 'stock', 'lowStockThreshold', 'barcode', 'expiryDate', 'supplierName', 'scheduleText', 'normalRange', 'progressPercent', 'notes', 'updatedAt']) &&
               data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
               (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
               (!('category' in data) || (data.category is string && data.category.size() <= 100)) &&
+              (!('variantSpec' in data) || (data.variantSpec is string && data.variantSpec.size() <= 160)) &&
+              (!('unitLabel' in data) || (data.unitLabel is string && data.unitLabel.size() <= 40)) &&
+              (!('batchNo' in data) || (data.batchNo is string && data.batchNo.size() <= 80)) &&
               (!('costPrice' in data) || (data.costPrice is number && data.costPrice >= 0 && data.costPrice <= 100000000)) &&
               (!('price' in data) || (data.price is number && data.price >= 0 && data.price <= 100000000)) &&
               (!('stock' in data) || (data.stock is number && data.stock >= 0 && data.stock <= 10000000)) &&
@@ -808,11 +812,11 @@ service cloud.firestore {
               (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 40)) &&
               (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40))) ||
              (sub == 'records' &&
-              data.keys().hasOnly(['id', 'kind', 'title', 'clientName', 'clientPhone', 'date', 'timeSlot', 'queueNumber', 'amount', 'paidAmount', 'status', 'sampleStage', 'resultSummary', 'attendanceStatus', 'score', 'maxScore', 'targetPharmacy', 'details', 'createdAt', 'updatedAt']) &&
+              data.keys().hasOnly(['id', 'kind', 'title', 'clientName', 'clientPhone', 'date', 'timeSlot', 'queueNumber', 'amount', 'paidAmount', 'paymentType', 'orderChannel', 'lineItems', 'status', 'sampleStage', 'resultSummary', 'attendanceStatus', 'score', 'maxScore', 'targetPharmacy', 'details', 'createdAt', 'updatedAt']) &&
               data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
               data.status in ['pending', 'in_progress', 'completed', 'cancelled'] &&
               (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
-              (!('kind' in data) || (data.kind is string && data.kind.size() <= 40)) &&
+              (!('kind' in data) || data.kind in ['order', 'appointment', 'prescription', 'lab_test', 'attendance', 'exam', 'homework', 'work_order', 'session', 'trip', 'extract']) &&
               (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 140)) &&
               (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 30)) &&
               (!('date' in data) || (data.date is string && data.date.size() <= 40)) &&
@@ -820,9 +824,12 @@ service cloud.firestore {
               (!('queueNumber' in data) || (data.queueNumber is number && data.queueNumber >= 0 && data.queueNumber <= 10000)) &&
               (!('amount' in data) || (data.amount is number && data.amount >= 0 && data.amount <= 100000000)) &&
               (!('paidAmount' in data) || (data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 100000000)) &&
-              (!('sampleStage' in data) || (data.sampleStage is string && data.sampleStage.size() <= 40)) &&
+              (!('paymentType' in data) || data.paymentType in ['cash', 'transfer', 'credit']) &&
+              (!('orderChannel' in data) || data.orderChannel in ['instore', 'delivery', 'takeaway']) &&
+              (!('lineItems' in data) || (data.lineItems is list && data.lineItems.size() <= 50)) &&
+              (!('sampleStage' in data) || data.sampleStage in ['registered', 'collected', 'testing', 'ready', 'delivered']) &&
               (!('resultSummary' in data) || (data.resultSummary is string && data.resultSummary.size() <= 1000)) &&
-              (!('attendanceStatus' in data) || (data.attendanceStatus is string && data.attendanceStatus.size() <= 20)) &&
+              (!('attendanceStatus' in data) || data.attendanceStatus in ['present', 'absent', 'late']) &&
               (!('score' in data) || (data.score is number && data.score >= 0 && data.score <= 10000)) &&
               (!('maxScore' in data) || (data.maxScore is number && data.maxScore >= 0 && data.maxScore <= 10000)) &&
               (!('targetPharmacy' in data) || (data.targetPharmacy is string && data.targetPharmacy.size() <= 150)) &&

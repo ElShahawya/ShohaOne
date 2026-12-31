@@ -2,6 +2,14 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { useDirectory } from './DirectoryContext';
 import { recordCategoryInterest } from '../utils/categoryInterest';
 import { apiUrl } from '../lib/net';
+import { encryptLocalString, decryptLocalString } from '../utils/clientCrypto';
+import {
+  type ShopSubType,
+  computePosTotals,
+  type PosLineCalculationInput,
+  type PosTotalsResult
+} from '../utils/workspaceSpecialties';
+export type { ShopSubType } from '../utils/workspaceSpecialties';
 
 // ── 14 Professional Activity Types Registry (extensible, 100% tailored terminology) ──
 export type UserRoleType =
@@ -513,6 +521,7 @@ export const WORKSPACE_ACTIVITY_REGISTRY: Record<UserRoleType, ActivityTypeConfi
 export interface OnboardingState {
   completed: boolean;
   role: UserRoleType;
+  shopSubType?: ShopSubType;
   customActivityName?: string;
   interests: string[];
   completedAt?: string;
@@ -523,6 +532,9 @@ export interface WorkspaceItem {
   id: string;
   name: string;
   category?: string;
+  variantSpec?: string;
+  unitLabel?: string;
+  batchNo?: string;
   costPrice?: number;
   price?: number;
   stock?: number;
@@ -565,6 +577,13 @@ export interface PassCheckInResult {
 export type LabSampleStage = 'registered' | 'collected' | 'testing' | 'ready' | 'delivered';
 export type AttendanceState = 'present' | 'absent' | 'late';
 
+export interface WorkspaceLineItem {
+  itemId?: string;
+  name: string;
+  qty: number;
+  unitPrice: number;
+}
+
 export interface WorkspaceRecord {
   id: string;
   kind: 'order' | 'appointment' | 'prescription' | 'lab_test' | 'attendance' | 'exam' | 'homework' | 'work_order' | 'session' | 'trip' | 'extract';
@@ -576,6 +595,9 @@ export interface WorkspaceRecord {
   queueNumber?: number;
   amount?: number;
   paidAmount?: number;
+  paymentType?: 'cash' | 'transfer' | 'credit';
+  orderChannel?: 'instore' | 'delivery' | 'takeaway';
+  lineItems?: WorkspaceLineItem[];
   status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
   sampleStage?: LabSampleStage;
   resultSummary?: string;
@@ -586,6 +608,24 @@ export interface WorkspaceRecord {
   details?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PosCheckoutInput {
+  lines: PosLineCalculationInput[];
+  discount?: number;
+  paidAmount?: number;
+  paymentMethod: 'cash' | 'transfer' | 'installment';
+  orderChannel?: 'instore' | 'delivery' | 'takeaway';
+  clientName?: string;
+  clientPhone?: string;
+  notes?: string;
+  recordKind?: 'order' | 'prescription';
+}
+
+export interface PosCheckoutResult {
+  record: WorkspaceRecord;
+  totals: PosTotalsResult;
+  createdDebt?: WorkspaceDebt;
 }
 
 export interface WorkspaceLedgerEntry {
@@ -650,6 +690,7 @@ export interface WorkspaceData {
   ownerId: string;
   activityType: UserRoleType;
   activityLocked: boolean;
+  shopSubType?: ShopSubType;
   customActivityName?: string;
   businessName: string;
   setupWelcomeDismissed: boolean;
@@ -730,7 +771,17 @@ function readJson<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    if (!raw) return fallback;
+    const decrypted = decryptLocalString(raw);
+    if (!decrypted) return fallback;
+    const parsed = JSON.parse(decrypted) as T;
+    // Transparent one-time upgrade of legacy plaintext localStorage to encrypted storage
+    if (!raw.startsWith('shaha_enc_v2:')) {
+      try {
+        localStorage.setItem(key, encryptLocalString(JSON.stringify(parsed)));
+      } catch {}
+    }
+    return parsed;
   } catch {
     return fallback;
   }
@@ -739,7 +790,7 @@ function readJson<T>(key: string, fallback: T): T {
 function writeJson(key: string, val: unknown): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(key, JSON.stringify(val));
+    localStorage.setItem(key, encryptLocalString(JSON.stringify(val)));
   } catch {}
 }
 
@@ -759,10 +810,19 @@ interface WorkspaceContextType {
   lastSyncedAt: string | null;
 
   // One-time activation ONLY if user started as citizen without a locked activity
-  activateInitialWorkspaceActivity: (activityType: UserRoleType, businessName?: string, customActivityName?: string) => void;
-  updateWorkspaceMeta: (patch: Partial<Pick<WorkspaceData, 'businessName' | 'setupWelcomeDismissed'>>) => void;
+  activateInitialWorkspaceActivity: (
+    activityType: UserRoleType,
+    businessName?: string,
+    customActivityName?: string,
+    shopSubType?: ShopSubType
+  ) => void;
+  updateWorkspaceMeta: (
+    patch: Partial<Pick<WorkspaceData, 'businessName' | 'setupWelcomeDismissed' | 'shopSubType'>>
+  ) => void;
 
   upsertWorkspaceItem: (item: Omit<WorkspaceItem, 'id' | 'updatedAt'> & { id?: string }) => WorkspaceItem;
+  adjustItemStock: (itemId: string, delta: number) => void;
+  updateItemProgress: (itemId: string, progressPercent: number) => void;
   deleteWorkspaceItem: (id: string) => void;
 
   upsertWorkspaceClient: (client: Omit<WorkspaceClient, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => WorkspaceClient;
@@ -773,6 +833,28 @@ interface WorkspaceContextType {
 
   upsertWorkspaceRecord: (rec: Omit<WorkspaceRecord, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => WorkspaceRecord;
   deleteWorkspaceRecord: (id: string) => void;
+
+  // Specialized Atomic ERP Operations
+  checkoutPosSale: (input: PosCheckoutInput) => PosCheckoutResult | null;
+  recordBulkAttendance: (
+    date: string,
+    groupLabel: string,
+    entries: { clientName: string; clientPhone?: string; status: AttendanceState }[]
+  ) => number;
+  recordBulkExamScores: (
+    date: string,
+    examTitle: string,
+    maxScore: number,
+    entries: { clientName: string; clientPhone?: string; score: number }[]
+  ) => number;
+  generateMonthlyTuitionDues: (
+    monthLabel: string,
+    defaultAmount: number,
+    groupFilter?: string,
+    dueDate?: string
+  ) => number;
+  advanceClinicQueue: (recordId: string, nextStatus: 'in_progress' | 'completed' | 'cancelled') => void;
+  advanceLabSampleStage: (recordId: string, nextStage: LabSampleStage, resultSummary?: string) => void;
 
   addLedgerEntry: (entry: Omit<WorkspaceLedgerEntry, 'id' | 'createdAt'>) => WorkspaceLedgerEntry;
   deleteLedgerEntry: (id: string) => void;
@@ -942,9 +1024,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (data: Omit<OnboardingState, 'completed' | 'completedAt'>) => {
       // If activity was already locked earlier, preserve the locked role
       const resolvedRole = workspace.activityLocked ? workspace.activityType : data.role;
+      const resolvedShopSubType =
+        resolvedRole === 'shop' ? data.shopSubType || workspace.shopSubType || 'general' : undefined;
       const next: OnboardingState = {
         ...data,
         role: resolvedRole,
+        shopSubType: resolvedShopSubType,
         completed: true,
         completedAt: new Date().toISOString()
       };
@@ -961,11 +1046,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ...workspace,
           activityType: resolvedRole,
           activityLocked: true,
+          shopSubType: resolvedShopSubType,
           customActivityName: data.customActivityName,
           updatedAt: new Date().toISOString()
         };
         persistWorkspace(updatedWs);
-        enqueueOp('meta', 'upsert', { activityType: resolvedRole, activityLocked: true });
+        enqueueOp('meta', 'upsert', {
+          activityType: resolvedRole,
+          activityLocked: true,
+          shopSubType: resolvedShopSubType
+        });
       }
     },
     [workspace, persistWorkspace, enqueueOp]
@@ -982,37 +1072,54 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // One-time initial activation ONLY when a citizen activates their workspace for the first time
   const activateInitialWorkspaceActivity = useCallback(
-    (activityType: UserRoleType, businessName?: string, customActivityName?: string) => {
+    (activityType: UserRoleType, businessName?: string, customActivityName?: string, shopSubType?: ShopSubType) => {
       if (workspace.activityLocked || activityType === 'citizen') return;
       const now = new Date().toISOString();
+      const resolvedShopSubType = activityType === 'shop' ? shopSubType || 'general' : undefined;
       const updatedWs: WorkspaceData = {
         ...workspace,
         activityType,
         activityLocked: true,
+        shopSubType: resolvedShopSubType,
         businessName: businessName?.trim() || workspace.businessName,
         customActivityName: customActivityName?.trim() || undefined,
         updatedAt: now
       };
       persistWorkspace(updatedWs);
       setOnboarding(prev => {
-        const next: OnboardingState = { ...prev, role: activityType, customActivityName };
+        const next: OnboardingState = {
+          ...prev,
+          role: activityType,
+          shopSubType: resolvedShopSubType,
+          customActivityName
+        };
         writeJson(ONBOARDING_KEY, next);
         return next;
       });
-      enqueueOp('meta', 'upsert', { activityType, activityLocked: true, businessName });
+      enqueueOp('meta', 'upsert', {
+        activityType,
+        activityLocked: true,
+        businessName,
+        shopSubType: resolvedShopSubType
+      });
     },
     [workspace, persistWorkspace, enqueueOp]
   );
 
   const updateWorkspaceMeta = useCallback(
-    (patch: Partial<Pick<WorkspaceData, 'businessName' | 'setupWelcomeDismissed'>>) => {
+    (patch: Partial<Pick<WorkspaceData, 'businessName' | 'setupWelcomeDismissed' | 'shopSubType'>>) => {
+      const safePatch = { ...patch };
+      // Only allow shopSubType updates inside an actual shop workspace (never cross-profession)
+      if (workspace.activityType !== 'shop') {
+        delete safePatch.shopSubType;
+      }
       const next: WorkspaceData = {
         ...workspace,
-        ...patch,
+        ...safePatch,
         updatedAt: new Date().toISOString()
       };
       persistWorkspace(next);
-      enqueueOp('meta', 'upsert', patch);
+      enqueueOp('meta', 'upsert', safePatch);
     },
     [workspace, persistWorkspace, enqueueOp]
   );
@@ -1031,6 +1138,40 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       persistWorkspace({ ...workspace, items: nextItems, updatedAt: entry.updatedAt });
       enqueueOp('item', 'upsert', entry);
       return entry;
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const adjustItemStock = useCallback(
+    (itemId: string, delta: number) => {
+      const target = workspace.items.find(i => i.id === itemId);
+      if (!target) return;
+      const now = new Date().toISOString();
+      const nextStock = Math.max(0, (target.stock ?? 0) + delta);
+      const updated: WorkspaceItem = { ...target, stock: nextStock, updatedAt: now };
+      persistWorkspace({
+        ...workspace,
+        items: workspace.items.map(i => (i.id === itemId ? updated : i)),
+        updatedAt: now
+      });
+      enqueueOp('item', 'upsert', updated);
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const updateItemProgress = useCallback(
+    (itemId: string, progressPercent: number) => {
+      const target = workspace.items.find(i => i.id === itemId);
+      if (!target) return;
+      const now = new Date().toISOString();
+      const clamped = Math.max(0, Math.min(100, Math.round(progressPercent)));
+      const updated: WorkspaceItem = { ...target, progressPercent: clamped, updatedAt: now };
+      persistWorkspace({
+        ...workspace,
+        items: workspace.items.map(i => (i.id === itemId ? updated : i)),
+        updatedAt: now
+      });
+      enqueueOp('item', 'upsert', updated);
     },
     [workspace, persistWorkspace, enqueueOp]
   );
@@ -1257,6 +1398,329 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const now = new Date().toISOString();
       persistWorkspace({ ...workspace, records: workspace.records.filter(r => r.id !== id), updatedAt: now });
       enqueueOp('record', 'delete', { id });
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const checkoutPosSale = useCallback(
+    (input: PosCheckoutInput): PosCheckoutResult | null => {
+      const validLines = input.lines.filter(l => l.name.trim() && l.qty > 0);
+      if (validLines.length === 0) return null;
+
+      const now = new Date().toISOString();
+      const todayStr = now.slice(0, 10);
+      const timeStr = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      const totals = computePosTotals(validLines, input.discount || 0, input.paidAmount);
+      const cfg = WORKSPACE_ACTIVITY_REGISTRY[workspace.activityType] || WORKSPACE_ACTIVITY_REGISTRY.other;
+
+      // 1. Auto-deduct stock for matched inventory items (clamped >= 0)
+      const deductedItems: WorkspaceItem[] = [];
+      const nextItems = workspace.items.map(it => {
+        const matchedQty = validLines
+          .filter(l => l.itemId && l.itemId === it.id)
+          .reduce((sum, l) => sum + Math.max(0, Number(l.qty) || 0), 0);
+        if (matchedQty <= 0 || typeof it.stock !== 'number') return it;
+        const updatedItem: WorkspaceItem = {
+          ...it,
+          stock: Math.max(0, Math.round((it.stock - matchedQty) * 100) / 100),
+          updatedAt: now
+        };
+        deductedItems.push(updatedItem);
+        return updatedItem;
+      });
+
+      // 2. Create detailed invoice record
+      const summaryLine = validLines
+        .slice(0, 3)
+        .map(l => `${l.name} ×${l.qty}`)
+        .join('، ');
+      const extraCount = validLines.length > 3 ? ` (+${validLines.length - 3})` : '';
+      const invoiceNo = `INV-${Date.now().toString().slice(-5)}`;
+      const paymentType: WorkspaceRecord['paymentType'] =
+        totals.remainingDebt > 0 ? 'credit' : input.paymentMethod === 'transfer' ? 'transfer' : 'cash';
+
+      const record: WorkspaceRecord = {
+        id: `wsr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        kind: input.recordKind || (workspace.activityType === 'pharmacy' ? 'prescription' : 'order'),
+        title: `فاتورة ${invoiceNo}: ${summaryLine}${extraCount}`,
+        clientName: input.clientName?.trim() || undefined,
+        clientPhone: input.clientPhone?.trim() || undefined,
+        date: todayStr,
+        timeSlot: timeStr,
+        amount: totals.netTotal,
+        paidAmount: totals.paidAmount,
+        paymentType,
+        orderChannel: input.orderChannel,
+        lineItems: validLines.slice(0, 50).map(l => ({
+          itemId: l.itemId,
+          name: l.name.trim(),
+          qty: Number(l.qty) || 1,
+          unitPrice: Number(l.unitPrice) || 0
+        })),
+        status: 'completed',
+        details: [
+          totals.discount > 0 ? `خصم: ${totals.discount} ج.م` : '',
+          totals.remainingDebt > 0 ? `متبقي آجل: ${totals.remainingDebt} ج.م` : '',
+          input.notes?.trim() || ''
+        ]
+          .filter(Boolean)
+          .join(' · ') || undefined,
+        createdAt: now,
+        updatedAt: now
+      };
+
+      // 3. Auto-post paid amount into daily ledger
+      const nextLedger = [...workspace.ledger];
+      let createdLedger: WorkspaceLedgerEntry | undefined;
+      if (totals.paidAmount > 0) {
+        createdLedger = {
+          id: `wsl_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          type: 'income',
+          category: cfg.defaultLedgerCategoryAr || 'مبيعات يومية',
+          title: `${record.title}${input.clientName ? ` — ${input.clientName}` : ''}`,
+          amount: totals.paidAmount,
+          paymentMethod: input.paymentMethod,
+          date: todayStr,
+          relatedParty: input.clientName?.trim() || undefined,
+          notes: totals.discount > 0 ? `خصم مطبق: ${totals.discount} ج.م` : undefined,
+          createdAt: now
+        };
+        nextLedger.unshift(createdLedger);
+      }
+
+      // 4. Auto-create receivable debt if remaining balance > 0
+      const nextDebts = [...workspace.debts];
+      let createdDebt: WorkspaceDebt | undefined;
+      if (totals.remainingDebt > 0) {
+        createdDebt = {
+          id: `wsd_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          direction: 'receivable',
+          partyName: input.clientName?.trim() || 'عميل آجل',
+          partyPhone: input.clientPhone?.trim() || undefined,
+          title: `متبقي ${invoiceNo} (${summaryLine})`,
+          totalAmount: totals.netTotal,
+          paidAmount: totals.paidAmount,
+          remainingAmount: totals.remainingDebt,
+          payments:
+            totals.paidAmount > 0
+              ? [{ id: `pay_${Date.now()}`, amount: totals.paidAmount, date: todayStr, note: 'مدفوع عند الفاتورة' }]
+              : [],
+          status: totals.paidAmount > 0 ? 'partial' : 'open',
+          createdAt: now,
+          updatedAt: now
+        };
+        nextDebts.unshift(createdDebt);
+      }
+
+      persistWorkspace({
+        ...workspace,
+        items: nextItems,
+        records: [record, ...workspace.records],
+        ledger: nextLedger,
+        debts: nextDebts,
+        updatedAt: now
+      });
+
+      deductedItems.forEach(it => enqueueOp('item', 'upsert', it));
+      enqueueOp('record', 'upsert', record);
+      if (createdLedger) enqueueOp('ledger', 'upsert', createdLedger);
+      if (createdDebt) enqueueOp('debt', 'upsert', createdDebt);
+
+      return { record, totals, createdDebt };
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const recordBulkAttendance = useCallback(
+    (
+      date: string,
+      groupLabel: string,
+      entries: { clientName: string; clientPhone?: string; status: AttendanceState }[]
+    ): number => {
+      const cleanEntries = entries.filter(e => e.clientName.trim());
+      if (cleanEntries.length === 0) return 0;
+      const now = new Date().toISOString();
+      const timeStr = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      const targetDate = date || now.slice(0, 10);
+
+      let nextRecords = [...workspace.records];
+      const upserted: WorkspaceRecord[] = [];
+
+      for (const entry of cleanEntries) {
+        const cleanName = entry.clientName.trim();
+        const existingIdx = nextRecords.findIndex(
+          r => r.kind === 'attendance' && r.date === targetDate && (r.clientName || '').trim() === cleanName
+        );
+        if (existingIdx >= 0) {
+          const updated: WorkspaceRecord = {
+            ...nextRecords[existingIdx],
+            attendanceStatus: entry.status,
+            status: 'completed',
+            updatedAt: now
+          };
+          nextRecords[existingIdx] = updated;
+          upserted.push(updated);
+        } else {
+          const created: WorkspaceRecord = {
+            id: `wsr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            kind: 'attendance',
+            title: groupLabel ? `حضور مجموعة: ${groupLabel}` : 'تحضير الحصة اليومية',
+            clientName: cleanName,
+            clientPhone: entry.clientPhone?.trim() || undefined,
+            date: targetDate,
+            timeSlot: timeStr,
+            status: 'completed',
+            attendanceStatus: entry.status,
+            createdAt: now,
+            updatedAt: now
+          };
+          nextRecords = [created, ...nextRecords];
+          upserted.push(created);
+        }
+      }
+
+      persistWorkspace({ ...workspace, records: nextRecords, updatedAt: now });
+      upserted.forEach(r => enqueueOp('record', 'upsert', r));
+      return upserted.length;
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const recordBulkExamScores = useCallback(
+    (
+      date: string,
+      examTitle: string,
+      maxScore: number,
+      entries: { clientName: string; clientPhone?: string; score: number }[]
+    ): number => {
+      const cleanTitle = examTitle.trim();
+      const safeMax = Math.max(1, Number(maxScore) || 100);
+      const valid = entries.filter(e => e.clientName.trim() && !Number.isNaN(e.score));
+      if (!cleanTitle || valid.length === 0) return 0;
+
+      const now = new Date().toISOString();
+      const targetDate = date || now.slice(0, 10);
+      const createdList: WorkspaceRecord[] = valid.map(e => ({
+        id: `wsr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        kind: 'exam',
+        title: cleanTitle,
+        clientName: e.clientName.trim(),
+        clientPhone: e.clientPhone?.trim() || undefined,
+        date: targetDate,
+        score: Math.max(0, Math.min(safeMax, Number(e.score))),
+        maxScore: safeMax,
+        status: 'completed',
+        createdAt: now,
+        updatedAt: now
+      }));
+
+      persistWorkspace({ ...workspace, records: [...createdList, ...workspace.records], updatedAt: now });
+      createdList.forEach(r => enqueueOp('record', 'upsert', r));
+      return createdList.length;
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const generateMonthlyTuitionDues = useCallback(
+    (monthLabel: string, defaultAmount: number, groupFilter?: string, dueDate?: string): number => {
+      const cleanMonth = monthLabel.trim();
+      const amount = Math.max(0, Number(defaultAmount) || 0);
+      if (!cleanMonth || amount <= 0) return 0;
+
+      const targets = workspace.clients.filter(c => {
+        if (!groupFilter || groupFilter === 'all') return true;
+        return (c.groupOrTag || '').trim() === groupFilter.trim();
+      });
+
+      const now = new Date().toISOString();
+      const titleText = `مصروفات ${cleanMonth}`;
+      const existingKeys = new Set(
+        workspace.debts
+          .filter(d => d.direction === 'receivable')
+          .map(d => `${d.partyName.trim().toLowerCase()}|${d.title.trim().toLowerCase()}`)
+      );
+
+      const added: WorkspaceDebt[] = [];
+      for (const student of targets) {
+        const key = `${student.name.trim().toLowerCase()}|${titleText.toLowerCase()}`;
+        if (existingKeys.has(key)) continue;
+        existingKeys.add(key);
+        added.push({
+          id: `wsd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          direction: 'receivable',
+          partyName: student.name,
+          partyPhone: student.guardianPhone || student.phone,
+          title: titleText,
+          totalAmount: amount,
+          paidAmount: 0,
+          remainingAmount: amount,
+          dueDate: dueDate || undefined,
+          payments: [],
+          status: 'open',
+          createdAt: now,
+          updatedAt: now
+        });
+      }
+
+      if (added.length === 0) return 0;
+      persistWorkspace({ ...workspace, debts: [...added, ...workspace.debts], updatedAt: now });
+      added.forEach(d => enqueueOp('debt', 'upsert', d));
+      return added.length;
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const advanceClinicQueue = useCallback(
+    (recordId: string, nextStatus: 'in_progress' | 'completed' | 'cancelled') => {
+      const target = workspace.records.find(r => r.id === recordId);
+      if (!target) return;
+      const now = new Date().toISOString();
+      const touched: WorkspaceRecord[] = [];
+      const nextRecords = workspace.records.map(r => {
+        if (r.id === recordId) {
+          const updated: WorkspaceRecord = { ...r, status: nextStatus, updatedAt: now };
+          touched.push(updated);
+          return updated;
+        }
+        // When calling a new patient into consultation, auto-complete any previous active consultation on the same date
+        if (
+          nextStatus === 'in_progress' &&
+          r.kind === 'appointment' &&
+          r.date === target.date &&
+          r.status === 'in_progress'
+        ) {
+          const completedPrev: WorkspaceRecord = { ...r, status: 'completed', updatedAt: now };
+          touched.push(completedPrev);
+          return completedPrev;
+        }
+        return r;
+      });
+      persistWorkspace({ ...workspace, records: nextRecords, updatedAt: now });
+      touched.forEach(r => enqueueOp('record', 'upsert', r));
+    },
+    [workspace, persistWorkspace, enqueueOp]
+  );
+
+  const advanceLabSampleStage = useCallback(
+    (recordId: string, nextStage: LabSampleStage, resultSummary?: string) => {
+      const target = workspace.records.find(r => r.id === recordId);
+      if (!target) return;
+      const now = new Date().toISOString();
+      const nextStatus: WorkspaceRecord['status'] =
+        nextStage === 'delivered' ? 'completed' : nextStage === 'registered' ? 'pending' : 'in_progress';
+      const updated: WorkspaceRecord = {
+        ...target,
+        sampleStage: nextStage,
+        status: nextStatus,
+        resultSummary: resultSummary !== undefined ? resultSummary.trim() || undefined : target.resultSummary,
+        updatedAt: now
+      };
+      persistWorkspace({
+        ...workspace,
+        records: workspace.records.map(r => (r.id === recordId ? updated : r)),
+        updatedAt: now
+      });
+      enqueueOp('record', 'upsert', updated);
     },
     [workspace, persistWorkspace, enqueueOp]
   );
@@ -1563,6 +2027,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         activateInitialWorkspaceActivity,
         updateWorkspaceMeta,
         upsertWorkspaceItem,
+        adjustItemStock,
+        updateItemProgress,
         deleteWorkspaceItem,
         upsertWorkspaceClient,
         deleteWorkspaceClient,
@@ -1571,6 +2037,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         checkInWithPassCard,
         upsertWorkspaceRecord,
         deleteWorkspaceRecord,
+        checkoutPosSale,
+        recordBulkAttendance,
+        recordBulkExamScores,
+        generateMonthlyTuitionDues,
+        advanceClinicQueue,
+        advanceLabSampleStage,
         addLedgerEntry,
         deleteLedgerEntry,
         addDebt,
