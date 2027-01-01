@@ -16,6 +16,8 @@ import { ProfileHoursSection } from '../components/listings/ProfileHoursSection'
 import { ProfileGallerySection } from '../components/listings/ProfileGallerySection';
 import { ProfileReviewsSection } from '../components/listings/ProfileReviewsSection';
 import { ProfileMobileBar } from '../components/listings/ProfileMobileBar';
+import { ProfileActionCard } from '../components/listings/ProfileActionCard';
+import { QuickBookOrOrderModal } from '../components/listings/QuickBookOrOrderModal';
 import { recordRecentlyViewed } from '../components/common/RecentlyViewedBar';
 import { EditProfileModal } from '../components/modals/EditProfileModal';
 import {
@@ -111,6 +113,7 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
 
   // Modals state
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [isBookOrderOpen, setIsBookOrderOpen] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [lightboxInitialIndex, setLightboxInitialIndex] = useState(0);
 
@@ -329,6 +332,13 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
         onOpenReport={() => onOpenReport(listing)}
       />
 
+      {/* 3.5 Direct In-App Booking & Ordering Action Card */}
+      <ProfileActionCard
+        listing={listing}
+        onOpenBookOrOrder={() => setIsBookOrderOpen(true)}
+        onShowToast={onShowToast}
+      />
+
       {/* 4. Navigation Tabs Segments */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl p-1.5 border border-slate-200 dark:border-slate-800 shadow-xs">
         <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
@@ -473,8 +483,19 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
         onToggleFavorite={handleToggleFavorite}
         onOpenQr={() => setIsQrModalOpen(true)}
         onShare={handleShare}
+        onOpenBookOrOrder={() => setIsBookOrderOpen(true)}
         recordListingCall={recordListingCall}
       />
+
+      {/* 7.5 Unified In-App Booking & Ordering Modal */}
+      {isBookOrderOpen && (
+        <QuickBookOrOrderModal
+          isOpen={isBookOrderOpen}
+          onClose={() => setIsBookOrderOpen(false)}
+          listing={listing}
+          onShowToast={onShowToast}
+        />
+      )}
 
       {/* 8. QR Code Modal */}
       <QrCodeModal

@@ -3,11 +3,12 @@ import {
   Phone,
   MessageCircle,
   Navigation,
-  Share2,
   Heart,
-  QrCode
+  QrCode,
+  CalendarCheck2
 } from 'lucide-react';
 import { Listing } from '../../types';
+import { resolveListingBookingProfile } from '../../utils/bookingOrderEngine';
 
 interface ProfileMobileBarProps {
   listing: Listing;
@@ -15,6 +16,7 @@ interface ProfileMobileBarProps {
   onToggleFavorite: () => void;
   onOpenQr: () => void;
   onShare: () => void;
+  onOpenBookOrOrder?: () => void;
   recordListingCall: (id: string) => Promise<void>;
 }
 
@@ -23,9 +25,11 @@ export const ProfileMobileBar: React.FC<ProfileMobileBarProps> = ({
   isFavorited,
   onToggleFavorite,
   onOpenQr,
-  onShare,
+  onOpenBookOrOrder,
   recordListingCall
 }) => {
+  const bookingProfile = resolveListingBookingProfile(listing);
+
   const cleanPhone = (raw: string) => {
     let clean = raw.replace(/[^0-9]/g, '');
     if (clean.startsWith('0')) {
@@ -58,15 +62,27 @@ export const ProfileMobileBar: React.FC<ProfileMobileBarProps> = ({
       className="fixed bottom-0 left-0 right-0 z-40 sm:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-2xl"
       dir="rtl"
     >
-      <div className="flex items-center gap-2 max-w-md mx-auto">
-        {/* Main Phone Call Button */}
+      <div className="flex items-center gap-1.5 max-w-md mx-auto">
+        {/* Primary In-App Booking / Ordering CTA */}
+        {onOpenBookOrOrder && (
+          <button
+            type="button"
+            onClick={onOpenBookOrOrder}
+            className="flex-[1.25] py-3 px-2.5 rounded-2xl bg-gradient-to-l from-emerald-700 to-teal-600 active:from-emerald-800 active:to-teal-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-emerald-700/30 transition-transform active:scale-95 cursor-pointer min-h-[44px]"
+          >
+            <CalendarCheck2 className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="truncate">{bookingProfile.shortCtaAr}</span>
+          </button>
+        )}
+
+        {/* Phone Call Button */}
         <button
           type="button"
           onClick={handleCall}
-          className="flex-1 py-3 px-3 rounded-2xl bg-blue-600 active:bg-blue-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-blue-600/30 transition-transform active:scale-95 cursor-pointer min-h-[44px]"
+          className="flex-1 py-3 px-2.5 rounded-2xl bg-blue-600 active:bg-blue-700 text-white font-black text-xs flex items-center justify-center gap-1 shadow-md shadow-blue-600/25 transition-transform active:scale-95 cursor-pointer min-h-[44px]"
         >
-          <Phone className="w-4 h-4 fill-current" />
-          <span>اتصال هاتفـي</span>
+          <Phone className="w-4 h-4 fill-current shrink-0" />
+          <span>اتصال</span>
         </button>
 
         {/* WhatsApp Button */}
@@ -74,10 +90,11 @@ export const ProfileMobileBar: React.FC<ProfileMobileBarProps> = ({
           href={whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex-1 py-3 px-3 rounded-2xl bg-emerald-600 active:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/30 transition-transform active:scale-95 cursor-pointer min-h-[44px]"
+          className="p-3 rounded-2xl bg-emerald-600 active:bg-emerald-700 text-white shadow-md shadow-emerald-600/25 transition-transform active:scale-95 cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
+          title="واتساب"
+          aria-label="واتساب"
         >
           <MessageCircle className="w-4 h-4 fill-current" />
-          <span>واتسـاب</span>
         </a>
 
         {/* Directions / Map */}

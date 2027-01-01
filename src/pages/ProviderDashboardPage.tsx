@@ -16,11 +16,16 @@ import {
   Share2,
   TrendingUp,
   CalendarClock,
-  PackageCheck
+  PackageCheck,
+  RefreshCw,
+  MessageCircle,
+  ArrowLeft
 } from 'lucide-react';
 import { useCommunityHub, OrderStatus, BookingStatus, TransportStatus } from '../context/CommunityHubContext';
 import { useDirectory } from '../context/DirectoryContext';
 import { matchesQuery } from '../utils/search';
+import { NEXT_ORDER_STATUS, NEXT_BOOKING_STATUS } from '../utils/bookingOrderEngine';
+import { buildWhatsAppLink } from '../utils/workspaceSpecialties';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { CustomSelect } from '../components/common/CustomSelect';
 import { goBack } from '../utils/navigation';
@@ -66,13 +71,35 @@ const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({
     deletePharmacyMedicine,
     transportRequests,
     createTransportRequest,
-    updateTransportStatus
+    updateTransportStatus,
+    refreshOrdersAndBookings
   } = useCommunityHub();
 
   const [roleTab, setRoleTab] = useState<'shop' | 'doctor' | 'pharmacy' | 'transport'>('shop');
+  const [refreshingIncoming, setRefreshingIncoming] = useState(false);
 
-  // Shop product form
-  const [prodListingName, setProdListingName] = useState('متجري في شها');
+  const ownedListings = useMemo(
+    () => (currentUser?.uid ? listings.filter(l => l.ownerUserId === currentUser.uid) : []),
+    [listings, currentUser?.uid]
+  );
+
+  const managedShopListings = useMemo(() => {
+    const shopOwned = ownedListings.filter(l =>
+      ['groceries', 'stores', 'restaurants', 'pharmacies', 'stationery', 'libraries'].includes(l.categoryId)
+    );
+    if (shopOwned.length > 0) return shopOwned;
+    if (ownedListings.length > 0) return ownedListings;
+    if (isAdmin) {
+      return listings.filter(
+        l => l.status === 'active' && ['groceries', 'stores', 'restaurants', 'pharmacies'].includes(l.categoryId)
+      );
+    }
+    return [];
+  }, [ownedListings, isAdmin, listings]);
+
+  // Shop product form (bound to actual listingId so items appear live on ListingDetailPage!)
+  const [selectedShopListingId, setSelectedShopListingId] = useState<string>(managedShopListings[0]?.id || '');
+  const [prodListingName, setProdListingName] = useState(managedShopListings[0]?.name || 'متجري في شها');
   const [prodName, setProdName] = useState('');
   const [prodPrice, setProdPrice] = useState('');
   const [prodStock, setProdStock] = useState('10');
@@ -110,9 +137,6 @@ const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({
 
   // Real-time Performance Metrics strictly from the provider's owned listings & active hub data (ZERO fake numbers)
   const providerAnalytics = useMemo(() => {
-    const ownedListings = currentUser?.uid
-      ? listings.filter((l) => l.ownerUserId === currentUser.uid)
-      : [];
     const scopeListings = ownedListings.length > 0 ? ownedListings : isAdmin ? listings : [];
 
     const totalViews = scopeListings.reduce((sum, l) => sum + (l.viewsCount || 0), 0);
@@ -152,7 +176,7 @@ const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({
       lowStockProductsCount,
       expiringMedsCount
     };
-  }, [listings, currentUser?.uid, isAdmin, orders, doctorBookings, storeProducts, pharmacyMedicines]);
+  }, [listings, ownedListings, isAdmin, orders, doctorBookings, storeProducts, pharmacyMedicines]);
 
   // Public medicine search — NEVER exposes internal stock quantity!
   const publicMedicineResults = useMemo(() => {
@@ -171,9 +195,12 @@ const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({
   const handleAddProduct = (e: React.FormEvent) => {
     e.preventDefault();
     if (!prodName.trim() || !prodPrice) return;
+    const targetListing = managedShopListings.find(l => l.id === selectedShopListingId) || managedShopListings[0];
+    const resolvedListingId = targetListing?.id || `store_${prodListingName.trim()}`;
+    const resolvedListingName = targetListing?.name || prodListingName.trim() || 'متجر في شها';
     saveStoreProduct({
-      listingId: `store_${prodListingName.trim()}`,
-      listingName: prodListingName.trim() || 'متجر في شها',
+      listingId: resolvedListingId,
+      listingName: resolvedListingName,
       name: prodName.trim(),
       price: Number(prodPrice),
       stock: Number(prodStock) || 0,
@@ -184,15 +211,18 @@ const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({
     setProdName('');
     setProdPrice('');
     setProdBarcode('');
-    onShowToast?.('تم حفظ المنتج في مخزون المحل!', 'success');
+    onShowToast?.(`تم نشر الصنف في قائمة «${resolvedListingName}» ليظهر للعملاء مباشرة!`, 'success');
   };
 
   const handleCreateBooking = (e: React.FormEvent) => {
     e.preventDefault();
     if (!bkDoctorName.trim() || !bkPatientName.trim() || !bkPhone.trim()) return;
+    const matchedDoc = doctorsList.find(d => d.name.trim() === bkDoctorName.trim());
     const entry = createDoctorBooking({
-      doctorListingId: `doc_${bkDoctorName.trim()}`,
-      doctorName: bkDoctorName.trim(),
+      doctorListingId: matchedDoc?.id || `doc_${bkDoctorName.trim()}`,
+      doctorName: matchedDoc?.name || bkDoctorName.trim(),
+      doctorOwnerId: matchedDoc?.ownerUserId || undefined,
+      bookingCategory: 'doctor',
       patientName: bkPatientName.trim(),
       patientPhone: bkPhone.trim(),
       date: bkDate,
@@ -272,6 +302,23 @@ const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={refreshingIncoming}
+              onClick={async () => {
+                setRefreshingIncoming(true);
+                try {
+                  await refreshOrdersAndBookings();
+                  onShowToast?.('تم تحديث الطلبات والحجوزات الواردة.', 'success');
+                } finally {
+                  setRefreshingIncoming(false);
+                }
+              }}
+              className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshingIncoming ? 'animate-spin' : ''}`} />
+              <span>تحديث الوارد</span>
+            </button>
             {providerAnalytics.lowStockProductsCount > 0 && (
               <button
                 type="button"
@@ -353,10 +400,24 @@ const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({
       {roleTab === 'shop' && (
         <div className="space-y-4">
           <form onSubmit={handleAddProduct} className="card-luxe p-4 space-y-3">
-            <h3 className="font-display text-sm font-black">إضافة منتج / صنف جديد (مع تنبيه نقص المخزون والباركود والكاش باك)</h3>
+            <h3 className="font-display text-sm font-black">إضافة منتج أو وجبة لقائمة المحل (تظهر للعملاء للطلب المباشر)</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <input value={prodListingName} onChange={e => setProdListingName(e.target.value)} placeholder="اسم المحل / المطعم" className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
-              <input required value={prodName} onChange={e => setProdName(e.target.value)} placeholder="اسم المنتج *" className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
+              {managedShopListings.length > 0 ? (
+                <CustomSelect
+                  options={managedShopListings.map(l => ({ value: l.id, label: l.name }))}
+                  value={selectedShopListingId || managedShopListings[0].id}
+                  onChange={v => {
+                    setSelectedShopListingId(v);
+                    const found = managedShopListings.find(l => l.id === v);
+                    if (found) setProdListingName(found.name);
+                  }}
+                  searchable
+                  size="sm"
+                />
+              ) : (
+                <input value={prodListingName} onChange={e => setProdListingName(e.target.value)} placeholder="اسم المحل / المطعم" className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
+              )}
+              <input required value={prodName} onChange={e => setProdName(e.target.value)} placeholder="اسم المنتج أو الوجبة *" className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
               <input required type="number" min="1" value={prodPrice} onChange={e => setProdPrice(e.target.value)} placeholder="السعر (ج.م) *" className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-black" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
@@ -364,7 +425,7 @@ const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({
               <input value={prodBarcode} onChange={e => setProdBarcode(e.target.value)} placeholder="الباركود (اختياري)" className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" />
               <input type="number" min="0" max="50" value={prodCashback} onChange={e => setProdCashback(e.target.value)} placeholder="نسبة الكاش باك %" className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" />
               <button type="submit" className="py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer">
-                <Plus className="w-4 h-4" /> حفظ المنتج
+                <Plus className="w-4 h-4" /> حفظ ونشر
               </button>
             </div>
           </form>
@@ -414,31 +475,72 @@ const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({
 
           {orders.length > 0 && (
             <div className="card-luxe p-4 space-y-2.5">
-              <h3 className="font-display text-sm font-black">إدارة حالات الطلبات الواردة</h3>
-              {orders.map(o => (
-                <div key={o.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div>
-                    <div className="font-black">{o.customerName} ({o.customerPhone}) — {o.total} ج.م</div>
-                    <div className="text-slate-500">{o.listingName} · {o.address}</div>
+              <h3 className="font-display text-sm font-black">إدارة حالات الطلبات الواردة ({orders.length})</h3>
+              {orders.map(o => {
+                const nextStep = NEXT_ORDER_STATUS[o.status];
+                const customerWa = buildWhatsAppLink(
+                  o.customerPhone,
+                  `السلام عليكم ${o.customerName}، بخصوص طلبك من ${o.listingName} (${o.id.slice(0, 12)}) — الحالة الآن محدثة من داخل شها ون.`
+                );
+                return (
+                  <div key={o.id} className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-black text-slate-900 dark:text-white">
+                          {o.customerName} ({o.customerPhone}){o.total > 0 ? ` — ${o.total.toLocaleString()} ج.م` : ''}
+                        </div>
+                        <div className="text-slate-500">
+                          {o.listingName} · {o.fulfillmentType === 'pickup' ? 'استلام من المكان' : o.address}
+                        </div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                          {o.items.map(it => `${it.name} ×${it.quantity}`).join('، ')}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                        {nextStep && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateOrderStatus(o.id, nextStep.next);
+                              onShowToast?.(`تم تحديث حالة الطلب إلى «${nextStep.labelAr}».`, 'success');
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <span>{nextStep.labelAr}</span>
+                            <ArrowLeft className="w-3 h-3" />
+                          </button>
+                        )}
+                        {customerWa && (
+                          <a
+                            href={customerWa}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black inline-flex items-center gap-1"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" /> واتساب
+                          </a>
+                        )}
+                        <div className="w-32">
+                          <CustomSelect
+                            options={[
+                              { value: 'new', label: 'جديد' },
+                              { value: 'accepted', label: 'مقبول' },
+                              { value: 'preparing', label: 'قيد التجهيز' },
+                              { value: 'on_the_way', label: 'في الطريق' },
+                              { value: 'completed', label: 'مكتمل' },
+                              { value: 'cancelled', label: 'ملغي' }
+                            ]}
+                            value={o.status}
+                            onChange={v => updateOrderStatus(o.id, v as OrderStatus)}
+                            searchable={false}
+                            size="sm"
+                          />
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <div className="w-36">
-                    <CustomSelect
-                      options={[
-                        { value: 'new', label: 'جديد' },
-                        { value: 'accepted', label: 'مقبول' },
-                        { value: 'preparing', label: 'قيد التجهيز' },
-                        { value: 'on_the_way', label: 'في الطريق' },
-                        { value: 'completed', label: 'مكتمل' },
-                        { value: 'cancelled', label: 'ملغي' }
-                      ]}
-                      value={o.status}
-                      onChange={v => updateOrderStatus(o.id, v as OrderStatus)}
-                      searchable={false}
-                      size="sm"
-                    />
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -490,31 +592,70 @@ const ProviderDashboardPageAuthorized: React.FC<ProviderDashboardPageProps> = ({
           </div>
 
           <div className="card-luxe p-4 space-y-2.5">
-            <h3 className="font-display text-sm font-black">طابور الحجوزات ({doctorBookings.length})</h3>
+            <h3 className="font-display text-sm font-black">طابور الحجوزات الواردة ({doctorBookings.length})</h3>
             {doctorBookings.length > 0 ? (
-              doctorBookings.map(b => (
-                <div key={b.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div>
-                    <div className="font-black">دور #{b.queueNumber} — {b.patientName} ({b.doctorName})</div>
-                    <div className="text-slate-500">{b.date} · {b.timeSlot}</div>
+              doctorBookings.map(b => {
+                const nextBk = NEXT_BOOKING_STATUS[b.status];
+                const patientWa = buildWhatsAppLink(
+                  b.patientPhone,
+                  `السلام عليكم ${b.patientName}، تم تحديث حالة حجزك لدى ${b.doctorName} (دور #${b.queueNumber} بتاريخ ${b.date} · ${b.timeSlot}).`
+                );
+                return (
+                  <div key={b.id} className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-black text-slate-900 dark:text-white">
+                        دور #{b.queueNumber} — {b.patientName} ({b.doctorName})
+                      </div>
+                      <div className="text-slate-500">
+                        {b.date} · {b.timeSlot}{b.visitType ? ` · ${b.visitType}` : ''}
+                      </div>
+                      {b.serviceDetails && (
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{b.serviceDetails}</div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                      {nextBk && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateBookingStatus(b.id, nextBk.next);
+                            onShowToast?.(`تم تحديث الحجز إلى «${nextBk.labelAr}».`, 'success');
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>{nextBk.labelAr}</span>
+                          <ArrowLeft className="w-3 h-3" />
+                        </button>
+                      )}
+                      {patientWa && (
+                        <a
+                          href={patientWa}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black inline-flex items-center gap-1"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" /> واتساب
+                        </a>
+                      )}
+                      <div className="w-32">
+                        <CustomSelect
+                          options={[
+                            { value: 'waiting', label: 'في الانتظار' },
+                            { value: 'confirmed', label: 'مؤكد' },
+                            { value: 'in_consultation', label: 'داخل الكشف' },
+                            { value: 'completed', label: 'مكتمل' },
+                            { value: 'cancelled', label: 'ملغي' }
+                          ]}
+                          value={b.status}
+                          onChange={v => updateBookingStatus(b.id, v as BookingStatus)}
+                          searchable={false}
+                          size="sm"
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div className="w-36">
-                    <CustomSelect
-                      options={[
-                        { value: 'waiting', label: 'في الانتظار' },
-                        { value: 'confirmed', label: 'مؤكد' },
-                        { value: 'in_consultation', label: 'داخل الكشف' },
-                        { value: 'completed', label: 'مكتمل' },
-                        { value: 'cancelled', label: 'ملغي' }
-                      ]}
-                      value={b.status}
-                      onChange={v => updateBookingStatus(b.id, v as BookingStatus)}
-                      searchable={false}
-                      size="sm"
-                    />
-                  </div>
-                </div>
-              ))
+                );
+              })
             ) : (
               <p className="text-xs text-slate-500 py-4 text-center">لا توجد حجوزات مسجلة حالياً.</p>
             )}

@@ -671,50 +671,104 @@ service cloud.firestore {
              data.posterId == request.auth.uid;
     }
 
-    function isValidPlatformOrder(data) {
-      return data.keys().hasOnly(['id', 'listingId', 'listingName', 'providerOwnerId', 'customerId', 'customerName', 'customerPhone', 'address', 'notes', 'items', 'subtotal', 'deliveryFee', 'cashbackUsed', 'cashbackEarned', 'total', 'status', 'createdAt', 'updatedAt']) &&
-             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+    function isValidSafeUrl(url, maxLen) {
+      return url is string && url.size() <= maxLen && (url == '' || url.matches('^https?://.*'));
+    }
+
+    function isValidOrderItem(item) {
+      return item is map &&
+             item.keys().hasOnly(['productId', 'name', 'price', 'quantity']) &&
+             item.productId is string && item.productId.size() >= 1 && item.productId.size() <= 128 &&
+             item.name is string && item.name.size() >= 1 && item.name.size() <= 160 &&
+             item.price is number && item.price >= 0 && item.price <= 10000000 &&
+             item.quantity is number && item.quantity >= 1 && item.quantity <= 1000;
+    }
+
+    function isValidPlatformOrderWithListing(data, orderId, listingDoc) {
+      return listingDoc.get('status', 'active') == 'active' &&
+             ((listingDoc.get('ownerUserId', '') == '' && (!('providerOwnerId' in data) || data.providerOwnerId == '')) ||
+              (listingDoc.get('ownerUserId', '') != '' &&
+               data.get('providerOwnerId', '') == listingDoc.get('ownerUserId', ''))) &&
+             (!('cashbackEarned' in data) || (data.cashbackEarned is number && data.cashbackEarned >= 0 &&
+               (('cashbackPercent' in listingDoc && data.cashbackEarned <= data.subtotal * (listingDoc.cashbackPercent / 100.0) + 0.01) ||
+                (!('cashbackPercent' in listingDoc) && data.cashbackEarned <= data.subtotal * 0.25 + 0.01))));
+    }
+
+    function isValidPlatformOrder(data, orderId) {
+      return data.keys().hasOnly(['id', 'listingId', 'listingName', 'providerOwnerId', 'customerId', 'customerName', 'customerPhone', 'address', 'fulfillmentType', 'orderCategory', 'notes', 'items', 'subtotal', 'deliveryFee', 'cashbackUsed', 'cashbackEarned', 'total', 'status', 'createdAt', 'updatedAt']) &&
+             (!('id' in data) || (data.id is string && data.id == orderId)) &&
              data.listingId is string && isValidId(data.listingId) &&
-             exists(/databases/$(database)/documents/listings/$(data.listingId)) &&
-             ((get(/databases/$(database)/documents/listings/$(data.listingId)).data.get('ownerUserId', '') == '' && (!('providerOwnerId' in data) || data.providerOwnerId == '')) ||
-              (get(/databases/$(database)/documents/listings/$(data.listingId)).data.get('ownerUserId', '') != '' &&
-               data.get('providerOwnerId', '') == get(/databases/$(database)/documents/listings/$(data.listingId)).data.get('ownerUserId', ''))) &&
              data.listingName is string && data.listingName.size() <= 150 &&
              data.customerName is string && data.customerName.size() <= 120 &&
              data.customerPhone is string && data.customerPhone.size() <= 30 &&
              data.address is string && data.address.size() <= 300 &&
+             (!('fulfillmentType' in data) || data.fulfillmentType in ['delivery', 'pickup']) &&
+             (!('orderCategory' in data) || data.orderCategory in ['food', 'shop', 'pharmacy', 'service']) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
              data.customerId is string && data.customerId == request.auth.uid &&
-             data.items is list && data.items.size() >= 1 && data.items.size() <= 100 &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
+             isValidOrderItem(data.items[0]) &&
              data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 10000000 &&
              (!('deliveryFee' in data) || (data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 100000)) &&
-             (!('cashbackUsed' in data) || (data.cashbackUsed is number && data.cashbackUsed >= 0 && data.cashbackUsed <= data.subtotal)) &&
-             (!('cashbackEarned' in data) || (data.cashbackEarned is number && data.cashbackEarned >= 0 && data.cashbackEarned <= data.subtotal * (get(/databases/$(database)/documents/listings/$(data.listingId)).data.get('cashbackPercent', 0) / 100.0))) &&
+             (!('cashbackUsed' in data) || (data.cashbackUsed is number && data.cashbackUsed >= 0 && data.cashbackUsed <= data.subtotal * 0.25 + 0.01)) &&
              data.total is number && data.total >= 0 && data.total <= 10000000 &&
-             data.total == data.subtotal + data.get('deliveryFee', 0) - data.get('cashbackUsed', 0) &&
+             math.abs(data.total - (data.subtotal + data.get('deliveryFee', 0) - data.get('cashbackUsed', 0))) <= 0.01 &&
              data.createdAt is string && data.createdAt.size() <= 40 &&
              data.updatedAt is string && data.updatedAt.size() <= 40 &&
-             data.status in ['new', 'accepted', 'preparing', 'on_the_way', 'completed', 'cancelled'];
+             data.status in ['new', 'accepted', 'preparing', 'on_the_way', 'completed', 'cancelled'] &&
+             exists(/databases/$(database)/documents/listings/$(data.listingId)) &&
+             isValidPlatformOrderWithListing(data, orderId, get(/databases/$(database)/documents/listings/$(data.listingId)).data);
     }
 
-    function isValidDoctorBooking(data) {
-      return data.keys().hasOnly(['id', 'doctorListingId', 'doctorName', 'doctorOwnerId', 'patientId', 'patientName', 'patientPhone', 'date', 'timeSlot', 'notes', 'queueNumber', 'status', 'createdAt']) &&
-             (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+    function isValidDoctorBookingWithListing(data, listingDoc) {
+      return listingDoc.get('status', 'active') == 'active' &&
+             ((listingDoc.get('ownerUserId', '') == '' && (!('doctorOwnerId' in data) || data.doctorOwnerId == '')) ||
+              (listingDoc.get('ownerUserId', '') != '' &&
+               data.get('doctorOwnerId', '') == listingDoc.get('ownerUserId', '')));
+    }
+
+    function isValidDoctorBooking(data, bookingId) {
+      return data.keys().hasOnly(['id', 'doctorListingId', 'doctorName', 'doctorOwnerId', 'patientId', 'bookingCategory', 'visitType', 'serviceDetails', 'address', 'patientName', 'patientPhone', 'date', 'timeSlot', 'notes', 'queueNumber', 'status', 'createdAt']) &&
+             (!('id' in data) || (data.id is string && data.id == bookingId)) &&
              data.doctorListingId is string && isValidId(data.doctorListingId) &&
-             exists(/databases/$(database)/documents/listings/$(data.doctorListingId)) &&
-             ((get(/databases/$(database)/documents/listings/$(data.doctorListingId)).data.get('ownerUserId', '') == '' && (!('doctorOwnerId' in data) || data.doctorOwnerId == '')) ||
-              (get(/databases/$(database)/documents/listings/$(data.doctorListingId)).data.get('ownerUserId', '') != '' &&
-               data.get('doctorOwnerId', '') == get(/databases/$(database)/documents/listings/$(data.doctorListingId)).data.get('ownerUserId', ''))) &&
              (!('doctorName' in data) || (data.doctorName is string && data.doctorName.size() <= 150)) &&
+             (!('bookingCategory' in data) || data.bookingCategory in ['doctor', 'lab', 'teacher', 'lawyer', 'craftsman', 'service']) &&
+             (!('visitType' in data) || (data.visitType is string && data.visitType.size() <= 60)) &&
+             (!('serviceDetails' in data) || (data.serviceDetails is string && data.serviceDetails.size() <= 400)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 250)) &&
              data.patientName is string && data.patientName.size() <= 120 &&
              data.patientPhone is string && data.patientPhone.size() <= 30 &&
              data.date is string && data.date.size() <= 30 &&
-             (!('timeSlot' in data) || (data.timeSlot is string && data.timeSlot.size() <= 40)) &&
+             (!('timeSlot' in data) || (data.timeSlot is string && data.timeSlot.size() <= 50)) &&
              (!('queueNumber' in data) || (data.queueNumber is number && data.queueNumber >= 1 && data.queueNumber <= 1000)) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
              data.patientId is string && data.patientId == request.auth.uid &&
              data.createdAt is string && data.createdAt.size() <= 40 &&
-             data.status in ['waiting', 'confirmed', 'in_consultation', 'completed', 'cancelled'];
+             data.status in ['waiting', 'confirmed', 'in_consultation', 'completed', 'cancelled'] &&
+             exists(/databases/$(database)/documents/listings/$(data.doctorListingId)) &&
+             isValidDoctorBookingWithListing(data, get(/databases/$(database)/documents/listings/$(data.doctorListingId)).data);
+    }
+
+    function isValidStoreProductWithListing(data, listingDoc) {
+      return !('cashbackPercent' in data) || (data.cashbackPercent is number && data.cashbackPercent >= 0 &&
+             (('cashbackPercent' in listingDoc && data.cashbackPercent <= listingDoc.cashbackPercent) ||
+              (!('cashbackPercent' in listingDoc) && data.cashbackPercent <= 25)));
+    }
+
+    function isValidStoreProduct(data, productId) {
+      return data.keys().hasOnly(['id', 'listingId', 'listingName', 'name', 'price', 'stock', 'lowStockThreshold', 'barcode', 'category', 'imageUrl', 'cashbackPercent']) &&
+             (!('id' in data) || (data.id is string && data.id == productId)) &&
+             data.listingId is string && isValidId(data.listingId) &&
+             data.listingName is string && data.listingName.size() >= 1 && data.listingName.size() <= 150 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+             data.price is number && data.price >= 0 && data.price <= 10000000 &&
+             data.stock is number && data.stock >= 0 && data.stock <= 1000000 &&
+             (!('lowStockThreshold' in data) || (data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 100000)) &&
+             (!('barcode' in data) || (data.barcode is string && data.barcode.size() <= 80)) &&
+             (!('category' in data) || (data.category is string && data.category.size() <= 80)) &&
+             (!('imageUrl' in data) || isValidSafeUrl(data.imageUrl, 500)) &&
+             exists(/databases/$(database)/documents/listings/$(data.listingId)) &&
+             isValidStoreProductWithListing(data, get(/databases/$(database)/documents/listings/$(data.listingId)).data);
     }
 
     function isValidChatThread(data) {
@@ -1301,7 +1355,7 @@ service cloud.firestore {
       allow delete: if isSignedIn() && request.auth.uid == userId && docId == 'state';
     }
 
-    // Multi-store orders (restricted to customer, approved provider owner, or admin; strict state machine)
+    // Multi-store orders (restricted to customer, approved provider owner, or admin; forward-only state machine)
     match /platform_orders/{orderId} {
       allow get: if isAdmin() || (
         isSignedIn() && resource != null && (
@@ -1315,7 +1369,7 @@ service cloud.firestore {
           resource.data.providerOwnerId == request.auth.uid
         )
       );
-      allow create: if isSignedIn() && isValidId(orderId) && isValidPlatformOrder(incoming()) && incoming().status == 'new';
+      allow create: if isSignedIn() && isValidId(orderId) && isValidPlatformOrder(incoming(), orderId) && incoming().status == 'new';
       allow update: if isValidId(orderId) && (
         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
          incoming().status in ['new', 'accepted', 'preparing', 'on_the_way', 'completed', 'cancelled'] &&
@@ -1327,15 +1381,18 @@ service cloud.firestore {
          incoming().updatedAt is string && incoming().updatedAt.size() <= 40) ||
         (isSignedIn() && hasAccessGrant(request.auth.uid, 'provider_portal') &&
          existing().get('providerOwnerId', '') == request.auth.uid &&
-         existing().get('status', '') in ['new', 'accepted', 'preparing', 'on_the_way'] &&
          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
-         incoming().status in ['accepted', 'preparing', 'on_the_way', 'completed', 'cancelled'] &&
-         incoming().updatedAt is string && incoming().updatedAt.size() <= 40)
+         incoming().updatedAt is string && incoming().updatedAt.size() <= 40 && (
+           (existing().get('status', '') == 'new' && incoming().status in ['accepted', 'cancelled']) ||
+           (existing().get('status', '') == 'accepted' && incoming().status in ['preparing', 'on_the_way', 'completed', 'cancelled']) ||
+           (existing().get('status', '') == 'preparing' && incoming().status in ['on_the_way', 'completed', 'cancelled']) ||
+           (existing().get('status', '') == 'on_the_way' && incoming().status in ['completed', 'cancelled'])
+         ))
       );
       allow delete: if isAdmin() && isValidId(orderId);
     }
 
-    // Doctor bookings (strictly private medical schedule: patient, approved doctor owner, or admin; strict state machine)
+    // Doctor & Service bookings (strictly private schedule: patient/client, approved provider owner, or admin; forward-only state machine)
     match /doctor_bookings/{bookingId} {
       allow get: if isAdmin() || (
         isSignedIn() && resource != null && (
@@ -1349,7 +1406,7 @@ service cloud.firestore {
           resource.data.doctorOwnerId == request.auth.uid
         )
       );
-      allow create: if isSignedIn() && isValidId(bookingId) && isValidDoctorBooking(incoming()) && incoming().status == 'waiting';
+      allow create: if isSignedIn() && isValidId(bookingId) && isValidDoctorBooking(incoming(), bookingId) && incoming().status == 'waiting';
       allow update: if isValidId(bookingId) && (
         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
          incoming().status in ['waiting', 'confirmed', 'in_consultation', 'completed', 'cancelled']) ||
@@ -1359,11 +1416,35 @@ service cloud.firestore {
          incoming().status == 'cancelled') ||
         (isSignedIn() && hasAccessGrant(request.auth.uid, 'provider_portal') &&
          existing().get('doctorOwnerId', '') == request.auth.uid &&
-         existing().get('status', '') in ['waiting', 'confirmed', 'in_consultation'] &&
-         incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
-         incoming().status in ['confirmed', 'in_consultation', 'completed', 'cancelled'])
+         incoming().diff(existing()).affectedKeys().hasOnly(['status']) && (
+           (existing().get('status', '') == 'waiting' && incoming().status in ['confirmed', 'cancelled']) ||
+           (existing().get('status', '') == 'confirmed' && incoming().status in ['in_consultation', 'completed', 'cancelled']) ||
+           (existing().get('status', '') == 'in_consultation' && incoming().status in ['completed', 'cancelled'])
+         ))
       );
       allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // Public Store & Restaurant Menus/Products (read-only for customers; writes strictly restricted to verified listing owner or admin)
+    match /store_products/{productId} {
+      allow read: if true;
+      allow create: if isValidId(productId) && isValidStoreProduct(incoming(), productId) && (
+        isAdmin() ||
+        (isSignedIn() && hasAccessGrant(request.auth.uid, 'provider_portal') &&
+         get(/databases/$(database)/documents/listings/$(incoming().listingId)).data.get('ownerUserId', '') == request.auth.uid)
+      );
+      allow update: if isValidId(productId) && isValidStoreProduct(incoming(), productId) &&
+        !incoming().diff(existing()).affectedKeys().hasAny(['id', 'listingId']) && (
+        isAdmin() ||
+        (isSignedIn() && hasAccessGrant(request.auth.uid, 'provider_portal') &&
+         get(/databases/$(database)/documents/listings/$(existing().listingId)).data.get('ownerUserId', '') == request.auth.uid)
+      );
+      allow delete: if isValidId(productId) && (
+        isAdmin() ||
+        (isSignedIn() && hasAccessGrant(request.auth.uid, 'provider_portal') &&
+         exists(/databases/$(database)/documents/listings/$(existing().listingId)) &&
+         get(/databases/$(database)/documents/listings/$(existing().listingId)).data.get('ownerUserId', '') == request.auth.uid)
+      );
     }
 
     // Private direct chats (strictly participant-scoped + null-safe get + prefix-bound create)

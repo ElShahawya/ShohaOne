@@ -153,6 +153,105 @@ export async function syncUserOrderOrBooking(
   }
 }
 
+export async function updateOrderOrBookingStatus(
+  collectionName: 'platform_orders' | 'doctor_bookings',
+  docId: string,
+  status: string
+): Promise<boolean> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return false;
+  try {
+    const patch: Record<string, unknown> =
+      collectionName === 'platform_orders'
+        ? { status, updatedAt: new Date().toISOString() }
+        : { status };
+    await updateDoc(doc(db, collectionName, docId), patch);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchUserOrdersAndBookings<
+  TOrder extends { id: string; createdAt?: string },
+  TBooking extends { id: string; createdAt?: string }
+>(): Promise<{ orders: TOrder[] | null; bookings: TBooking[] | null }> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return { orders: null, bookings: null };
+
+  const mergeById = <T extends { id: string; createdAt?: string }>(lists: T[][]): T[] => {
+    const map = new Map<string, T>();
+    for (const list of lists) {
+      for (const item of list) {
+        if (item?.id) map.set(item.id, item);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  };
+
+  let orders: TOrder[] | null = null;
+  try {
+    const [asCustomer, asProvider] = await Promise.all([
+      getDocs(query(collection(db, 'platform_orders'), where('customerId', '==', uid), limit(60))).catch(() => null),
+      getDocs(query(collection(db, 'platform_orders'), where('providerOwnerId', '==', uid), limit(60))).catch(() => null)
+    ]);
+    const lists: TOrder[][] = [];
+    if (asCustomer) lists.push(asCustomer.docs.map(d => ({ ...(d.data() as TOrder), id: d.id })));
+    if (asProvider) lists.push(asProvider.docs.map(d => ({ ...(d.data() as TOrder), id: d.id })));
+    if (lists.length > 0) orders = mergeById(lists);
+  } catch {
+    orders = null;
+  }
+
+  let bookings: TBooking[] | null = null;
+  try {
+    const [asPatient, asDoctor] = await Promise.all([
+      getDocs(query(collection(db, 'doctor_bookings'), where('patientId', '==', uid), limit(60))).catch(() => null),
+      getDocs(query(collection(db, 'doctor_bookings'), where('doctorOwnerId', '==', uid), limit(60))).catch(() => null)
+    ]);
+    const lists: TBooking[][] = [];
+    if (asPatient) lists.push(asPatient.docs.map(d => ({ ...(d.data() as TBooking), id: d.id })));
+    if (asDoctor) lists.push(asDoctor.docs.map(d => ({ ...(d.data() as TBooking), id: d.id })));
+    if (lists.length > 0) bookings = mergeById(lists);
+  } catch {
+    bookings = null;
+  }
+
+  return { orders, bookings };
+}
+
+export async function fetchPublicStoreProducts<T extends { id: string }>(maxItems = 200): Promise<T[] | null> {
+  if (!canUseFirestore()) return null;
+  try {
+    const snap = await getDocs(query(collection(db, 'store_products'), limit(maxItems)));
+    return snap.docs.map(d => ({ ...(d.data() as T), id: d.id }));
+  } catch {
+    return null;
+  }
+}
+
+export async function syncStoreProductDoc(docId: string, data: Record<string, unknown>): Promise<boolean> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return false;
+  try {
+    await setDoc(doc(db, 'store_products', docId), stripUndefined(data), { merge: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteStoreProductDoc(docId: string): Promise<boolean> {
+  const uid = currentUid();
+  if (!canUseFirestore() || !uid) return false;
+  try {
+    await deleteDoc(doc(db, 'store_products', docId));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export interface PrivateHubState {
   walletEntries?: unknown[];
   monthlyBudget?: number;

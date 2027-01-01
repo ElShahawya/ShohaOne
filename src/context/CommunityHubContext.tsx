@@ -10,6 +10,11 @@ import {
   updatePublicDoc,
   deletePublicDoc,
   syncUserOrderOrBooking,
+  updateOrderOrBookingStatus,
+  fetchUserOrdersAndBookings,
+  fetchPublicStoreProducts,
+  syncStoreProductDoc,
+  deleteStoreProductDoc,
   loadPrivateHubState,
   savePrivateHubState
 } from '../lib/communityCloudSync';
@@ -123,9 +128,13 @@ export interface PlatformOrder {
   id: string;
   listingId: string;
   listingName: string;
+  providerOwnerId?: string;
+  customerId?: string;
   customerName: string;
   customerPhone: string;
   address: string;
+  fulfillmentType?: 'delivery' | 'pickup';
+  orderCategory?: 'food' | 'shop' | 'pharmacy' | 'service';
   notes?: string;
   items: { productId: string; name: string; price: number; quantity: number }[];
   subtotal: number;
@@ -158,13 +167,19 @@ export interface WalletEntry {
   date: string;
 }
 
-// ── Doctors Bookings & Prescriptions ─────────────────────────────────
+// ── Doctors & Services Bookings & Prescriptions ──────────────────────
 export type BookingStatus = 'waiting' | 'confirmed' | 'in_consultation' | 'completed' | 'cancelled';
 
 export interface DoctorBooking {
   id: string;
   doctorListingId: string;
   doctorName: string;
+  doctorOwnerId?: string;
+  patientId?: string;
+  bookingCategory?: 'doctor' | 'lab' | 'teacher' | 'lawyer' | 'craftsman' | 'service';
+  visitType?: string;
+  serviceDetails?: string;
+  address?: string;
   patientName: string;
   patientPhone: string;
   date: string;
@@ -331,9 +346,30 @@ interface CommunityHubContextType {
   removeFromCart: (productId: string) => void;
   clearCart: () => void;
   orders: PlatformOrder[];
-  checkoutCart: (customer: { name: string; phone: string; address: string; notes?: string; redeemCashback?: boolean }) => PlatformOrder[];
+  checkoutCart: (customer: {
+    name: string;
+    phone: string;
+    address: string;
+    notes?: string;
+    redeemCashback?: boolean;
+    fulfillmentType?: 'delivery' | 'pickup';
+    providerOwnerMap?: Record<string, string>;
+  }) => PlatformOrder[];
+  createDirectOrder: (input: {
+    listingId: string;
+    listingName: string;
+    providerOwnerId?: string;
+    orderCategory?: PlatformOrder['orderCategory'];
+    fulfillmentType?: 'delivery' | 'pickup';
+    customerName: string;
+    customerPhone: string;
+    address: string;
+    notes?: string;
+    items: { productId: string; name: string; price: number; quantity: number; cashbackPercent?: number }[];
+  }) => PlatformOrder | null;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   reorderOrder: (orderId: string) => void;
+  refreshOrdersAndBookings: () => Promise<void>;
   cashbackBalances: CashbackBalance[];
 
   // Personal Budget Wallet
@@ -343,7 +379,7 @@ interface CommunityHubContextType {
   addWalletEntry: (entry: Omit<WalletEntry, 'id'>) => void;
   deleteWalletEntry: (id: string) => void;
 
-  // Doctors & Pharmacies
+  // Doctors & Services Bookings + Pharmacies
   doctorBookings: DoctorBooking[];
   createDoctorBooking: (booking: Omit<DoctorBooking, 'id' | 'queueNumber' | 'status' | 'createdAt'>) => DoctorBooking;
   updateBookingStatus: (bookingId: string, status: BookingStatus) => void;
@@ -393,7 +429,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
     ...readCache<Partial<UserPreferences>>('shaha_user_prefs_v1', {})
   }));
 
-  // Hydrate public community collections & private user hub from Firestore when available
+  // Hydrate public community collections, live store menus, & private user orders/bookings from Firestore
   useEffect(() => {
     let cancelled = false;
     const mergeById = <T extends { id: string }>(local: T[], remote: T[] | null): T[] => {
@@ -406,12 +442,39 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return Array.from(map.values());
     };
 
+    const hydrateOrdersAndBookings = async () => {
+      const { orders: remoteOrders, bookings: remoteBookings } = await fetchUserOrdersAndBookings<
+        PlatformOrder,
+        DoctorBooking
+      >();
+      if (cancelled) return;
+      if (remoteOrders && remoteOrders.length > 0) {
+        setOrders(prev => {
+          const merged = mergeById(prev, remoteOrders).sort((a, b) =>
+            (b.createdAt || '').localeCompare(a.createdAt || '')
+          );
+          scheduleCacheWrite('shaha_orders_v1', merged);
+          return merged;
+        });
+      }
+      if (remoteBookings && remoteBookings.length > 0) {
+        setDoctorBookings(prev => {
+          const merged = mergeById(prev, remoteBookings).sort((a, b) =>
+            (b.createdAt || '').localeCompare(a.createdAt || '')
+          );
+          scheduleCacheWrite('shaha_bookings_v1', merged);
+          return merged;
+        });
+      }
+    };
+
     const hydrateFromCloud = async () => {
-      const [remoteQ, remoteMkt, remoteRe, remoteJobs, privateState] = await Promise.all([
+      const [remoteQ, remoteMkt, remoteRe, remoteJobs, remoteProducts, privateState] = await Promise.all([
         fetchPublicCollection<VillageQuestion>('village_questions'),
         fetchPublicCollection<MarketplaceItem>('marketplace_items'),
         fetchPublicCollection<RealEstateListing>('real_estate_listings'),
         fetchPublicCollection<JobPost>('job_posts'),
+        fetchPublicStoreProducts<StoreProduct>(),
         loadPrivateHubState()
       ]);
       if (cancelled) return;
@@ -420,6 +483,13 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (remoteMkt) setMarketplaceItems(prev => mergeById(prev, remoteMkt));
       if (remoteRe) setRealEstateListings(prev => mergeById(prev, remoteRe));
       if (remoteJobs) setJobPosts(prev => mergeById(prev, remoteJobs));
+      if (remoteProducts) {
+        setStoreProducts(prev => {
+          const merged = mergeById(prev, remoteProducts);
+          scheduleCacheWrite('shaha_store_products_v1', merged);
+          return merged;
+        });
+      }
 
       if (privateState) {
         if (Array.isArray(privateState.walletEntries) && privateState.walletEntries.length > 0) {
@@ -442,14 +512,17 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
           }
         }
       }
+
+      await hydrateOrdersAndBookings();
     };
 
     hydrateFromCloud().catch(() => {});
 
-    // Re-sync private hub favorites when user signs in mid-session (preserving guest favorites!)
+    // Re-sync private hub favorites + orders + bookings when user signs in mid-session
     const unsubAuth = auth
       ? onAuthStateChanged(auth, user => {
           if (!user || cancelled) return;
+          void hydrateOrdersAndBookings();
           loadPrivateHubState()
             .then(remoteState => {
               if (cancelled) return;
@@ -746,16 +819,17 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (rJ) setJobPosts(prev => mergeById(prev, rJ));
   }, []);
 
-  // Store Products
+  // Store Products (local cache + public Firestore menu sync)
   const saveStoreProduct = useCallback((prod: Omit<StoreProduct, 'id'> & { id?: string }) => {
+    const id = prod.id || `prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const entry: StoreProduct = { ...prod, id };
     setStoreProducts(prev => {
-      const id = prod.id || `prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const entry: StoreProduct = { ...prod, id };
       const exists = prev.some(p => p.id === id);
       const next = exists ? prev.map(p => (p.id === id ? entry : p)) : [entry, ...prev];
       scheduleCacheWrite('shaha_store_products_v1', next);
       return next;
     });
+    void syncStoreProductDoc(id, entry as unknown as Record<string, unknown>);
   }, []);
 
   const deleteStoreProduct = useCallback((id: string) => {
@@ -764,6 +838,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       scheduleCacheWrite('shaha_store_products_v1', next);
       return next;
     });
+    void deleteStoreProductDoc(id);
   }, []);
 
   // Cart
@@ -799,9 +874,17 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
     scheduleCacheWrite('shaha_cart_v1', []);
   }, []);
 
-  // Multi-store Checkout (groups items by store/listing, calculates exact cashback math)
+  // Multi-store Checkout (groups items by store/listing, calculates exact cashback math, attaches providerOwnerId)
   const checkoutCart = useCallback(
-    (customer: { name: string; phone: string; address: string; notes?: string; redeemCashback?: boolean }): PlatformOrder[] => {
+    (customer: {
+      name: string;
+      phone: string;
+      address: string;
+      notes?: string;
+      redeemCashback?: boolean;
+      fulfillmentType?: 'delivery' | 'pickup';
+      providerOwnerMap?: Record<string, string>;
+    }): PlatformOrder[] => {
       const grouped = new Map<string, CartItem[]>();
       for (const item of cart) {
         const list = grouped.get(item.listingId) || [];
@@ -810,34 +893,43 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
 
       const now = new Date().toISOString();
+      const uid = auth?.currentUser?.uid;
       const createdOrders: PlatformOrder[] = [];
       const updatedCashback = [...cashbackBalances];
 
       grouped.forEach((items, listingId) => {
         const listingName = items[0].listingName;
-        const subtotal = items.reduce((sum, it) => sum + it.price * it.quantity, 0);
+        const subtotal = Math.round(items.reduce((sum, it) => sum + it.price * it.quantity, 0) * 100) / 100;
         const deliveryFee = 0; // Determined directly between customer and provider; zero platform commission
 
-        // Redeem cashback ONLY from the same provider
+        // Redeem cashback ONLY from the same provider (capped at 25% per order, verified directly by merchant)
         let cashbackUsed = 0;
         const cbIdx = updatedCashback.findIndex(c => c.listingId === listingId);
         if (customer.redeemCashback && cbIdx >= 0 && updatedCashback[cbIdx].available > 0) {
-          cashbackUsed = Math.min(updatedCashback[cbIdx].available, subtotal);
+          const maxRedeem = Math.round(subtotal * 0.25 * 100) / 100;
+          cashbackUsed = Math.round(Math.min(updatedCashback[cbIdx].available, maxRedeem) * 100) / 100;
         }
 
-        // Exact mathematical cashback: e.g. 100 EGP * 5% = 5 EGP, 700 EGP * 5% = 35 EGP
-        const cashbackEarned = Math.round(
-          items.reduce((sum, it) => sum + (it.price * it.quantity * (it.cashbackPercent || 0)) / 100, 0) * 100
-        ) / 100;
+        // Exact mathematical cashback: e.g. 100 EGP * 5% = 5 EGP, 700 EGP * 5% = 35 EGP (capped at 25% policy max)
+        const rawEarned =
+          Math.round(
+            items.reduce((sum, it) => sum + (it.price * it.quantity * Math.min(25, it.cashbackPercent || 0)) / 100, 0) *
+              100
+          ) / 100;
+        const cashbackEarned = Math.min(rawEarned, Math.round(subtotal * 0.25 * 100) / 100);
 
         const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        const providerOwnerId = customer.providerOwnerMap?.[listingId] || undefined;
         const order: PlatformOrder = {
           id: orderId,
           listingId,
           listingName,
+          providerOwnerId,
+          customerId: uid,
           customerName: customer.name,
           customerPhone: customer.phone,
           address: customer.address,
+          fulfillmentType: customer.fulfillmentType || 'delivery',
           notes: customer.notes,
           items: items.map(it => ({
             productId: it.productId,
@@ -911,12 +1003,124 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
     [cart, cashbackBalances, clearCart, pushNotification]
   );
 
+  // Direct Single-Store / Restaurant / Pharmacy In-App Order
+  const createDirectOrder = useCallback(
+    (input: {
+      listingId: string;
+      listingName: string;
+      providerOwnerId?: string;
+      orderCategory?: PlatformOrder['orderCategory'];
+      fulfillmentType?: 'delivery' | 'pickup';
+      customerName: string;
+      customerPhone: string;
+      address: string;
+      notes?: string;
+      items: { productId: string; name: string; price: number; quantity: number; cashbackPercent?: number }[];
+    }): PlatformOrder | null => {
+      const validItems = input.items.filter(it => it.name.trim() && it.quantity > 0);
+      if (validItems.length === 0) return null;
+
+      const now = new Date().toISOString();
+      const uid = auth?.currentUser?.uid;
+      const subtotal = Math.round(validItems.reduce((sum, it) => sum + Math.max(0, it.price) * it.quantity, 0) * 100) / 100;
+      const rawEarned =
+        Math.round(
+          validItems.reduce(
+            (sum, it) => sum + (Math.max(0, it.price) * it.quantity * Math.min(25, it.cashbackPercent || 0)) / 100,
+            0
+          ) * 100
+        ) / 100;
+      const cashbackEarned = Math.min(rawEarned, Math.round(subtotal * 0.25 * 100) / 100);
+
+      const order: PlatformOrder = {
+        id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        listingId: input.listingId,
+        listingName: input.listingName,
+        providerOwnerId: input.providerOwnerId || undefined,
+        customerId: uid,
+        customerName: input.customerName.trim(),
+        customerPhone: input.customerPhone.trim(),
+        address: input.address.trim(),
+        fulfillmentType: input.fulfillmentType || 'delivery',
+        orderCategory: input.orderCategory,
+        notes: input.notes?.trim() || undefined,
+        items: validItems.map(it => ({
+          productId: it.productId,
+          name: it.name.trim(),
+          price: Math.max(0, Number(it.price) || 0),
+          quantity: Math.max(1, Math.round(it.quantity))
+        })),
+        subtotal,
+        deliveryFee: 0,
+        cashbackUsed: 0,
+        cashbackEarned,
+        total: subtotal,
+        status: 'new',
+        createdAt: now,
+        updatedAt: now
+      };
+
+      setOrders(prev => {
+        const next = [order, ...prev];
+        scheduleCacheWrite('shaha_orders_v1', next);
+        return next;
+      });
+      void syncUserOrderOrBooking('platform_orders', order.id, order as unknown as Record<string, unknown>, 'customerId');
+      pushNotification({
+        title: `تم إرسال طلبك إلى ${order.listingName}`,
+        body: `عدد الأصناف: ${order.items.reduce((s, i) => s + i.quantity, 0)}${order.total > 0 ? ` · الإجمالي: ${order.total.toLocaleString()} ج.م` : ''}`,
+        category: 'orders'
+      });
+      return order;
+    },
+    [pushNotification]
+  );
+
   const updateOrderStatus = useCallback((orderId: string, status: OrderStatus) => {
     setOrders(prev => {
       const next = prev.map(o => (o.id === orderId ? { ...o, status, updatedAt: new Date().toISOString() } : o));
       scheduleCacheWrite('shaha_orders_v1', next);
       return next;
     });
+    void updateOrderOrBookingStatus('platform_orders', orderId, status);
+  }, []);
+
+  const refreshOrdersAndBookings = useCallback(async () => {
+    const mergeById = <T extends { id: string; createdAt?: string }>(local: T[], remote: T[] | null): T[] => {
+      if (!remote || remote.length === 0) return local;
+      const map = new Map<string, T>();
+      remote.forEach(item => map.set(item.id, item));
+      local.forEach(item => {
+        if (!map.has(item.id)) map.set(item.id, item);
+      });
+      return Array.from(map.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    };
+
+    const [{ orders: remoteOrders, bookings: remoteBookings }, remoteProducts] = await Promise.all([
+      fetchUserOrdersAndBookings<PlatformOrder, DoctorBooking>(),
+      fetchPublicStoreProducts<StoreProduct>()
+    ]);
+    if (remoteOrders) {
+      setOrders(prev => {
+        const merged = mergeById(prev, remoteOrders);
+        scheduleCacheWrite('shaha_orders_v1', merged);
+        return merged;
+      });
+    }
+    if (remoteBookings) {
+      setDoctorBookings(prev => {
+        const merged = mergeById(prev, remoteBookings);
+        scheduleCacheWrite('shaha_bookings_v1', merged);
+        return merged;
+      });
+    }
+    if (remoteProducts) {
+      setStoreProducts(prev => {
+        const merged = mergeById(prev, remoteProducts);
+        scheduleCacheWrite('shaha_store_products_v1', merged);
+        return merged;
+      });
+    }
   }, []);
 
   const reorderOrder = useCallback((orderId: string) => {
@@ -962,15 +1166,17 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
     });
   }, []);
 
-  // Doctor Bookings
+  // Doctor & Service Bookings (with Firestore cloud sync + providerOwnerId linking)
   const createDoctorBooking = useCallback(
     (booking: Omit<DoctorBooking, 'id' | 'queueNumber' | 'status' | 'createdAt'>): DoctorBooking => {
       const sameDayCount = doctorBookings.filter(
         b => b.doctorListingId === booking.doctorListingId && b.date === booking.date && b.status !== 'cancelled'
       ).length;
+      const uid = auth?.currentUser?.uid;
       const entry: DoctorBooking = {
         ...booking,
         id: `bk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        patientId: uid,
         queueNumber: sameDayCount + 1,
         status: 'waiting',
         createdAt: new Date().toISOString()
@@ -980,6 +1186,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
         scheduleCacheWrite('shaha_bookings_v1', next);
         return next;
       });
+      void syncUserOrderOrBooking('doctor_bookings', entry.id, entry as unknown as Record<string, unknown>, 'patientId');
       pushNotification({
         title: `تأكيد حجزك لدى ${booking.doctorName}`,
         body: `رقم الدور: #${entry.queueNumber} — بتاريخ ${booking.date} (${booking.timeSlot})`,
@@ -996,6 +1203,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       scheduleCacheWrite('shaha_bookings_v1', next);
       return next;
     });
+    void updateOrderOrBookingStatus('doctor_bookings', bookingId, status);
   }, []);
 
   const sendPrescription = useCallback((rx: Omit<PrescriptionRecord, 'id' | 'status' | 'createdAt'>) => {
@@ -1158,8 +1366,10 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
         clearCart,
         orders,
         checkoutCart,
+        createDirectOrder,
         updateOrderStatus,
         reorderOrder,
+        refreshOrdersAndBookings,
         cashbackBalances,
         walletEntries,
         monthlyBudget,
