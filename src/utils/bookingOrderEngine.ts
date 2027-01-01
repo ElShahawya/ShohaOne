@@ -46,12 +46,26 @@ const DEFAULT_SERVICE_SLOTS = [
 
 /**
  * Resolves the exact native booking/ordering flow for any listing category in SHAHA ONE.
+ * Respects owner's profileConfig.bookingModeOverride and customCtaLabel when set.
  */
-export function resolveListingBookingProfile(listing: Pick<Listing, 'categoryId' | 'name' | 'titleOrSpecialty'>): ListingBookingProfile {
+export function resolveListingBookingProfile(
+  listing: Pick<Listing, 'categoryId' | 'name' | 'titleOrSpecialty' | 'profileConfig'>
+): ListingBookingProfile {
+  const override = listing.profileConfig?.bookingModeOverride;
+  const customCta = listing.profileConfig?.customCtaLabel?.trim();
   const cat = (listing.categoryId || '').toLowerCase();
 
-  if (cat === 'doctors') {
-    return {
+  const applyCustom = (base: ListingBookingProfile): ListingBookingProfile =>
+    customCta
+      ? {
+          ...base,
+          primaryCtaAr: customCta,
+          shortCtaAr: customCta.length > 16 ? customCta.slice(0, 15) + '…' : customCta
+        }
+      : base;
+
+  if (override === 'doctor_appointment' || (!override || override === 'auto') && cat === 'doctors') {
+    return applyCustom({
       mode: 'doctor_appointment',
       primaryCtaAr: 'احجز موعد كشف الآن',
       shortCtaAr: 'احجز كشف',
@@ -65,11 +79,11 @@ export function resolveListingBookingProfile(listing: Pick<Listing, 'categoryId'
       defaultTimeSlots: DEFAULT_MEDICAL_SLOTS,
       serviceInputLabelAr: 'ملاحظة طبية مختصرة (اختياري)',
       serviceInputPlaceholderAr: 'مثال: متابعة ضغط، كشف أطفال، أشعة سابقة...'
-    };
+    });
   }
 
-  if (cat === 'laboratories' || cat === 'labs') {
-    return {
+  if (override === 'lab_booking' || (!override || override === 'auto') && (cat === 'laboratories' || cat === 'labs')) {
+    return applyCustom({
       mode: 'lab_booking',
       primaryCtaAr: 'احجز تحليل أو سحب منزلي',
       shortCtaAr: 'حجز تحليل',
@@ -83,11 +97,11 @@ export function resolveListingBookingProfile(listing: Pick<Listing, 'categoryId'
       defaultTimeSlots: DEFAULT_MEDICAL_SLOTS,
       serviceInputLabelAr: 'التحاليل المطلوبة *',
       serviceInputPlaceholderAr: 'مثال: صورة دم كاملة CBC، سكر صائم، وظائف كبد...'
-    };
+    });
   }
 
-  if (cat === 'restaurants') {
-    return {
+  if (override === 'food_order' || (!override || override === 'auto') && cat === 'restaurants') {
+    return applyCustom({
       mode: 'food_order',
       primaryCtaAr: 'اطلب الآن من المطعم',
       shortCtaAr: 'اطلب أكل',
@@ -98,11 +112,11 @@ export function resolveListingBookingProfile(listing: Pick<Listing, 'categoryId'
       supportsCustomOrder: true,
       supportsFulfillmentToggle: true,
       serviceInputPlaceholderAr: 'مثال: 2 ساندويتش شاورما سوري + 1 بطاطس كبير...'
-    };
+    });
   }
 
-  if (cat === 'pharmacies') {
-    return {
+  if (override === 'pharmacy_order' || (!override || override === 'auto') && cat === 'pharmacies') {
+    return applyCustom({
       mode: 'pharmacy_order',
       primaryCtaAr: 'اطلب دواء أو مستلزمات',
       shortCtaAr: 'طلب دواء',
@@ -113,11 +127,15 @@ export function resolveListingBookingProfile(listing: Pick<Listing, 'categoryId'
       supportsCustomOrder: true,
       supportsFulfillmentToggle: true,
       serviceInputPlaceholderAr: 'مثال: بنادول إكسترا، فيتامين سي، قياس ضغط...'
-    };
+    });
   }
 
-  if (cat === 'groceries' || cat === 'stores' || cat === 'stationery' || cat === 'libraries') {
-    return {
+  if (
+    override === 'store_order' ||
+    ((!override || override === 'auto') &&
+      (cat === 'groceries' || cat === 'stores' || cat === 'stationery' || cat === 'libraries'))
+  ) {
+    return applyCustom({
       mode: 'store_order',
       primaryCtaAr: 'اطلب منتجات الآن',
       shortCtaAr: 'اطلب الآن',
@@ -128,11 +146,14 @@ export function resolveListingBookingProfile(listing: Pick<Listing, 'categoryId'
       supportsCustomOrder: true,
       supportsFulfillmentToggle: true,
       serviceInputPlaceholderAr: 'مثال: 2 كيلو أرز، 1 زجاجة زيت، علبة جبنة...'
-    };
+    });
   }
 
-  if (cat === 'drivers' || cat === 'transport' || cat === 'delivery') {
-    return {
+  if (
+    override === 'transport_request' ||
+    ((!override || override === 'auto') && (cat === 'drivers' || cat === 'transport' || cat === 'delivery'))
+  ) {
+    return applyCustom({
       mode: 'transport_request',
       primaryCtaAr: 'اطلب مشوار أو توصيل',
       shortCtaAr: 'اطلب مشوار',
@@ -141,11 +162,11 @@ export function resolveListingBookingProfile(listing: Pick<Listing, 'categoryId'
       supportsMenuCatalog: false,
       supportsCustomOrder: false,
       supportsFulfillmentToggle: false
-    };
+    });
   }
 
-  if (cat === 'teachers' || cat === 'schools') {
-    return {
+  if ((!override || override === 'auto') && (cat === 'teachers' || cat === 'schools')) {
+    return applyCustom({
       mode: 'service_booking',
       primaryCtaAr: 'احجز حصة أو مجموعة',
       shortCtaAr: 'حجز حصة',
@@ -159,11 +180,11 @@ export function resolveListingBookingProfile(listing: Pick<Listing, 'categoryId'
       defaultTimeSlots: DEFAULT_SERVICE_SLOTS,
       serviceInputLabelAr: 'الصف الدراسي والمادة المطلوبة *',
       serviceInputPlaceholderAr: 'مثال: الصف الثالث الإعدادي — رياضيات'
-    };
+    });
   }
 
-  if (cat === 'lawyers') {
-    return {
+  if ((!override || override === 'auto') && cat === 'lawyers') {
+    return applyCustom({
       mode: 'service_booking',
       primaryCtaAr: 'احجز استشارة قانونية',
       shortCtaAr: 'حجز استشارة',
@@ -177,11 +198,11 @@ export function resolveListingBookingProfile(listing: Pick<Listing, 'categoryId'
       defaultTimeSlots: DEFAULT_SERVICE_SLOTS,
       serviceInputLabelAr: 'موضوع الاستشارة المختصر *',
       serviceInputPlaceholderAr: 'مثال: مراجعة عقد إيجار / استشارة مدنية...'
-    };
+    });
   }
 
-  if (cat === 'craftsmen' || cat === 'freelancers') {
-    return {
+  if ((!override || override === 'auto') && (cat === 'craftsmen' || cat === 'freelancers')) {
+    return applyCustom({
       mode: 'service_booking',
       primaryCtaAr: 'اطلب الخدمة الآن',
       shortCtaAr: 'طلب خدمة',
@@ -195,10 +216,10 @@ export function resolveListingBookingProfile(listing: Pick<Listing, 'categoryId'
       defaultTimeSlots: DEFAULT_SERVICE_SLOTS,
       serviceInputLabelAr: 'وصف الخدمة أو العطل المطلوب *',
       serviceInputPlaceholderAr: 'مثال: تصليح تسريب مياه، تركيب لمبة، صيانة تكييف...'
-    };
+    });
   }
 
-  return {
+  return applyCustom({
     mode: 'service_booking',
     primaryCtaAr: 'احجز موعد / اطلب خدمة',
     shortCtaAr: 'احجز خدمة',
@@ -212,7 +233,7 @@ export function resolveListingBookingProfile(listing: Pick<Listing, 'categoryId'
     defaultTimeSlots: DEFAULT_SERVICE_SLOTS,
     serviceInputLabelAr: 'تفاصيل الطلب أو الخدمة *',
     serviceInputPlaceholderAr: 'اكتب تفاصيل الخدمة التي تحتاجها...'
-  };
+  });
 }
 
 /**

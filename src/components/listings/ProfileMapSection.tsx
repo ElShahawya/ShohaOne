@@ -76,12 +76,12 @@ export const ProfileMapSection: React.FC<ProfileMapSectionProps> = ({
         {/* Header bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 border border-blue-200/50 dark:border-blue-800/50">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-200/60 dark:border-emerald-800/50">
               <Compass className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
                   العنوان والموقع الجغرافي
                 </h3>
                 {hasCoords ? (
@@ -117,7 +117,7 @@ export const ProfileMapSection: React.FC<ProfileMapSectionProps> = ({
               href={directionsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-md shadow-blue-600/20 transition-all cursor-pointer min-h-[44px]"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black shadow-md shadow-emerald-700/20 transition-all cursor-pointer min-h-[44px]"
             >
               <Navigation className="w-4 h-4" />
               <span>الاتجاهات والوصول</span>

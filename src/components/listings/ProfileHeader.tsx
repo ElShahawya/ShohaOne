@@ -1,7 +1,5 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
-  ShieldCheck,
-  CheckCircle2,
   Sparkles,
   Truck,
   Star,
@@ -17,13 +15,20 @@ import {
   MapPin,
   Clock,
   Heart,
-  Edit3,
-  Camera
+  SlidersHorizontal,
+  QrCode,
+  Flag,
+  Megaphone,
+  CheckCircle2
 } from 'lucide-react';
 import { Listing, Category, ListingEntityType } from '../../types';
 import { CategoryIconBadge } from '../common/CategoryIcon';
 import { VerificationBadgesList } from '../common/VerificationBadgesList';
 import { IconicVerifiedBadge } from '../common/IconicVerifiedBadge';
+import {
+  PROFILE_ACCENT_THEMES,
+  resolveListingProfileConfig
+} from '../../utils/profileCustomization';
 
 interface ProfileHeaderProps {
   listing: Listing;
@@ -33,6 +38,8 @@ interface ProfileHeaderProps {
   onToggleFavorite: () => void;
   onOpenLightbox: (index: number) => void;
   onOpenReport: () => void;
+  onOpenQr?: () => void;
+  onShare?: () => void;
   canEdit?: boolean;
   onOpenEditModal?: () => void;
 }
@@ -46,39 +53,46 @@ function getMonogramInitials(name: string): string {
 
 const ENTITY_CONFIG: Record<
   ListingEntityType,
-  { label: string; icon: React.ElementType; gradient: string; coverGradient: string }
+  { label: string; icon: React.ElementType }
 > = {
-  person: {
-    label: 'ملف شخصي ومهني',
-    icon: UserCheck,
-    gradient: 'from-blue-600 via-indigo-600 to-sky-700',
-    coverGradient: 'from-blue-900 via-indigo-900 to-slate-900'
-  },
-  shop: {
-    label: 'محل ونشاط تجاري',
-    icon: Store,
-    gradient: 'from-amber-600 via-orange-600 to-amber-700',
-    coverGradient: 'from-amber-950 via-slate-900 to-orange-950'
-  },
-  company: {
-    label: 'شركة ومؤسسة',
-    icon: Building,
-    gradient: 'from-indigo-600 via-purple-700 to-blue-800',
-    coverGradient: 'from-slate-900 via-indigo-950 to-slate-950'
-  },
-  place: {
-    label: 'مكان ومرفق عام',
-    icon: Building2,
-    gradient: 'from-emerald-600 via-teal-700 to-emerald-800',
-    coverGradient: 'from-emerald-950 via-slate-900 to-teal-950'
-  },
-  service: {
-    label: 'خدمة وحرفة معتمدة',
-    icon: Briefcase,
-    gradient: 'from-teal-600 via-cyan-700 to-blue-800',
-    coverGradient: 'from-teal-950 via-slate-900 to-sky-950'
-  }
+  person: { label: 'ملف شخصي ومهني', icon: UserCheck },
+  shop: { label: 'محل ونشاط تجاري', icon: Store },
+  company: { label: 'شركة ومؤسسة', icon: Building },
+  place: { label: 'مكان ومرفق عام', icon: Building2 },
+  service: { label: 'خدمة وحرفة', icon: Briefcase }
 };
+
+function resolveAvailabilityPill(listing: Listing): { label: string; dotClass: string; badgeClass: string } | null {
+  if (listing.availabilityStatus === 'closed' || listing.isOpenNow === false) {
+    return {
+      label: 'مغلق حالياً',
+      dotClass: 'bg-rose-500',
+      badgeClass: 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200/70 dark:border-rose-800/60'
+    };
+  }
+  if (listing.availabilityStatus === 'out_of_hours') {
+    return {
+      label: 'خارج أوقات العمل',
+      dotClass: 'bg-amber-500',
+      badgeClass: 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/60'
+    };
+  }
+  if (listing.availabilityStatus === 'accepting_requests') {
+    return {
+      label: 'يستقبل الطلبات',
+      dotClass: 'bg-emerald-500 animate-pulse',
+      badgeClass: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-800/60'
+    };
+  }
+  if (listing.availabilityStatus === 'open_now' || listing.isOpenNow === true) {
+    return {
+      label: 'مفتوح الآن',
+      dotClass: 'bg-emerald-500 animate-pulse',
+      badgeClass: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-800/60'
+    };
+  }
+  return null;
+}
 
 export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
   listing,
@@ -87,229 +101,332 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
   isFavorited,
   onToggleFavorite,
   onOpenLightbox,
+  onOpenReport,
+  onOpenQr,
+  onShare,
   canEdit = false,
   onOpenEditModal
 }) => {
-  const config = ENTITY_CONFIG[entityType] || ENTITY_CONFIG.service;
-  const EntityIcon = config.icon;
+  const cfg = useMemo(() => resolveListingProfileConfig(listing), [listing]);
+  const theme = PROFILE_ACCENT_THEMES[cfg.accentTone];
+  const entityMeta = ENTITY_CONFIG[entityType] || ENTITY_CONFIG.service;
+  const EntityIcon = entityMeta.icon;
+  const availabilityPill = resolveAvailabilityPill(listing);
+
+  const isCompact = cfg.layoutStyle === 'compact_native';
+  const isMinimal = cfg.layoutStyle === 'minimal_clean';
+  const isShowcase = cfg.layoutStyle === 'showcase_pro';
+
+  const coverHeightClass =
+    cfg.coverHeight === 'compact'
+      ? 'h-24 sm:h-32'
+      : cfg.coverHeight === 'hero' || isShowcase
+        ? 'h-44 sm:h-60'
+        : 'h-32 sm:h-44';
+
+  const avatarSizeClass = isCompact
+    ? 'w-20 h-20 sm:w-24 sm:h-24'
+    : 'w-24 h-24 sm:w-32 sm:h-32';
+
+  const avatarShapeClass = entityType === 'person' ? 'rounded-full' : 'rounded-3xl';
 
   return (
-    <div className="relative rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-md overflow-hidden" dir="rtl">
-      
-      {/* 1. Cover Banner */}
-      <div className="relative w-full h-36 sm:h-52 overflow-hidden bg-slate-950">
-        {listing.coverImageUrl ? (
-          <img
-            src={listing.coverImageUrl}
-            alt={`غلاف ${listing.name}`}
-            className="w-full h-full object-cover opacity-90"
-          />
-        ) : (
-          <div className={`w-full h-full bg-gradient-to-r ${config.coverGradient} opacity-95 relative overflow-hidden`}>
-            {/* Geometric watermark pattern */}
-            <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]" />
-            <div className="absolute top-4 left-4 flex items-center gap-2">
-              <span className="text-[11px] font-black tracking-widest uppercase px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-white/90 border border-white/20">
-                SHAHA ONE • شها ون
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Quick Edit Cover Button (Owners & Admins) */}
-        {canEdit && onOpenEditModal && (
-          <button
-            type="button"
-            onClick={onOpenEditModal}
-            className="absolute top-4 left-4 inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-black/60 hover:bg-black/80 text-white backdrop-blur-md border border-white/20 text-xs font-bold transition-all shadow-lg cursor-pointer"
-            title="تعديل الغلاف والصورة الشخصية"
-          >
-            <Camera className="w-4 h-4 text-blue-400" />
-            <span className="hidden sm:inline">تعديل الغلاف</span>
-          </button>
-        )}
-
-        {/* Favorite Floating Button on Cover */}
-        <button
-          type="button"
-          onClick={onToggleFavorite}
-          className={`absolute top-4 right-4 p-2.5 rounded-2xl backdrop-blur-md transition-all cursor-pointer shadow-lg min-h-[44px] min-w-[44px] flex items-center justify-center ${
-            isFavorited
-              ? 'bg-rose-500 text-white shadow-rose-500/30'
-              : 'bg-black/30 hover:bg-black/50 text-white border border-white/20'
-          }`}
-          title={isFavorited ? 'إزالة من المفضلة' : 'حفظ في المفضلة'}
-        >
-          <Heart className={`w-5 h-5 ${isFavorited ? 'fill-current text-white' : 'text-white'}`} />
-        </button>
-      </div>
-
-      {/* 2. Main Profile Content (Avatar, Name, Badges, Metrics) */}
-      <div className="px-5 sm:px-8 pb-6 sm:pb-8 pt-0 relative">
-        <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 -mt-16 sm:-mt-20 mb-4">
-          
-          {/* Avatar / Storefront Thumbnail */}
-          <div className="relative">
-            {listing.imageUrl ? (
-              <button
-                type="button"
-                onClick={() => onOpenLightbox(0)}
-                className={`relative overflow-hidden border-4 border-white dark:border-slate-900 shadow-2xl bg-white dark:bg-slate-800 group cursor-pointer active:scale-95 transition-all ${
-                  entityType === 'person'
-                    ? 'w-28 h-28 sm:w-36 sm:h-36 rounded-full'
-                    : 'w-28 h-28 sm:w-36 sm:h-36 rounded-3xl'
-                }`}
-                title="اضغط لتكبير الصورة"
-              >
-                <img
-                  src={listing.imageUrl}
-                  alt={listing.name}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
-                <div className="absolute inset-0 bg-black/20 group-hover:bg-black/40 transition-colors flex items-center justify-center">
-                  <Maximize2 className="w-5 h-5 text-white opacity-80 group-hover:opacity-100" />
-                </div>
-              </button>
-            ) : (
+    <div
+      className={`relative rounded-3xl overflow-hidden transition-all ${
+        isMinimal
+          ? 'bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs'
+          : 'bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800/90 shadow-lg shadow-slate-900/5'
+      }`}
+      dir="rtl"
+    >
+      {/* 1. Cover Banner (hidden in minimal_clean unless a real cover image was uploaded) */}
+      {(!isMinimal || Boolean(listing.coverImageUrl)) && (
+        <div className={`relative w-full ${coverHeightClass} overflow-hidden bg-slate-950`}>
+          {listing.coverImageUrl ? (
+            <>
+              <img
+                src={listing.coverImageUrl}
+                alt={`غلاف ${listing.name}`}
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
+            </>
+          ) : (
+            <div className={`w-full h-full bg-gradient-to-br ${theme.coverGradient} relative overflow-hidden`}>
               <div
-                className={`flex items-center justify-center font-black text-white shadow-2xl border-4 border-white dark:border-slate-900 select-none ${
-                  entityType === 'person'
-                    ? `w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-gradient-to-br ${config.gradient} text-3xl sm:text-4xl`
-                    : `w-28 h-28 sm:w-36 sm:h-36 rounded-3xl bg-gradient-to-br ${config.gradient} text-3xl sm:text-4xl`
-                }`}
-              >
-                <span>{getMonogramInitials(listing.name)}</span>
-              </div>
-            )}
+                className="absolute inset-0 opacity-20"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(circle at 82% 22%, rgba(251,191,36,0.45), transparent 45%), radial-gradient(circle at 15% 85%, rgba(16,185,129,0.4), transparent 50%)'
+                }}
+              />
+              <div className="absolute inset-0 opacity-[0.07] bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]" />
+            </div>
+          )}
 
-            {/* Entity Badge or Edit Badge over Avatar corner */}
-            {canEdit && onOpenEditModal ? (
+          {/* Top Floating Utility Cluster (clean, single row, never duplicated) */}
+          <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2">
+            {/* Right side: Favorite */}
+            <button
+              type="button"
+              onClick={onToggleFavorite}
+              className={`h-10 w-10 rounded-2xl backdrop-blur-md transition-all cursor-pointer flex items-center justify-center active:scale-90 shadow-md ${
+                isFavorited
+                  ? 'bg-rose-500 text-white shadow-rose-500/30'
+                  : 'bg-black/35 hover:bg-black/55 text-white border border-white/20'
+              }`}
+              title={isFavorited ? 'إزالة من المفضلة' : 'حفظ في المفضلة'}
+              aria-label={isFavorited ? 'إزالة من المفضلة' : 'حفظ في المفضلة'}
+            >
+              <Heart className={`w-4 h-4 ${isFavorited ? 'fill-current' : ''}`} />
+            </button>
+
+            {/* Left side: QR, Share, Report, and Owner Customize */}
+            <div className="flex items-center gap-1.5">
+              {onOpenQr && (
+                <button
+                  type="button"
+                  onClick={onOpenQr}
+                  className="h-10 w-10 rounded-2xl bg-black/35 hover:bg-black/55 text-white backdrop-blur-md border border-white/20 flex items-center justify-center transition-all active:scale-90 cursor-pointer shadow-md"
+                  title="بطاقة QR"
+                  aria-label="بطاقة QR"
+                >
+                  <QrCode className="w-4 h-4" />
+                </button>
+              )}
+              {onShare && (
+                <button
+                  type="button"
+                  onClick={onShare}
+                  className="h-10 w-10 rounded-2xl bg-black/35 hover:bg-black/55 text-white backdrop-blur-md border border-white/20 flex items-center justify-center transition-all active:scale-90 cursor-pointer shadow-md"
+                  title="مشاركة الصفحة"
+                  aria-label="مشاركة الصفحة"
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={onOpenEditModal}
-                className="absolute -bottom-1 -right-1 p-2 rounded-2xl bg-blue-600 hover:bg-blue-700 border-2 border-white dark:border-slate-900 shadow-lg text-white transition-transform active:scale-90 cursor-pointer"
-                title="تعديل الصورة الشخصية والغلاف"
+                onClick={onOpenReport}
+                className="h-10 w-10 rounded-2xl bg-black/35 hover:bg-black/55 text-white/90 hover:text-amber-300 backdrop-blur-md border border-white/20 flex items-center justify-center transition-all active:scale-90 cursor-pointer shadow-md"
+                title="إبلاغ عن بيانات غير دقيقة"
+                aria-label="إبلاغ عن بيانات غير دقيقة"
               >
-                <Camera className="w-4 h-4" />
+                <Flag className="w-4 h-4" />
               </button>
-            ) : (
-              <div className="absolute -bottom-1 -right-1 p-2 rounded-2xl bg-white dark:bg-slate-900 border-2 border-white dark:border-slate-900 shadow-lg text-slate-700 dark:text-slate-200">
-                <EntityIcon className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              </div>
-            )}
-          </div>
-
-          {/* Quick Metrics Bar on Header */}
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap self-stretch sm:self-auto justify-start sm:justify-end">
-            {/* Edit Profile Action Button if Owner or Admin */}
-            {canEdit && onOpenEditModal && (
-              <button
-                type="button"
-                onClick={onOpenEditModal}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-black shadow-md shadow-blue-600/30 transition-all active:scale-95 cursor-pointer"
-                title="تعديل بيانات الملف التعريفي والغلاف وروابط التواصل"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                <span>تعديل الملف</span>
-              </button>
-            )}
-
-            {/* Rating */}
-            <div className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/60 dark:border-amber-800/50 text-amber-700 dark:text-amber-300 text-xs font-black">
-              <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-              <span>{listing.rating ? listing.rating.toFixed(1) : '5.0'}</span>
-              <span className="text-[10px] text-slate-400 font-normal">({listing.ratingsCount || 1} تقييم)</span>
-            </div>
-
-            {/* Views Metric */}
-            <div className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold">
-              <Eye className="w-4 h-4 text-slate-400" />
-              <span>{listing.viewsCount || 0}</span>
-              <span className="text-[10px] text-slate-400">مشاهدة</span>
-            </div>
-
-            {/* Calls Metric */}
-            <div className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold">
-              <PhoneCall className="w-4 h-4 text-blue-500" />
-              <span>{listing.callsCount || 0}</span>
-              <span className="text-[10px] text-slate-400">اتصال</span>
+              {canEdit && onOpenEditModal && (
+                <button
+                  type="button"
+                  onClick={onOpenEditModal}
+                  className="h-10 px-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 shadow-lg transition-all active:scale-95 cursor-pointer"
+                  title="تخصيص وتعديل الصفحة"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">تخصيص الصفحة</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
+      )}
 
-        {/* 3. Name, Specialty, Badges */}
+      {/* 2. Main Identity Area */}
+      <div className={`px-4 sm:px-7 ${isCompact ? 'pb-4' : 'pb-6'} ${isMinimal && !listing.coverImageUrl ? 'pt-5' : 'pt-0'} relative`}>
+        <div
+          className={`flex flex-col sm:flex-row items-start sm:items-end justify-between gap-3.5 ${
+            !isMinimal || listing.coverImageUrl ? (isCompact ? '-mt-10 sm:-mt-12 mb-3' : '-mt-12 sm:-mt-16 mb-4') : 'mb-4'
+          }`}
+        >
+          {/* Avatar + Entity Pill */}
+          <div className="flex items-end gap-3.5">
+            <div className="relative shrink-0">
+              {listing.imageUrl ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenLightbox(0)}
+                  className={`relative overflow-hidden border-4 border-white dark:border-slate-900 shadow-xl bg-white dark:bg-slate-800 group cursor-pointer active:scale-95 transition-all ${avatarSizeClass} ${avatarShapeClass}`}
+                  title="اضغط لتكبير الصورة"
+                >
+                  <img
+                    src={listing.imageUrl}
+                    alt={listing.name}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center">
+                    <Maximize2 className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                  </div>
+                </button>
+              ) : (
+                <div
+                  className={`flex items-center justify-center font-black text-white shadow-xl border-4 border-white dark:border-slate-900 select-none bg-gradient-to-br ${theme.coverGradient} text-2xl sm:text-3xl ${avatarSizeClass} ${avatarShapeClass}`}
+                >
+                  <span>{getMonogramInitials(listing.name)}</span>
+                </div>
+              )}
+
+              <div className="absolute -bottom-1 -right-1 w-8 h-8 rounded-xl bg-white dark:bg-slate-900 border-2 border-white dark:border-slate-900 shadow-md flex items-center justify-center text-emerald-700 dark:text-emerald-400">
+                <EntityIcon className="w-4 h-4" />
+              </div>
+            </div>
+
+            {/* Minimal mode utility actions when no cover */}
+            {isMinimal && !listing.coverImageUrl && (
+              <div className="flex items-center gap-1.5 pb-1">
+                <button
+                  type="button"
+                  onClick={onToggleFavorite}
+                  className={`h-9 w-9 rounded-xl border flex items-center justify-center cursor-pointer ${
+                    isFavorited
+                      ? 'bg-rose-500 border-rose-500 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                  }`}
+                  title={isFavorited ? 'في المفضلة' : 'حفظ في المفضلة'}
+                >
+                  <Heart className={`w-4 h-4 ${isFavorited ? 'fill-current' : ''}`} />
+                </button>
+                {onOpenQr && (
+                  <button
+                    type="button"
+                    onClick={onOpenQr}
+                    className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                    title="كود QR"
+                  >
+                    <QrCode className="w-4 h-4" />
+                  </button>
+                )}
+                {canEdit && onOpenEditModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenEditModal}
+                    className="h-9 px-3 rounded-xl bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>تخصيص</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Metrics Row (respects owner showMetrics setting) */}
+          {cfg.showMetrics && (
+            <div className="flex items-center gap-2 flex-wrap">
+              {typeof listing.ratingsCount === 'number' && listing.ratingsCount > 0 && typeof listing.rating === 'number' && (
+                <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 text-xs font-black tabular-nums">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                  <span>{listing.rating.toFixed(1)}</span>
+                  <span className="text-[10px] text-amber-700/70 dark:text-amber-400/80 font-bold">
+                    ({listing.ratingsCount})
+                  </span>
+                </div>
+              )}
+
+              <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 text-xs font-bold tabular-nums">
+                <Eye className="w-3.5 h-3.5 text-slate-400" />
+                <span>{listing.viewsCount || 0}</span>
+              </div>
+
+              <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 text-xs font-bold tabular-nums">
+                <PhoneCall className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>{listing.callsCount || 0}</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 3. Name, Specialty & Status Pills */}
         <div className="space-y-3">
-          {/* Metadata Tags */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-              <EntityIcon className="w-3.5 h-3.5" />
-              <span>{config.label}</span>
-            </span>
-
+          <div className="flex items-center gap-1.5 flex-wrap">
             {category && (
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200/50 dark:border-blue-800/50">
+              <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-xl border ${theme.softBadgeClass}`}>
                 <CategoryIconBadge category={category} size="sm" />
                 <span>{category.nameAr}</span>
               </span>
             )}
 
             {listing.subcategoryId && (
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                 {listing.subcategoryId}
               </span>
             )}
 
+            {availabilityPill && (
+              <span className={`inline-flex items-center gap-1.5 text-[11px] font-black px-2.5 py-1 rounded-xl border ${availabilityPill.badgeClass}`}>
+                <span className={`w-2 h-2 rounded-full ${availabilityPill.dotClass}`} />
+                <span>{availabilityPill.label}</span>
+              </span>
+            )}
+
             {listing.isFeatured && (
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>مميز بالصدارة</span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                <Sparkles className="w-3 h-3" />
+                <span>مميز</span>
               </span>
             )}
 
             {listing.deliveryAvailable && (
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
-                <Truck className="w-3.5 h-3.5" />
-                <span>توصيل للمنازل</span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800/60">
+                <Truck className="w-3 h-3" />
+                <span>توصيل متاح</span>
               </span>
             )}
           </div>
 
-          {/* Heading with inline Verified Badge */}
           <div className="space-y-1">
-            <h1 className="font-display text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
+            <h1 className="font-display text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
               <span>{listing.name}</span>
               <IconicVerifiedBadge listing={listing} size="md" />
             </h1>
 
             {listing.titleOrSpecialty && (
-              <p className="text-sm sm:text-base text-blue-600 dark:text-blue-400 font-bold">
+              <p className="text-sm sm:text-base text-emerald-700 dark:text-emerald-400 font-bold">
                 {listing.titleOrSpecialty}
               </p>
             )}
           </div>
 
-          {/* Dynamic Verification Badges Row */}
-          <div className="pt-0.5">
-            <VerificationBadgesList
-              badgeIds={listing.verificationBadges}
-              isLegacyVerified={listing.isVerified}
-              history={listing.verificationHistory}
-              size="md"
-              showLabel={true}
-            />
-          </div>
+          {/* Official Admin Verification Badges */}
+          <VerificationBadgesList
+            badgeIds={listing.verificationBadges}
+            isLegacyVerified={listing.isVerified}
+            history={listing.verificationHistory}
+            size="md"
+            showLabel={true}
+          />
 
-          {/* Address & Hours quick summary */}
-          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-300 pt-1">
-            <div className="flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
-              <span>{listing.address || 'شها، مركز المنصورة'}</span>
+          {/* Owner Pinned Welcome Banner */}
+          {cfg.welcomeBanner && (
+            <div className={`p-3 rounded-2xl border flex items-start gap-2.5 text-xs font-bold ${theme.softBadgeClass}`}>
+              <Megaphone className="w-4 h-4 shrink-0 mt-0.5" />
+              <p className="leading-relaxed">{cfg.welcomeBanner}</p>
             </div>
+          )}
 
+          {/* Owner Custom Highlights (clearly distinct from official Admin verification badges) */}
+          {cfg.highlights.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              {cfg.highlights.map((hl, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                >
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>{hl}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Compact Address & Working Hours Strip */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-slate-300 pt-1">
+            <div className="flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="font-semibold">{listing.address || 'شها، مركز المنصورة'}</span>
+            </div>
             {listing.workingHours && (
               <div className="flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>{listing.workingHours}</span>
+                <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span className="font-semibold">{listing.workingHours}</span>
               </div>
             )}
           </div>

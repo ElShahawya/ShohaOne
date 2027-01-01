@@ -2193,7 +2193,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         // Link listing claimStatus
         await updateDoc(doc(db, 'listings', target.listingId), {
           claimStatus: 'claimed',
-          ownerUserId: target.applicantUserId || null,
+          ownerUserId: target.applicantUserId || '',
           isVerified: true
         });
         setListings(prev => prev.map(l => l.id === target.listingId ? {
@@ -2704,6 +2704,11 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       entityType: listing.entityType || existing?.entityType || 'service',
       ownerUserId: listing.ownerUserId !== undefined ? listing.ownerUserId : (existing?.ownerUserId || ''),
       claimStatus: listing.claimStatus || existing?.claimStatus || 'unclaimed',
+      ...(listing.profileConfig !== undefined
+        ? { profileConfig: listing.profileConfig }
+        : existing?.profileConfig !== undefined
+          ? { profileConfig: existing.profileConfig }
+          : {}),
       createdAt: listing.createdAt || existing?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -2759,7 +2764,67 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const updateListingProfile = async (listingId: string, updates: Partial<Listing>): Promise<boolean> => {
-    return saveListing({ ...updates, id: listingId });
+    if (isAdmin) {
+      return saveListing({ ...updates, id: listingId });
+    }
+
+    const existing = listings.find(l => l.id === listingId);
+    if (!existing || !currentUser?.uid || existing.ownerUserId !== currentUser.uid) {
+      return false;
+    }
+
+    // Strict owner-editable delta matching match /listings/{listingId} allowlist in firestore.rules
+    const ALLOWED_OWNER_KEYS: (keyof Listing)[] = [
+      'name',
+      'titleOrSpecialty',
+      'description',
+      'phone',
+      'secondaryPhone',
+      'whatsapp',
+      'email',
+      'address',
+      'workingHours',
+      'isOpenNow',
+      'availabilityStatus',
+      'deliveryAvailable',
+      'imageUrl',
+      'coverImageUrl',
+      'facebookUrl',
+      'instagramUrl',
+      'telegramUrl',
+      'websiteUrl',
+      'tiktokUrl',
+      'youtubeUrl',
+      'linkedinUrl',
+      'socialLinks',
+      'profileConfig'
+    ];
+
+    const now = new Date().toISOString();
+    const ownerDelta: Record<string, unknown> = { updatedAt: now };
+    for (const key of ALLOWED_OWNER_KEYS) {
+      if (updates[key] !== undefined) {
+        ownerDelta[key] = updates[key];
+      }
+    }
+    const cleanDelta = stripUndefined(ownerDelta);
+
+    try {
+      await updateDoc(doc(db, 'listings', listingId), cleanDelta);
+    } catch (err) {
+      console.warn('Owner listing profile update rejected by Firestore:', err);
+      return false;
+    }
+
+    const merged: Listing = { ...existing, ...(cleanDelta as Partial<Listing>), updatedAt: now };
+    setListings(prev => {
+      const next = prev.map(l => (l.id === listingId ? merged : l));
+      try {
+        localStorage.setItem('shaha_listings_cache', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    return true;
   };
 
   const deleteListing = async (listingId: string) => {

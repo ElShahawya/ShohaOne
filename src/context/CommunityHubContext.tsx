@@ -897,7 +897,8 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       const createdOrders: PlatformOrder[] = [];
       const updatedCashback = [...cashbackBalances];
 
-      grouped.forEach((items, listingId) => {
+      grouped.forEach((rawItems, listingId) => {
+        const items = rawItems.slice(0, 15);
         const listingName = items[0].listingName;
         const subtotal = Math.round(items.reduce((sum, it) => sum + it.price * it.quantity, 0) * 100) / 100;
         const deliveryFee = 0; // Determined directly between customer and provider; zero platform commission
@@ -1017,7 +1018,7 @@ export const CommunityHubProvider: React.FC<{ children: React.ReactNode }> = ({ 
       notes?: string;
       items: { productId: string; name: string; price: number; quantity: number; cashbackPercent?: number }[];
     }): PlatformOrder | null => {
-      const validItems = input.items.filter(it => it.name.trim() && it.quantity > 0);
+      const validItems = input.items.filter(it => it.name.trim() && it.quantity > 0).slice(0, 15);
       if (validItems.length === 0) return null;
 
       const now = new Date().toISOString();

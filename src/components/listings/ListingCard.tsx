@@ -20,7 +20,9 @@ import { Listing } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
 import { CategoryIconBadge } from '../common/CategoryIcon';
 import { IconicVerifiedBadge } from '../common/IconicVerifiedBadge';
+import { SocialPlatformIcon } from '../common/SocialPlatformIcon';
 import { isFavorite, toggleFavorite } from '../../utils/favorites';
+import { resolveListingBookingEligibility } from '../../utils/profileCustomization';
 
 interface ListingCardProps {
   listing: Listing;
@@ -201,38 +203,50 @@ export const ListingCard: React.FC<ListingCardProps> = memo(({
 
       <div className="card-footer-strip">
         <div className="flex items-center gap-1.5">
-          <a
-            href={`tel:${listing.phone}`}
-            onClick={handleCall}
-            className="flex-1 h-9 sm:h-10 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-95 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs shadow-emerald-600/20 transition-all truncate touch-manipulation"
-            title={`اتصال بـ ${listing.phone}`}
-          >
-            <Phone className="w-3.5 h-3.5 shrink-0" />
-            <span dir="ltr" className="truncate tabular-nums">{listing.phone}</span>
-          </a>
+          {listing.profileConfig?.showPhone !== false && Boolean(listing.phone) && (
+            <a
+              href={`tel:${listing.phone}`}
+              onClick={handleCall}
+              className="flex-1 h-9 sm:h-10 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-95 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs shadow-emerald-600/20 transition-all truncate touch-manipulation"
+              title={`اتصال بـ ${listing.phone}`}
+            >
+              <Phone className="w-3.5 h-3.5 shrink-0" />
+              <span dir="ltr" className="truncate tabular-nums">{listing.phone}</span>
+            </a>
+          )}
 
-          <button
-            onClick={handleWhatsApp}
-            className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 active:scale-90 transition-all shrink-0 cursor-pointer touch-manipulation flex items-center justify-center"
-            title="محادثة واتساب"
-            aria-label="محادثة واتساب"
-          >
-            <MessageCircle className="w-4 h-4" />
-          </button>
+          {listing.profileConfig?.showWhatsapp !== false && Boolean(listing.whatsapp || listing.phone) && (
+            <button
+              type="button"
+              onClick={handleWhatsApp}
+              className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-[#25D366]/12 text-[#128C7E] dark:text-[#4ade80] hover:bg-[#25D366]/20 border border-[#25D366]/30 active:scale-90 transition-all shrink-0 cursor-pointer touch-manipulation flex items-center justify-center"
+              title="محادثة واتساب"
+              aria-label="محادثة واتساب"
+            >
+              <SocialPlatformIcon platform="whatsapp" className="w-4 h-4" />
+            </button>
+          )}
 
-          <button
-            onClick={handleCopy}
-            className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-90 transition-all shrink-0 cursor-pointer touch-manipulation flex items-center justify-center"
-            title="نسخ رقم الهاتف"
-            aria-label="نسخ رقم الهاتف"
-          >
-            <Copy className="w-3.5 h-3.5" />
-          </button>
+          {listing.profileConfig?.showPhone !== false && Boolean(listing.phone) && (
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-90 transition-all shrink-0 cursor-pointer touch-manipulation flex items-center justify-center"
+              title="نسخ رقم الهاتف"
+              aria-label="نسخ رقم الهاتف"
+            >
+              <Copy className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         <div className="mt-2 text-center">
           <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 group-hover:underline inline-flex items-center gap-1">
-            <span>عرض كامل البيانات والتقييمات</span>
+            <span>
+              {resolveListingBookingEligibility(listing).canVisitorsBook
+                ? 'عرض الصفحة · الحجز والطلب متاح'
+                : 'عرض الصفحة والتفاصيل'}
+            </span>
             <ExternalLink className="w-3 h-3 transition-transform duration-150 group-hover:-translate-x-0.5" />
           </span>
         </div>

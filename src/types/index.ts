@@ -50,6 +50,66 @@ export interface VerificationAuditEntry {
   reason?: string;
 }
 
+export type ProfileLayoutStyle = 'modern_glass' | 'compact_native' | 'showcase_pro' | 'minimal_clean';
+export type ProfileAccentTone = 'emerald' | 'gold' | 'ocean' | 'slate';
+export type ProfileContactStyle = 'pills' | 'grid' | 'minimal_icons';
+export type ProfilePrimaryAction = 'booking_order' | 'whatsapp' | 'phone' | 'chat';
+export type ProfileSectionKey =
+  | 'booking_card'
+  | 'contact_bar'
+  | 'overview'
+  | 'hours'
+  | 'location'
+  | 'gallery'
+  | 'reviews';
+
+export type InAppBookingApprovalStatus =
+  | 'not_requested'
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'disabled_by_admin';
+
+export type BookingModeOverride =
+  | 'auto'
+  | 'doctor_appointment'
+  | 'lab_booking'
+  | 'food_order'
+  | 'store_order'
+  | 'pharmacy_order'
+  | 'transport_request'
+  | 'service_booking';
+
+export interface ListingProfileConfig {
+  layoutStyle?: ProfileLayoutStyle;
+  accentTone?: ProfileAccentTone;
+  contactStyle?: ProfileContactStyle;
+  primaryAction?: ProfilePrimaryAction;
+  coverHeight?: 'compact' | 'standard' | 'hero';
+  welcomeBanner?: string;
+  customCtaLabel?: string;
+  highlights?: string[];
+  hiddenSections?: ProfileSectionKey[];
+  sectionOrder?: ProfileSectionKey[];
+  showPhone?: boolean;
+  showWhatsapp?: boolean;
+  showSecondaryPhone?: boolean;
+  showSocialLinks?: boolean;
+  showEmail?: boolean;
+  showMapDirections?: boolean;
+  showMetrics?: boolean;
+  inAppBookingEnabled?: boolean;
+  bookingModeOverride?: BookingModeOverride;
+  bookingNote?: string;
+  // Admin-only governance fields (enforced server-side in firestore.rules)
+  inAppBookingApproval?: InAppBookingApprovalStatus;
+  inAppBookingAdminLocked?: boolean;
+  inAppBookingAdminNote?: string;
+  inAppBookingReviewedBy?: string;
+  inAppBookingReviewedAt?: string;
+  bookingRequestedAt?: string;
+}
+
 export interface Listing {
   id: string;
   categoryId: string;
@@ -89,6 +149,7 @@ export interface Listing {
   verificationHistory?: VerificationAuditEntry[];
   isFeatured?: boolean;
   deliveryAvailable?: boolean;
+  cashbackPercent?: number;
   viewsCount?: number;
   callsCount?: number;
   sharesCount?: number;
@@ -105,6 +166,7 @@ export interface Listing {
   publishAt?: string;
   expireAt?: string;
   customAttributes?: Record<string, string>;
+  profileConfig?: ListingProfileConfig;
   createdAt?: string;
   updatedAt?: string;
 }

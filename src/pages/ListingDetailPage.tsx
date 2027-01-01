@@ -5,7 +5,7 @@ import { NativeTopBar } from '../components/common/NativeTopBar';
 import { ListingCard } from '../components/listings/ListingCard';
 import { QrCodeModal } from '../components/common/QrCodeModal';
 import { ImageLightboxModal } from '../components/common/ImageLightboxModal';
-import { Listing, Review, ListingEntityType } from '../types';
+import { Listing, ListingEntityType, ProfileSectionKey } from '../types';
 import { navigateTo, updateSeoMeta } from '../utils/navigation';
 import { isFavorite, toggleFavorite } from '../utils/favorites';
 import { ProfileHeader } from '../components/listings/ProfileHeader';
@@ -21,6 +21,12 @@ import { QuickBookOrOrderModal } from '../components/listings/QuickBookOrOrderMo
 import { recordRecentlyViewed } from '../components/common/RecentlyViewedBar';
 import { EditProfileModal } from '../components/modals/EditProfileModal';
 import {
+  BOOKING_APPROVAL_META,
+  PROFILE_ACCENT_THEMES,
+  resolveListingBookingEligibility,
+  resolveListingProfileConfig
+} from '../utils/profileCustomization';
+import {
   FileText,
   PhoneCall,
   MapPin,
@@ -29,8 +35,8 @@ import {
   Star,
   AlertTriangle,
   ChevronRight,
-  Share2,
-  Sparkles
+  SlidersHorizontal,
+  LayoutGrid
 } from 'lucide-react';
 
 interface ListingDetailPageProps {
@@ -40,7 +46,6 @@ interface ListingDetailPageProps {
   onShowToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-// Infer entity type if not explicitly set
 function resolveEntityType(listing: Listing): ListingEntityType {
   if (listing.entityType) return listing.entityType;
   const personCats = ['doctors', 'teachers', 'craftsmen', 'lawyers'];
@@ -52,7 +57,7 @@ function resolveEntityType(listing: Listing): ListingEntityType {
   return 'service';
 }
 
-type ProfileTab = 'overview' | 'contact' | 'location' | 'hours' | 'gallery' | 'reviews';
+type ProfileTab = 'all' | 'overview' | 'contact' | 'location' | 'hours' | 'gallery' | 'reviews';
 
 export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
   listingId,
@@ -73,18 +78,13 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
     updateListingProfile
   } = useDirectory();
 
-  // Active Tab state
-  const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
-
-  // Edit Profile Modal state
+  const [activeTab, setActiveTab] = useState<ProfileTab>('all');
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
-
-  // Favorites state
   const [favorited, setFavorited] = useState(() => isFavorite(listingId));
 
-  // Sync favorites on external update
   useEffect(() => {
     setFavorited(isFavorite(listingId));
+    setActiveTab('all');
     const handleFavUpdate = (e: Event) => {
       const custom = e as CustomEvent<{ listingId: string; isFavorite: boolean }>;
       if (custom.detail?.listingId === listingId) {
@@ -98,37 +98,32 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
   const handleToggleFavorite = () => {
     const nextState = toggleFavorite(listingId);
     setFavorited(nextState);
-    if (nextState) {
-      onShowToast('تمت إضافة الخدمة إلى قائمة مفضلتك', 'success');
-    } else {
-      onShowToast('تمت إزالة الخدمة من المفضلة', 'info');
-    }
+    onShowToast(
+      nextState ? 'تمت إضافة الصفحة إلى المفضلة' : 'تمت إزالة الصفحة من المفضلة',
+      nextState ? 'success' : 'info'
+    );
   };
 
-  // Review Form state
   const [userName, setUserName] = useState(currentUser?.displayName || '');
   const [userRating, setUserRating] = useState(5);
   const [userComment, setUserComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
 
-  // Modals state
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isBookOrderOpen, setIsBookOrderOpen] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [lightboxInitialIndex, setLightboxInitialIndex] = useState(0);
 
-  // Find Listing
-  const listing = useMemo(() => {
-    return listings.find(l => l.id === listingId);
-  }, [listings, listingId]);
+  const listing = useMemo(() => listings.find(l => l.id === listingId), [listings, listingId]);
+  const category = useMemo(
+    () => (listing ? categories.find(c => c.id === listing.categoryId) : undefined),
+    [categories, listing]
+  );
 
-  // Find Category
-  const category = useMemo(() => {
-    if (!listing) return undefined;
-    return categories.find(c => c.id === listing.categoryId);
-  }, [categories, listing]);
+  const profileConfig = useMemo(() => resolveListingProfileConfig(listing), [listing]);
+  const bookingEligibility = useMemo(() => resolveListingBookingEligibility(listing), [listing]);
+  const accentTheme = PROFILE_ACCENT_THEMES[profileConfig.accentTone];
 
-  // Record view on mount
   useEffect(() => {
     if (listing?.id) {
       recordListingView(listing.id);
@@ -136,7 +131,6 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
     }
   }, [listing?.id]);
 
-  // Update dynamic SEO meta
   useEffect(() => {
     if (listing) {
       const typeLabel = category?.nameAr || 'خدمة بشها ون';
@@ -148,7 +142,6 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
     }
   }, [listing, category]);
 
-  // Photos compilation
   const allPhotos = useMemo(() => {
     if (!listing) return [];
     const photos: string[] = [];
@@ -162,7 +155,6 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
     return photos;
   }, [listing]);
 
-  // Filter approved reviews + current user pending
   const visibleReviews = useMemo(() => {
     return reviews.filter(r => {
       if (r.listingId !== listingId) return false;
@@ -173,7 +165,6 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
     });
   }, [reviews, listingId, currentUser]);
 
-  // Related listings in the same category
   const relatedListings = useMemo(() => {
     if (!listing) return [];
     return listings
@@ -193,7 +184,7 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
       }).catch(() => {});
     } else {
       navigator.clipboard.writeText(url);
-      onShowToast('تم نسخ رابط البروفايل بنجاح!', 'success');
+      onShowToast('تم نسخ رابط الصفحة بنجاح', 'success');
     }
   };
 
@@ -216,7 +207,7 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
       });
       if (success) {
         setUserComment('');
-        onShowToast('شكراً لك! تم إرسال تقييمك بنجاح وهو قيد المراجعة', 'success');
+        onShowToast('تم إرسال تقييمك بنجاح وهو قيد المراجعة', 'success');
         setActiveTab('reviews');
       }
     } catch {
@@ -233,14 +224,14 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
         <div className="text-center py-20 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 shadow-xs">
           <AlertTriangle className="w-12 h-12 text-amber-500 mx-auto mb-3" />
           <h2 className="text-xl font-bold text-slate-800 dark:text-white mb-2">
-            عذراً، لم يتم العثور على هذا الملف أو الخدمة
+            عذراً، لم يتم العثور على هذه الصفحة
           </h2>
           <p className="text-xs text-slate-500 mb-6">
-            قد يكون الرقم قد تم تعديله أو حذفه من منصة شها ون.
+            قد يكون النشاط قد تم تعديله أو حذفه من منصة شها ون.
           </p>
           <button
             onClick={() => navigateTo({ page: 'home' })}
-            className="px-6 py-2.5 rounded-2xl bg-blue-600 text-white font-black text-xs hover:bg-blue-700 transition-colors cursor-pointer"
+            className="px-6 py-2.5 rounded-2xl bg-emerald-700 text-white font-black text-xs hover:bg-emerald-800 transition-colors cursor-pointer"
           >
             العودة للرئيسية
           </button>
@@ -250,24 +241,93 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
   }
 
   const entityType = resolveEntityType(listing);
-
-  // Tabs definitions
-  const tabs: { id: ProfileTab; label: string; icon: React.ElementType; badge?: number | string }[] = [
-    { id: 'overview', label: 'نبذة وخدمات', icon: FileText },
-    { id: 'contact', label: 'التواصل المباشر', icon: PhoneCall },
-    { id: 'location', label: 'الموقع والخريطة', icon: MapPin },
-    { id: 'hours', label: 'مواعيد العمل', icon: Clock },
-    { id: 'gallery', label: 'الصور والأعمال', icon: Images, badge: allPhotos.length > 0 ? allPhotos.length : undefined },
-    { id: 'reviews', label: 'التقييمات', icon: Star, badge: visibleReviews.length > 0 ? visibleReviews.length : undefined }
-  ];
-
   const canEdit = Boolean(
     isAdmin || (currentUser && listing.ownerUserId && listing.ownerUserId === currentUser.uid)
   );
 
+  const isSectionVisible = (key: ProfileSectionKey) => !profileConfig.hiddenSections.includes(key);
+
+  const tabs: { id: ProfileTab; label: string; icon: React.ElementType; badge?: number }[] = [
+    { id: 'all', label: 'الكل', icon: LayoutGrid },
+    ...(isSectionVisible('contact_bar') ? [{ id: 'contact' as const, label: 'التواصل', icon: PhoneCall }] : []),
+    ...(isSectionVisible('overview') ? [{ id: 'overview' as const, label: 'النبذة', icon: FileText }] : []),
+    ...(isSectionVisible('hours') ? [{ id: 'hours' as const, label: 'المواعيد', icon: Clock }] : []),
+    ...(isSectionVisible('location') ? [{ id: 'location' as const, label: 'الموقع', icon: MapPin }] : []),
+    ...(isSectionVisible('gallery')
+      ? [{ id: 'gallery' as const, label: 'الصور', icon: Images, badge: allPhotos.length > 0 ? allPhotos.length : undefined }]
+      : []),
+    ...(isSectionVisible('reviews')
+      ? [{ id: 'reviews' as const, label: 'التقييمات', icon: Star, badge: visibleReviews.length > 0 ? visibleReviews.length : undefined }]
+      : [])
+  ];
+
+  const renderSection = (key: ProfileSectionKey) => {
+    if (!isSectionVisible(key)) return null;
+
+    switch (key) {
+      case 'booking_card':
+        return (
+          <ProfileActionCard
+            key="booking_card"
+            listing={listing}
+            canEdit={canEdit}
+            onOpenCustomize={() => setIsEditProfileOpen(true)}
+            onOpenBookOrOrder={() => setIsBookOrderOpen(true)}
+            onShowToast={onShowToast}
+          />
+        );
+      case 'contact_bar':
+        return (
+          <ProfileContactSection
+            key="contact_bar"
+            listing={listing}
+            onShowToast={onShowToast}
+            recordListingCall={recordListingCall}
+          />
+        );
+      case 'overview':
+        return <ProfileOverviewSection key="overview" listing={listing} category={category} />;
+      case 'hours':
+        return <ProfileHoursSection key="hours" listing={listing} />;
+      case 'location':
+        return <ProfileMapSection key="location" listing={listing} onShowToast={onShowToast} />;
+      case 'gallery':
+        return (
+          <ProfileGallerySection
+            key="gallery"
+            listing={listing}
+            photos={allPhotos}
+            onOpenLightbox={(idx) => {
+              setLightboxInitialIndex(idx);
+              setIsLightboxOpen(true);
+            }}
+          />
+        );
+      case 'reviews':
+        return (
+          <ProfileReviewsSection
+            key="reviews"
+            listing={listing}
+            reviews={visibleReviews}
+            onSubmitReview={handleSubmitReview}
+            userName={userName}
+            setUserName={setUserName}
+            userRating={userRating}
+            setUserRating={setUserRating}
+            userComment={userComment}
+            setUserComment={setUserComment}
+            isSubmittingReview={isSubmittingReview}
+          />
+        );
+      default:
+        return null;
+    }
+  };
+
+  const approvalBadge = BOOKING_APPROVAL_META[bookingEligibility.status];
+
   return (
-    <div className="space-y-6 max-w-4xl mx-auto pb-20 sm:pb-8" dir="rtl">
-      
+    <div className="space-y-5 max-w-4xl mx-auto pb-24 sm:pb-10" dir="rtl">
       {/* 1. Native Top Bar */}
       <NativeTopBar
         title={listing.name}
@@ -275,48 +335,55 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
         backLabel={category?.nameAr || 'رجوع'}
         backRoute={category ? { page: 'category', categoryId: category.id } : { page: 'categories' }}
         category={category || undefined}
-        badgeText={listing.isVerified ? 'موثق رسمياً' : undefined}
+        badgeText={listing.isVerified ? 'موثق' : undefined}
         badgeVariant="emerald"
         onShare={handleShare}
       />
 
-      {/* Owner / Admin Management Notice Banner */}
+      {/* 2. Compact Owner / Admin Studio Bar (single clean control point, no redundant buttons) */}
       {canEdit && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/40 dark:to-indigo-950/40 border border-blue-200/80 dark:border-blue-800/80 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-              <Sparkles className="w-5 h-5 text-amber-300" />
-            </div>
-            <div>
-              <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                {isAdmin ? 'صلاحية الإشراف الكامل على هذا البروفايل' : 'أنت المالك المعتمد لهذا الملف التعريفي'}
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                يمكنك تحديث صورة الغلاف، اللوجو، روابط التواصل، وساعات العمل دون الحاجة للرجوع للإدارة
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/70">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-emerald-700 text-amber-300 flex items-center justify-center shrink-0">
+              <SlidersHorizontal className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-black text-slate-900 dark:text-white">
+                  {isAdmin ? 'وضع الإشراف الإداري' : 'أنت تملك هذه الصفحة'}
+                </span>
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${approvalBadge.badgeClass}`}>
+                  الطلبات: {approvalBadge.labelAr}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                تحكّم في المظهر، ترتيب الأقسام، أيقونات التواصل، وتفعيل الحجز أو الطلب
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setIsEditProfileOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-md shadow-blue-600/25 active:scale-95 transition-all cursor-pointer shrink-0 text-center"
+            className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black shadow-sm active:scale-95 transition-all cursor-pointer shrink-0"
           >
-            تعديل الغلاف والبيانات
+            استوديو تخصيص الصفحة
           </button>
         </div>
       )}
 
-      {/* 2. Breadcrumbs */}
-      <Breadcrumbs
-        items={[
-          { label: 'أقسام الدليل', route: { page: 'categories' as const } },
-          ...(category ? [{ label: category.nameAr, route: { page: 'category' as const, categoryId: category.id } }] : []),
-          ...(listing.subcategoryId && category ? [{ label: listing.subcategoryId, route: { page: 'category' as const, categoryId: category.id, subcategory: listing.subcategoryId } }] : []),
-          { label: listing.name }
-        ]}
-      />
+      {/* 3. Breadcrumbs (Desktop only for cleaner native mobile feel) */}
+      <div className="hidden sm:block">
+        <Breadcrumbs
+          items={[
+            { label: 'أقسام الدليل', route: { page: 'categories' as const } },
+            ...(category ? [{ label: category.nameAr, route: { page: 'category' as const, categoryId: category.id } }] : []),
+            ...(listing.subcategoryId && category ? [{ label: listing.subcategoryId, route: { page: 'category' as const, categoryId: category.id, subcategory: listing.subcategoryId } }] : []),
+            { label: listing.name }
+          ]}
+        />
+      </div>
 
-      {/* 3. Hero Profile Header */}
+      {/* 4. Hero Profile Header */}
       <ProfileHeader
         listing={listing}
         category={category}
@@ -325,6 +392,8 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
         onToggleFavorite={handleToggleFavorite}
         canEdit={canEdit}
         onOpenEditModal={() => setIsEditProfileOpen(true)}
+        onOpenQr={() => setIsQrModalOpen(true)}
+        onShare={handleShare}
         onOpenLightbox={(idx) => {
           setLightboxInitialIndex(idx);
           setIsLightboxOpen(true);
@@ -332,15 +401,8 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
         onOpenReport={() => onOpenReport(listing)}
       />
 
-      {/* 3.5 Direct In-App Booking & Ordering Action Card */}
-      <ProfileActionCard
-        listing={listing}
-        onOpenBookOrOrder={() => setIsBookOrderOpen(true)}
-        onShowToast={onShowToast}
-      />
-
-      {/* 4. Navigation Tabs Segments */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-1.5 border border-slate-200 dark:border-slate-800 shadow-xs">
+      {/* 5. Native Segmented Navigation Bar */}
+      <div className="sticky top-14 sm:top-16 z-20 bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl rounded-2xl p-1.5 border border-slate-200/80 dark:border-slate-800/90 shadow-xs">
         <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -350,13 +412,13 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-black transition-all shrink-0 cursor-pointer min-h-[44px] ${
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-all shrink-0 cursor-pointer min-h-[40px] ${
                   isActive
-                    ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60'
+                    ? accentTheme.activeTabClass
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800/60'
                 }`}
               >
-                <Icon className="w-4 h-4" />
+                <Icon className="w-3.5 h-3.5" />
                 <span>{tab.label}</span>
                 {tab.badge !== undefined && (
                   <span
@@ -375,87 +437,31 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
         </div>
       </div>
 
-      {/* 5. Dynamic Tab Content Panels */}
-      <div className="transition-all">
-        {activeTab === 'overview' && (
-          <div className="space-y-6">
-            <ProfileOverviewSection listing={listing} category={category} />
-            <ProfileContactSection
-              listing={listing}
-              isFavorited={favorited}
-              onToggleFavorite={handleToggleFavorite}
-              onOpenQr={() => setIsQrModalOpen(true)}
-              onOpenReport={() => onOpenReport(listing)}
-              onShare={handleShare}
-              onShowToast={onShowToast}
-              recordListingCall={recordListingCall}
-            />
-          </div>
-        )}
+      {/* 6. Dynamic Ordered Sections or Focused Tab Panel */}
+      <div className="space-y-4 transition-all">
+        {activeTab === 'all' &&
+          profileConfig.sectionOrder.map(sectionKey => renderSection(sectionKey))}
 
-        {activeTab === 'contact' && (
-          <div className="space-y-6">
-            <ProfileContactSection
-              listing={listing}
-              isFavorited={favorited}
-              onToggleFavorite={handleToggleFavorite}
-              onOpenQr={() => setIsQrModalOpen(true)}
-              onOpenReport={() => onOpenReport(listing)}
-              onShare={handleShare}
-              onShowToast={onShowToast}
-              recordListingCall={recordListingCall}
-            />
-            <ProfileMapSection listing={listing} onShowToast={onShowToast} />
-          </div>
-        )}
-
-        {activeTab === 'location' && (
-          <ProfileMapSection listing={listing} onShowToast={onShowToast} />
-        )}
-
-        {activeTab === 'hours' && (
-          <ProfileHoursSection listing={listing} />
-        )}
-
-        {activeTab === 'gallery' && (
-          <ProfileGallerySection
-            listing={listing}
-            photos={allPhotos}
-            onOpenLightbox={(idx) => {
-              setLightboxInitialIndex(idx);
-              setIsLightboxOpen(true);
-            }}
-          />
-        )}
-
-        {activeTab === 'reviews' && (
-          <ProfileReviewsSection
-            listing={listing}
-            reviews={visibleReviews}
-            onSubmitReview={handleSubmitReview}
-            userName={userName}
-            setUserName={setUserName}
-            userRating={userRating}
-            setUserRating={setUserRating}
-            userComment={userComment}
-            setUserComment={setUserComment}
-            isSubmittingReview={isSubmittingReview}
-          />
-        )}
+        {activeTab === 'contact' && renderSection('contact_bar')}
+        {activeTab === 'overview' && renderSection('overview')}
+        {activeTab === 'hours' && renderSection('hours')}
+        {activeTab === 'location' && renderSection('location')}
+        {activeTab === 'gallery' && renderSection('gallery')}
+        {activeTab === 'reviews' && renderSection('reviews')}
       </div>
 
-      {/* 6. Related Listings in same Category */}
+      {/* 7. Related Listings */}
       {relatedListings.length > 0 && (
         <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-black text-slate-900 dark:text-white">
-              خدمات وأرقام أخرى في قسم {category?.nameAr || 'الدليل'}
+            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+              خدمات أخرى في قسم {category?.nameAr || 'الدليل'}
             </h3>
             {category && (
               <button
                 type="button"
                 onClick={() => navigateTo({ page: 'category', categoryId: category.id })}
-                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer"
               >
                 <span>عرض الكل</span>
                 <ChevronRight className="w-4 h-4 rotate-180" />
@@ -476,19 +482,19 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
         </div>
       )}
 
-      {/* 7. Sticky Mobile Action Bar */}
+      {/* 8. Sticky Mobile Action Bar */}
       <ProfileMobileBar
         listing={listing}
         isFavorited={favorited}
         onToggleFavorite={handleToggleFavorite}
         onOpenQr={() => setIsQrModalOpen(true)}
         onShare={handleShare}
-        onOpenBookOrOrder={() => setIsBookOrderOpen(true)}
+        onOpenBookOrOrder={bookingEligibility.canVisitorsBook ? () => setIsBookOrderOpen(true) : undefined}
         recordListingCall={recordListingCall}
       />
 
-      {/* 7.5 Unified In-App Booking & Ordering Modal */}
-      {isBookOrderOpen && (
+      {/* 9. Unified In-App Booking & Ordering Modal (only mounted when eligible) */}
+      {isBookOrderOpen && bookingEligibility.canVisitorsBook && (
         <QuickBookOrOrderModal
           isOpen={isBookOrderOpen}
           onClose={() => setIsBookOrderOpen(false)}
@@ -497,7 +503,7 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
         />
       )}
 
-      {/* 8. QR Code Modal */}
+      {/* 10. QR Code Modal */}
       <QrCodeModal
         isOpen={isQrModalOpen}
         onClose={() => setIsQrModalOpen(false)}
@@ -505,7 +511,7 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
         onShowToast={onShowToast}
       />
 
-      {/* 9. Lightbox Photo Gallery Modal */}
+      {/* 11. Lightbox Photo Gallery Modal */}
       {allPhotos.length > 0 && (
         <ImageLightboxModal
           isOpen={isLightboxOpen}
@@ -516,12 +522,13 @@ export const ListingDetailPage: React.FC<ListingDetailPageProps> = ({
         />
       )}
 
-      {/* 10. Edit Profile Modal (Owner & Admin) */}
+      {/* 12. Full Page Customizer & Profile Studio Modal (Owner & Admin) */}
       {canEdit && isEditProfileOpen && listing && (
         <EditProfileModal
           isOpen={isEditProfileOpen}
           onClose={() => setIsEditProfileOpen(false)}
           listing={listing}
+          isAdmin={isAdmin}
           onSave={async (updates) => {
             return updateListingProfile(listing.id, updates);
           }}

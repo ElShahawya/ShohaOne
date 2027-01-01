@@ -77,6 +77,112 @@ service cloud.firestore {
              (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
     }
 
+    function isValidSafeUrl(url, maxLen) {
+      return url is string && url.size() <= maxLen && (url == '' || url.matches('^https?://.*'));
+    }
+
+    function isValidSafeImageUrl(url, maxLen) {
+      return url is string && url.size() <= maxLen &&
+             (url == '' || url.matches('^https?://.*') || url.matches('^data:image/(png|jpeg|jpg|webp|gif);base64,.*'));
+    }
+
+    function isValidSocialLinkItem(item) {
+      return item is map &&
+             item.keys().hasOnly(['title', 'url', 'icon']) &&
+             item.title is string && item.title.size() >= 1 && item.title.size() <= 80 &&
+             isValidSafeUrl(item.url, 500) && item.url != '' &&
+             (!('icon' in item) || (item.icon is string && item.icon.size() <= 30));
+    }
+
+    function isValidSocialLinksList(links) {
+      return links is list && links.size() <= 15 &&
+             (links.size() < 1 || isValidSocialLinkItem(links[0])) &&
+             (links.size() < 2 || isValidSocialLinkItem(links[1])) &&
+             (links.size() < 3 || isValidSocialLinkItem(links[2])) &&
+             (links.size() < 4 || isValidSocialLinkItem(links[3])) &&
+             (links.size() < 5 || isValidSocialLinkItem(links[4])) &&
+             (links.size() < 6 || isValidSocialLinkItem(links[5])) &&
+             (links.size() < 7 || isValidSocialLinkItem(links[6])) &&
+             (links.size() < 8 || isValidSocialLinkItem(links[7])) &&
+             (links.size() < 9 || isValidSocialLinkItem(links[8])) &&
+             (links.size() < 10 || isValidSocialLinkItem(links[9])) &&
+             (links.size() < 11 || isValidSocialLinkItem(links[10])) &&
+             (links.size() < 12 || isValidSocialLinkItem(links[11])) &&
+             (links.size() < 13 || isValidSocialLinkItem(links[12])) &&
+             (links.size() < 14 || isValidSocialLinkItem(links[13])) &&
+             (links.size() < 15 || isValidSocialLinkItem(links[14]));
+    }
+
+    function isValidProfileConfig(cfg) {
+      return cfg is map &&
+             cfg.keys().hasOnly([
+               'layoutStyle', 'accentTone', 'contactStyle', 'primaryAction', 'coverHeight',
+               'welcomeBanner', 'customCtaLabel', 'highlights', 'hiddenSections', 'sectionOrder',
+               'showPhone', 'showWhatsapp', 'showSecondaryPhone', 'showSocialLinks', 'showEmail',
+               'showMapDirections', 'showMetrics', 'inAppBookingEnabled', 'bookingModeOverride',
+               'bookingNote', 'inAppBookingApproval', 'inAppBookingAdminLocked',
+               'inAppBookingAdminNote', 'inAppBookingReviewedBy', 'inAppBookingReviewedAt',
+               'bookingRequestedAt'
+             ]) &&
+             (!('layoutStyle' in cfg) || cfg.layoutStyle in ['modern_glass', 'compact_native', 'showcase_pro', 'minimal_clean']) &&
+             (!('accentTone' in cfg) || cfg.accentTone in ['emerald', 'gold', 'ocean', 'slate']) &&
+             (!('contactStyle' in cfg) || cfg.contactStyle in ['pills', 'grid', 'minimal_icons']) &&
+             (!('primaryAction' in cfg) || cfg.primaryAction in ['booking_order', 'whatsapp', 'phone', 'chat']) &&
+             (!('coverHeight' in cfg) || cfg.coverHeight in ['compact', 'standard', 'hero']) &&
+             (!('welcomeBanner' in cfg) || (cfg.welcomeBanner is string && cfg.welcomeBanner.size() <= 180)) &&
+             (!('customCtaLabel' in cfg) || (cfg.customCtaLabel is string && cfg.customCtaLabel.size() <= 45)) &&
+             (!('highlights' in cfg) || (
+               cfg.highlights is list && cfg.highlights.size() <= 4 &&
+               (cfg.highlights.size() < 1 || (cfg.highlights[0] is string && cfg.highlights[0].size() <= 60)) &&
+               (cfg.highlights.size() < 2 || (cfg.highlights[1] is string && cfg.highlights[1].size() <= 60)) &&
+               (cfg.highlights.size() < 3 || (cfg.highlights[2] is string && cfg.highlights[2].size() <= 60)) &&
+               (cfg.highlights.size() < 4 || (cfg.highlights[3] is string && cfg.highlights[3].size() <= 60))
+             )) &&
+             (!('hiddenSections' in cfg) || (cfg.hiddenSections is list && cfg.hiddenSections.size() <= 7 && cfg.hiddenSections.hasOnly(['booking_card', 'contact_bar', 'overview', 'hours', 'location', 'gallery', 'reviews']))) &&
+             (!('sectionOrder' in cfg) || (cfg.sectionOrder is list && cfg.sectionOrder.size() <= 7 && cfg.sectionOrder.hasOnly(['booking_card', 'contact_bar', 'overview', 'hours', 'location', 'gallery', 'reviews']))) &&
+             (!('showPhone' in cfg) || cfg.showPhone is bool) &&
+             (!('showWhatsapp' in cfg) || cfg.showWhatsapp is bool) &&
+             (!('showSecondaryPhone' in cfg) || cfg.showSecondaryPhone is bool) &&
+             (!('showSocialLinks' in cfg) || cfg.showSocialLinks is bool) &&
+             (!('showEmail' in cfg) || cfg.showEmail is bool) &&
+             (!('showMapDirections' in cfg) || cfg.showMapDirections is bool) &&
+             (!('showMetrics' in cfg) || cfg.showMetrics is bool) &&
+             (!('inAppBookingEnabled' in cfg) || cfg.inAppBookingEnabled is bool) &&
+             (!('bookingModeOverride' in cfg) || cfg.bookingModeOverride in ['auto', 'doctor_appointment', 'lab_booking', 'food_order', 'store_order', 'pharmacy_order', 'transport_request', 'service_booking']) &&
+             (!('bookingNote' in cfg) || (cfg.bookingNote is string && cfg.bookingNote.size() <= 200)) &&
+             (!('inAppBookingApproval' in cfg) || cfg.inAppBookingApproval in ['not_requested', 'pending', 'approved', 'rejected', 'disabled_by_admin']) &&
+             (!('inAppBookingAdminLocked' in cfg) || cfg.inAppBookingAdminLocked is bool) &&
+             (!('inAppBookingAdminNote' in cfg) || (cfg.inAppBookingAdminNote is string && cfg.inAppBookingAdminNote.size() <= 240)) &&
+             (!('inAppBookingReviewedBy' in cfg) || (cfg.inAppBookingReviewedBy is string && cfg.inAppBookingReviewedBy.size() <= 120)) &&
+             (!('inAppBookingReviewedAt' in cfg) || (cfg.inAppBookingReviewedAt is string && cfg.inAppBookingReviewedAt.size() <= 40)) &&
+             (!('bookingRequestedAt' in cfg) || (cfg.bookingRequestedAt is string && cfg.bookingRequestedAt.size() <= 40));
+    }
+
+    function isSafeOwnerProfileConfigPair(oldCfg, newCfg) {
+      return oldCfg is map && newCfg is map &&
+             newCfg.get('inAppBookingAdminLocked', false) == oldCfg.get('inAppBookingAdminLocked', false) &&
+             newCfg.get('inAppBookingAdminNote', '') == oldCfg.get('inAppBookingAdminNote', '') &&
+             newCfg.get('inAppBookingReviewedBy', '') == oldCfg.get('inAppBookingReviewedBy', '') &&
+             newCfg.get('inAppBookingReviewedAt', '') == oldCfg.get('inAppBookingReviewedAt', '') &&
+             (oldCfg.get('inAppBookingAdminLocked', false) != true ||
+              newCfg.get('inAppBookingEnabled', false) == false ||
+              newCfg.get('inAppBookingEnabled', false) == oldCfg.get('inAppBookingEnabled', false)) &&
+             (newCfg.get('inAppBookingApproval', 'not_requested') == oldCfg.get('inAppBookingApproval', 'not_requested') ||
+              (oldCfg.get('inAppBookingAdminLocked', false) != true &&
+               oldCfg.get('inAppBookingApproval', 'not_requested') in ['not_requested', 'rejected'] &&
+               newCfg.get('inAppBookingApproval', 'not_requested') == 'pending'));
+    }
+
+    function isListingBookingAllowed(listingDoc) {
+      return ('profileConfig' in listingDoc) &&
+             listingDoc.profileConfig is map &&
+             listingDoc.profileConfig.get('inAppBookingApproval', 'not_requested') == 'approved' &&
+             listingDoc.profileConfig.get('inAppBookingAdminLocked', false) != true &&
+             listingDoc.profileConfig.get('inAppBookingEnabled', false) == true &&
+             listingDoc.profileConfig.get('hiddenSections', []) is list &&
+             !('booking_card' in listingDoc.profileConfig.get('hiddenSections', []));
+    }
+
     function isValidListing(data) {
       return data.keys().hasOnly([
                'id', 'categoryId', 'subcategoryId', 'name', 'entityType', 'titleOrSpecialty', 'description',
@@ -86,7 +192,7 @@ service cloud.firestore {
                'imageUrl', 'gallery', 'photos', 'coverImage', 'coverImageUrl',
                'tags', 'services', 'products', 'priceRange', 'deliveryAvailable', 'cashbackPercent',
                'isVerified', 'primaryBadgeId', 'isFeatured', 'status', 'verificationBadges', 'verificationHistory',
-               'qualityScore', 'completenessLevel', 'qualityIssues', 'ownerUserId', 'claimStatus', 'publishAt', 'expireAt', 'customAttributes',
+               'qualityScore', 'completenessLevel', 'qualityIssues', 'ownerUserId', 'claimStatus', 'publishAt', 'expireAt', 'customAttributes', 'profileConfig',
                'viewsCount', 'callsCount', 'sharesCount', 'qrScansCount', 'rating', 'ratingsCount',
                'createdAt', 'updatedAt'
              ]) &&
@@ -112,18 +218,18 @@ service cloud.firestore {
              (!('availabilityStatus' in data) || (data.availabilityStatus is string && data.availabilityStatus.size() <= 40)) &&
              (!('experienceYears' in data) || (data.experienceYears is number && data.experienceYears >= 0 && data.experienceYears <= 100) || (data.experienceYears is string && data.experienceYears.size() <= 30)) &&
              (!('servicesProvided' in data) || (data.servicesProvided is list && data.servicesProvided.size() <= 50)) &&
-             (!('googleMapsUrl' in data) || (data.googleMapsUrl is string && data.googleMapsUrl.size() <= 500)) &&
-             (!('facebookUrl' in data) || (data.facebookUrl is string && data.facebookUrl.size() <= 500)) &&
-             (!('instagramUrl' in data) || (data.instagramUrl is string && data.instagramUrl.size() <= 500)) &&
-             (!('telegramUrl' in data) || (data.telegramUrl is string && data.telegramUrl.size() <= 500)) &&
-             (!('websiteUrl' in data) || (data.websiteUrl is string && data.websiteUrl.size() <= 500)) &&
-             (!('tiktokUrl' in data) || (data.tiktokUrl is string && data.tiktokUrl.size() <= 500)) &&
-             (!('youtubeUrl' in data) || (data.youtubeUrl is string && data.youtubeUrl.size() <= 500)) &&
-             (!('linkedinUrl' in data) || (data.linkedinUrl is string && data.linkedinUrl.size() <= 500)) &&
-             (!('socialLinks' in data) || (data.socialLinks is list && data.socialLinks.size() <= 15)) &&
-             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 400000)) &&
-             (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 400000)) &&
-             (!('coverImageUrl' in data) || (data.coverImageUrl is string && data.coverImageUrl.size() <= 400000)) &&
+             (!('googleMapsUrl' in data) || isValidSafeUrl(data.googleMapsUrl, 500)) &&
+             (!('facebookUrl' in data) || isValidSafeUrl(data.facebookUrl, 500)) &&
+             (!('instagramUrl' in data) || isValidSafeUrl(data.instagramUrl, 500)) &&
+             (!('telegramUrl' in data) || isValidSafeUrl(data.telegramUrl, 500)) &&
+             (!('websiteUrl' in data) || isValidSafeUrl(data.websiteUrl, 500)) &&
+             (!('tiktokUrl' in data) || isValidSafeUrl(data.tiktokUrl, 500)) &&
+             (!('youtubeUrl' in data) || isValidSafeUrl(data.youtubeUrl, 500)) &&
+             (!('linkedinUrl' in data) || isValidSafeUrl(data.linkedinUrl, 500)) &&
+             (!('socialLinks' in data) || isValidSocialLinksList(data.socialLinks)) &&
+             (!('imageUrl' in data) || isValidSafeImageUrl(data.imageUrl, 400000)) &&
+             (!('coverImage' in data) || isValidSafeImageUrl(data.coverImage, 400000)) &&
+             (!('coverImageUrl' in data) || isValidSafeImageUrl(data.coverImageUrl, 400000)) &&
              (!('gallery' in data) || (data.gallery is list && data.gallery.size() <= 15)) &&
              (!('photos' in data) || (data.photos is list && data.photos.size() <= 15)) &&
              (!('tags' in data) || (data.tags is list && data.tags.size() <= 20)) &&
@@ -131,7 +237,7 @@ service cloud.firestore {
              (!('products' in data) || (data.products is list && data.products.size() <= 100)) &&
              (!('priceRange' in data) || (data.priceRange is string && data.priceRange.size() <= 60)) &&
              (!('deliveryAvailable' in data) || data.deliveryAvailable is bool) &&
-             (!('cashbackPercent' in data) || (data.cashbackPercent is number && data.cashbackPercent >= 0 && data.cashbackPercent <= 50)) &&
+             (!('cashbackPercent' in data) || (data.cashbackPercent is number && data.cashbackPercent >= 0 && data.cashbackPercent <= 25)) &&
              (!('isVerified' in data) || data.isVerified is bool) &&
              (!('primaryBadgeId' in data) || (data.primaryBadgeId is string && data.primaryBadgeId.size() <= 80)) &&
              (!('isFeatured' in data) || data.isFeatured is bool) &&
@@ -145,6 +251,7 @@ service cloud.firestore {
              (!('publishAt' in data) || (data.publishAt is string && data.publishAt.size() <= 40)) &&
              (!('expireAt' in data) || (data.expireAt is string && data.expireAt.size() <= 40)) &&
              (!('customAttributes' in data) || (data.customAttributes is map && data.customAttributes.keys().size() <= 25)) &&
+             (!('profileConfig' in data) || isValidProfileConfig(data.profileConfig)) &&
              (!('viewsCount' in data) || (data.viewsCount is number && data.viewsCount >= 0 && data.viewsCount <= 100000000)) &&
              (!('callsCount' in data) || (data.callsCount is number && data.callsCount >= 0 && data.callsCount <= 100000000)) &&
              (!('sharesCount' in data) || (data.sharesCount is number && data.sharesCount >= 0 && data.sharesCount <= 100000000)) &&
@@ -671,10 +778,6 @@ service cloud.firestore {
              data.posterId == request.auth.uid;
     }
 
-    function isValidSafeUrl(url, maxLen) {
-      return url is string && url.size() <= maxLen && (url == '' || url.matches('^https?://.*'));
-    }
-
     function isValidOrderItem(item) {
       return item is map &&
              item.keys().hasOnly(['productId', 'name', 'price', 'quantity']) &&
@@ -684,14 +787,37 @@ service cloud.firestore {
              item.quantity is number && item.quantity >= 1 && item.quantity <= 1000;
     }
 
+    function isValidOrderItemsList(items) {
+      return items is list && items.size() >= 1 && items.size() <= 15 &&
+             isValidOrderItem(items[0]) &&
+             (items.size() < 2 || isValidOrderItem(items[1])) &&
+             (items.size() < 3 || isValidOrderItem(items[2])) &&
+             (items.size() < 4 || isValidOrderItem(items[3])) &&
+             (items.size() < 5 || isValidOrderItem(items[4])) &&
+             (items.size() < 6 || isValidOrderItem(items[5])) &&
+             (items.size() < 7 || isValidOrderItem(items[6])) &&
+             (items.size() < 8 || isValidOrderItem(items[7])) &&
+             (items.size() < 9 || isValidOrderItem(items[8])) &&
+             (items.size() < 10 || isValidOrderItem(items[9])) &&
+             (items.size() < 11 || isValidOrderItem(items[10])) &&
+             (items.size() < 12 || isValidOrderItem(items[11])) &&
+             (items.size() < 13 || isValidOrderItem(items[12])) &&
+             (items.size() < 14 || isValidOrderItem(items[13])) &&
+             (items.size() < 15 || isValidOrderItem(items[14]));
+    }
+
     function isValidPlatformOrderWithListing(data, orderId, listingDoc) {
       return listingDoc.get('status', 'active') == 'active' &&
-             ((listingDoc.get('ownerUserId', '') == '' && (!('providerOwnerId' in data) || data.providerOwnerId == '')) ||
-              (listingDoc.get('ownerUserId', '') != '' &&
-               data.get('providerOwnerId', '') == listingDoc.get('ownerUserId', ''))) &&
-             (!('cashbackEarned' in data) || (data.cashbackEarned is number && data.cashbackEarned >= 0 &&
-               (('cashbackPercent' in listingDoc && data.cashbackEarned <= data.subtotal * (listingDoc.cashbackPercent / 100.0) + 0.01) ||
-                (!('cashbackPercent' in listingDoc) && data.cashbackEarned <= data.subtotal * 0.25 + 0.01))));
+             isListingBookingAllowed(listingDoc) &&
+             ((!(listingDoc.get('ownerUserId', '') is string) || listingDoc.get('ownerUserId', '') == '')
+                ? (!('providerOwnerId' in data) || data.providerOwnerId == '')
+                : (data.get('providerOwnerId', '') == listingDoc.get('ownerUserId', ''))) &&
+             (!('cashbackEarned' in data) || (
+               data.cashbackEarned is number && data.cashbackEarned >= 0 &&
+               (listingDoc.get('cashbackPercent', 0) is number
+                 ? data.cashbackEarned <= data.subtotal * (listingDoc.get('cashbackPercent', 0) / 100.0) + 0.01
+                 : data.cashbackEarned == 0)
+             ));
     }
 
     function isValidPlatformOrder(data, orderId) {
@@ -706,9 +832,9 @@ service cloud.firestore {
              (!('orderCategory' in data) || data.orderCategory in ['food', 'shop', 'pharmacy', 'service']) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
              data.customerId is string && data.customerId == request.auth.uid &&
-             data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
-             isValidOrderItem(data.items[0]) &&
+             isValidOrderItemsList(data.items) &&
              data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 10000000 &&
+             (data.items.size() != 1 || math.abs(data.subtotal - data.items[0].price * data.items[0].quantity) <= 0.01) &&
              (!('deliveryFee' in data) || (data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 100000)) &&
              (!('cashbackUsed' in data) || (data.cashbackUsed is number && data.cashbackUsed >= 0 && data.cashbackUsed <= data.subtotal * 0.25 + 0.01)) &&
              data.total is number && data.total >= 0 && data.total <= 10000000 &&
@@ -722,9 +848,10 @@ service cloud.firestore {
 
     function isValidDoctorBookingWithListing(data, listingDoc) {
       return listingDoc.get('status', 'active') == 'active' &&
-             ((listingDoc.get('ownerUserId', '') == '' && (!('doctorOwnerId' in data) || data.doctorOwnerId == '')) ||
-              (listingDoc.get('ownerUserId', '') != '' &&
-               data.get('doctorOwnerId', '') == listingDoc.get('ownerUserId', '')));
+             isListingBookingAllowed(listingDoc) &&
+             ((!(listingDoc.get('ownerUserId', '') is string) || listingDoc.get('ownerUserId', '') == '')
+                ? (!('doctorOwnerId' in data) || data.doctorOwnerId == '')
+                : (data.get('doctorOwnerId', '') == listingDoc.get('ownerUserId', '')));
     }
 
     function isValidDoctorBooking(data, bookingId) {
@@ -750,9 +877,12 @@ service cloud.firestore {
     }
 
     function isValidStoreProductWithListing(data, listingDoc) {
-      return !('cashbackPercent' in data) || (data.cashbackPercent is number && data.cashbackPercent >= 0 &&
-             (('cashbackPercent' in listingDoc && data.cashbackPercent <= listingDoc.cashbackPercent) ||
-              (!('cashbackPercent' in listingDoc) && data.cashbackPercent <= 25)));
+      return !('cashbackPercent' in data) || (
+        data.cashbackPercent is number && data.cashbackPercent >= 0 &&
+        (listingDoc.get('cashbackPercent', 0) is number
+          ? data.cashbackPercent <= listingDoc.get('cashbackPercent', 0)
+          : data.cashbackPercent == 0)
+      );
     }
 
     function isValidStoreProduct(data, productId) {
@@ -981,11 +1111,15 @@ service cloud.firestore {
         (isSignedIn() && hasAccessGrant(request.auth.uid, 'provider_portal') &&
          isValidListing(incoming()) &&
          existing().get('ownerUserId', '') == request.auth.uid &&
-         !incoming().diff(existing()).affectedKeys().hasAny([
-           'id', 'ownerUserId', 'isVerified', 'primaryBadgeId', 'isFeatured', 'status',
-           'verificationBadges', 'verificationHistory', 'claimStatus', 'rating', 'ratingsCount',
-           'qualityScore', 'completenessLevel', 'qualityIssues', 'publishAt', 'expireAt',
-           'createdAt', 'viewsCount', 'callsCount', 'sharesCount', 'qrScansCount'
+         isSafeOwnerProfileConfigPair(existing().get('profileConfig', {}), incoming().get('profileConfig', {})) &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'name', 'titleOrSpecialty', 'description',
+           'phone', 'secondaryPhone', 'whatsapp', 'email',
+           'address', 'workingHours', 'isOpenNow', 'availabilityStatus',
+           'deliveryAvailable', 'imageUrl', 'coverImageUrl',
+           'facebookUrl', 'instagramUrl', 'telegramUrl', 'websiteUrl',
+           'tiktokUrl', 'youtubeUrl', 'linkedinUrl', 'socialLinks',
+           'profileConfig', 'updatedAt'
          ]))
       );
       allow delete: if isAdmin() && isValidId(listingId);

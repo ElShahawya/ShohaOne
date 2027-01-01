@@ -116,6 +116,7 @@ const EmergencyScheduleAdmin = lazy(() => import('./EmergencyScheduleAdmin').the
 const AccessRequestsAdminTab = lazy(() => import('./AccessRequestsAdminTab').then(m => ({ default: m.AccessRequestsAdminTab })));
 const AuditLogsAdminTab = lazy(() => import('./AuditLogsAdminTab').then(m => ({ default: m.AuditLogsAdminTab })));
 const CommunityHubModerationAdmin = lazy(() => import('./CommunityHubModerationAdmin').then(m => ({ default: m.CommunityHubModerationAdmin })));
+const ProfileControlsAdminTab = lazy(() => import('./ProfileControlsAdminTab').then(m => ({ default: m.ProfileControlsAdminTab })));
 
 // Curated high quality presets for village ads
 const AD_IMAGE_PRESETS = [
@@ -334,7 +335,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }, []);
 
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'overview' | 'access_requests' | 'community_hub' | 'trains' | 'dynamic_modules' | 'broadcasts' | 'sadaqah' | 'listings' | 'requests' | 'reports' | 'categories' | 'ads' | 'news' | 'texts' | 'emergency' | 'blood' | 'charity' | 'badges' | 'aid' | 'messages' | 'community_pages' | 'reviews' | 'users' | 'admins' | 'audit' | 'settings' | 'claims' | 'suggestions' | 'quality' | 'import' | 'flags' | 'platform_credits' | 'mansoura_schedule'
+    'overview' | 'access_requests' | 'profile_controls' | 'community_hub' | 'trains' | 'dynamic_modules' | 'broadcasts' | 'sadaqah' | 'listings' | 'requests' | 'reports' | 'categories' | 'ads' | 'news' | 'texts' | 'emergency' | 'blood' | 'charity' | 'badges' | 'aid' | 'messages' | 'community_pages' | 'reviews' | 'users' | 'admins' | 'audit' | 'settings' | 'claims' | 'suggestions' | 'quality' | 'import' | 'flags' | 'platform_credits' | 'mansoura_schedule'
   >('overview');
 
   const [tabGroupFilter, setTabGroupFilter] = useState<'all' | 'live' | 'directory' | 'moderation' | 'community' | 'system'>('all');
@@ -514,6 +515,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       { id: 'broadcasts', ok: isOwner || hasPermission('manage_overview') || hasPermission('manage_news') },
       { id: 'sadaqah', ok: isOwner || hasPermission('manage_charity') || hasPermission('manage_overview') },
       { id: 'listings', ok: hasPermission('manage_listings') },
+      { id: 'profile_controls', ok: isOwner || hasPermission('manage_listings') },
       { id: 'categories', ok: hasPermission('manage_categories') },
       { id: 'ads', ok: hasPermission('manage_ads') },
       { id: 'news', ok: hasPermission('manage_news') },
@@ -565,6 +567,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const pendingRequests = serviceRequests.filter(r => r.status === 'pending');
   const pendingReports = reports.filter(r => r.status === 'pending');
   const pendingClaimsCount = claims.filter(c => c.status === 'pending').length;
+  const pendingBookingApprovalsCount = listings.filter(l => l.profileConfig?.inAppBookingApproval === 'pending').length;
   const pendingSuggestionsCount = suggestions.filter(s => s.status === 'pending').length;
   const pendingReviewsCount = reviews.filter(r => r.status === 'pending').length;
   const newAidCount = humanitarianRequests.filter(h => h.status === 'new').length;
@@ -1013,6 +1016,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 { id: 'dynamic_modules', label: `الإضافات الفورية (${liveDynamicModules.length})`, icon: Layers, accent: 'violet' as const, group: 'live' },
                 { id: 'broadcasts', label: `الإشعارات الفورية (${liveBroadcasts.length})`, icon: Bell, accent: 'rose' as const, group: 'live' },
                 { id: 'listings', label: `الأرقام والخدمات (${listings.length})`, icon: ListPlus, permission: 'manage_listings' as AdminPermission, group: 'directory' },
+                { id: 'profile_controls', label: `الصفحات والطلبات (${pendingBookingApprovalsCount})`, icon: Sliders, highlight: true, accent: 'emerald' as const, badge: pendingBookingApprovalsCount, permission: 'manage_listings' as AdminPermission, group: 'moderation' },
                 { id: 'categories', label: `الأقسام (${categories.length})`, icon: FolderTree, permission: 'manage_categories' as AdminPermission, group: 'directory' },
                 { id: 'ads', label: `الإعلانات والبانرات (${advertisements.length})`, icon: Megaphone, highlight: true, permission: 'manage_ads' as AdminPermission, group: 'directory' },
                 { id: 'news', label: `أخبار شها (${villageNews.length})`, icon: Newspaper, highlight: true, permission: 'manage_news' as AdminPermission, group: 'live' },
@@ -4743,6 +4747,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* ================= TAB: COMMUNITY HUB & MARKETPLACE MODERATION ================= */}
         {activeAdminTab === 'community_hub' && (isOwner || hasPermission('manage_reports') || hasPermission('manage_listings')) && (
           <CommunityHubModerationAdmin onSuccessToast={onSuccessToast} />
+        )}
+
+        {/* ================= TAB: PROFILE CUSTOMIZATION & BOOKING APPROVALS ================= */}
+        {activeAdminTab === 'profile_controls' && (isOwner || hasPermission('manage_listings')) && (
+          <ProfileControlsAdminTab
+            onShowToast={(msg) => onSuccessToast(msg)}
+          />
         )}
 
         {/* ================= TAB: DATA QUALITY ================= */}
