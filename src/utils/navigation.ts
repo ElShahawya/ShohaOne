@@ -18,7 +18,7 @@ export type AppRoute =
   | { page: 'provider' }
   | { page: 'workspace' }
   | { page: 'trains' }
-  | { page: 'sadaqah'; memorialId?: string }
+  | { page: 'sadaqah'; memorialId?: string; family?: string; ownerUid?: string }
   | { page: 'chat'; partnerId?: string; partnerName?: string }
   | { page: 'admin' };
 
@@ -79,7 +79,9 @@ export function parseCurrentRoute(): AppRoute {
   if (page === 'trains') return { page: 'trains' };
   if (page === 'sadaqah') {
     const memorialId = params.get('memorialId') || params.get('id') || undefined;
-    return { page: 'sadaqah', memorialId };
+    const family = params.get('family') || undefined;
+    const ownerUid = params.get('owner') || undefined;
+    return { page: 'sadaqah', memorialId, family, ownerUid };
   }
   if (page === 'chat') {
     const partnerId = params.get('partner') || undefined;
@@ -150,10 +152,14 @@ export function buildRouteUrl(route: AppRoute): string {
       return `${window.location.pathname}?page=workspace`;
     case 'trains':
       return `${window.location.pathname}?page=trains`;
-    case 'sadaqah':
-      return route.memorialId
-        ? `${window.location.pathname}?page=sadaqah&memorialId=${encodeURIComponent(route.memorialId)}`
-        : `${window.location.pathname}?page=sadaqah`;
+    case 'sadaqah': {
+      const p = new URLSearchParams();
+      p.set('page', 'sadaqah');
+      if (route.memorialId) p.set('memorialId', route.memorialId);
+      if (route.family) p.set('family', route.family);
+      if (route.ownerUid) p.set('owner', route.ownerUid);
+      return `${window.location.pathname}?${p.toString()}`;
+    }
     case 'chat': {
       const p = new URLSearchParams();
       p.set('page', 'chat');

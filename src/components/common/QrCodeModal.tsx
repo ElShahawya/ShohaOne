@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ModalPortal } from './ModalPortal';
 import QRCode from 'qrcode';
 import {
   X,
@@ -290,8 +291,9 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
   };
 
   return (
+    <ModalPortal isOpen={isOpen} onClose={onClose}>
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in"
       onClick={onClose}
       dir="rtl"
       role="dialog"
@@ -475,5 +477,6 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

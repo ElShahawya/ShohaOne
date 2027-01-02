@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useDirectory } from '../context/DirectoryContext';
 import { useCommunityHub, DEFAULT_HOME_WIDGETS } from '../context/CommunityHubContext';
+import { useSadaqah } from '../context/SadaqahContext';
 import { HeroSearch } from '../components/home/HeroSearch';
 import { EmergencyBanner } from '../components/home/EmergencyBanner';
 import { TodayInShahaCard } from '../components/home/TodayInShahaCard';
@@ -79,7 +80,12 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
   const { categories, listings, advertisements, bloodRequests, isAdActiveNow } = useDirectory();
   const { preferences } = useCommunityHub();
+  const { memorials: sadaqahMemorials } = useSadaqah();
   const urgentBloodCount = useMemo(() => bloodRequests.filter(r => r.status === 'urgent').length, [bloodRequests]);
+  const approvedSadaqahCount = useMemo(
+    () => sadaqahMemorials.filter(m => m.status === 'approved').length,
+    [sadaqahMemorials]
+  );
 
   const [searchQuery, setSearchQuery] = useState('');
   const [secondaryReady, setSecondaryReady] = useState(false);
@@ -460,43 +466,65 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 onClick={() => navigateTo({ page: 'sadaqah' })}
-                className="flex items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-gradient-to-l from-[#06241f] via-[#0c352e] to-slate-900 text-white border border-emerald-500/30 hover:border-amber-300/60 text-xs font-black cursor-pointer active:scale-[0.98] transition-all shadow-sm"
+                className="relative overflow-hidden flex items-center justify-between gap-2.5 px-4 py-3.5 rounded-2xl bg-gradient-to-l from-[#06241f] via-[#0d3b32] to-slate-900 text-white border border-emerald-500/35 hover:border-amber-300/70 text-right cursor-pointer active:scale-[0.98] transition-all shadow-sm hover:shadow-md group"
               >
-                <span className="flex items-center gap-2 min-w-0">
-                  <span className="w-7 h-7 rounded-xl bg-white/10 text-amber-300 flex items-center justify-center shrink-0">
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-300/30 text-amber-300 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                     <Sparkles className="w-4 h-4" />
                   </span>
-                  <span className="truncate">صدقة جارية لأهل شها</span>
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-black truncate">صدقة جارية لأهل شها</span>
+                      {approvedSadaqahCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 text-[9.5px] font-black tabular-nums">
+                          {approvedSadaqahCount}
+                        </span>
+                      )}
+                    </span>
+                    <span className="block text-[10px] text-emerald-100/80 font-semibold truncate mt-0.5">
+                      صفحات العائلات والدعاء والأذكار
+                    </span>
+                  </span>
                 </span>
-                <ArrowLeft className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <ArrowLeft className="w-3.5 h-3.5 text-amber-300 shrink-0 group-hover:-translate-x-1 transition-transform" />
               </button>
 
               <button
                 type="button"
                 onClick={() => navigateTo({ page: 'charity' })}
-                className="flex items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200/70 dark:border-emerald-900/50 hover:border-emerald-500 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all shadow-2xs"
+                className="flex items-center justify-between gap-2.5 px-4 py-3.5 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-emerald-200/80 dark:border-emerald-900/60 hover:border-emerald-500 text-right text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all shadow-2xs hover:shadow-sm group"
               >
-                <span className="flex items-center gap-2 min-w-0">
-                  <span className="w-7 h-7 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200/60 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                     <HeartHandshake className="w-4 h-4" />
                   </span>
-                  <span className="truncate">المبادرات الخيرية</span>
+                  <span className="min-w-0">
+                    <span className="block text-xs font-black truncate">المبادرات الخيرية</span>
+                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5">
+                      التكافل ومساعدات أهل القرية
+                    </span>
+                  </span>
                 </span>
-                <ArrowLeft className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <ArrowLeft className="w-3.5 h-3.5 text-emerald-600 shrink-0 group-hover:-translate-x-1 transition-transform" />
               </button>
 
               <button
                 type="button"
                 onClick={() => setIsCustomizeOpen(true)}
-                className="flex items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-amber-900/50 hover:border-amber-500 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all shadow-2xs"
+                className="flex items-center justify-between gap-2.5 px-4 py-3.5 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-amber-200/80 dark:border-amber-900/60 hover:border-amber-500 text-right text-slate-800 dark:text-slate-100 cursor-pointer active:scale-[0.98] transition-all shadow-2xs hover:shadow-sm group"
               >
-                <span className="flex items-center gap-2 min-w-0">
-                  <span className="w-7 h-7 rounded-xl bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/70 border border-amber-200/60 dark:border-amber-800/50 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                     <SlidersHorizontal className="w-4 h-4" />
                   </span>
-                  <span className="truncate">ترتيب الرئيسية</span>
+                  <span className="min-w-0">
+                    <span className="block text-xs font-black truncate">ترتيب الرئيسية</span>
+                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5">
+                      إظهار وإخفاء البطاقات حسب رغبتك
+                    </span>
+                  </span>
                 </span>
-                <ArrowLeft className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <ArrowLeft className="w-3.5 h-3.5 text-amber-600 shrink-0 group-hover:-translate-x-1 transition-transform" />
               </button>
             </div>
           </section>
@@ -522,13 +550,17 @@ export const HomePage: React.FC<HomePageProps> = ({
       />
 
       {/* 3. Signature Super-App Quick Services Dock (Unique shortcuts, zero duplication) */}
-      <section aria-label="الوصول السريع للخدمات الذكية" className="grid grid-cols-5 gap-1.5 sm:gap-3">
+      <section
+        aria-label="الوصول السريع للخدمات الذكية"
+        className="rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800/80 p-2 sm:p-2.5 shadow-xs"
+      >
+        <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5">
         {[
           {
             page: 'trains' as const,
             label: 'القطارات',
             icon: TrainFront,
-            iconBg: 'bg-emerald-950 dark:bg-emerald-900 text-amber-300 border border-emerald-700/50'
+            iconBg: 'bg-gradient-to-br from-emerald-900 to-teal-800 text-amber-300 border border-emerald-700/50'
           },
           {
             page: 'marketplace' as const,
@@ -561,7 +593,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               key={item.page}
               type="button"
               onClick={() => navigateTo({ page: item.page })}
-              className="rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800 p-2 sm:p-3 flex flex-col items-center justify-center gap-1.5 shadow-2xs hover:border-emerald-500/80 hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer group"
+              className="rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800/90 p-2 sm:p-2.5 flex flex-col items-center justify-center gap-1.5 shadow-2xs hover:border-emerald-500/80 hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer group"
             >
               <span
                 className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform ${item.iconBg}`}
@@ -574,6 +606,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </button>
           );
         })}
+        </div>
       </section>
 
       {/* Real-time Admin Live Modules (home_top placement) */}

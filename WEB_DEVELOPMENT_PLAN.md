@@ -169,6 +169,25 @@
 5. **تحصين وتدقيق `firestore.rules` (درجة `4/5` — صفر ثغرات حرجة أو كبرى أو متوسطة):** ✅
    - قائمة حقول مسموحة صريحة (`affectedKeys().hasOnly(...)`) لتحديثات المالك مطابقة تماماً لدلتا `updateListingProfile` في `DirectoryContext.tsx`، منع التصعيد الذاتي لحالة الاعتماد أو القفل الإداري، فحص بروتوكولات الروابط والصور والـ `socialLinks` والـ `highlights` عنصراً بعنصر، وإلزام `isListingBookingAllowed(listingDoc)` على مستوى قاعدة البيانات عند إنشاء أي طلب أو حجز.
 
+---
+
+## 9. الموجة السادسة — إصلاح النوافذ المنبثقة (Viewport Portals) + الصدقة الجارية العائلية وطلبات التعديل الإدارية + تحسين الرئيسية (المرحلة 14 — مكتملة ✅)
+
+### المرحلة 14 — نوافذ منبثقة فورية في منتصف الشاشة + تنظيم عائلي وروابط مستقلة للصدقة الجارية + حوكمة التعديلات ✅
+1. **الحل الجذري لتموضع النوافذ والحوارات (`src/components/common/ModalPortal.tsx`, `src/App.tsx`):** ✅
+   - اكتشاف وإزالة السبب الجذري لظهور استوديو التخصيص والنوافذ أسفل الصفحة (`will-change-transform` و`x`/`y` transforms على `<motion.div>` في `App.tsx` كانت تُنشئ CSS containing block يحبس `position: fixed`).
+   - إنشاء مكوّن `ModalPortal.tsx` يعتمد على `createPortal(..., document.body)` مع قفل تمرير بعدّاد مرجعي وإغلاق بزر `Escape` وتغليف جميع النوافذ الرئيسية (`EditProfileModal`, `QuickBookOrOrderModal`, `QrCodeModal`, `CustomizeHomeModal`, `ImageLightboxModal`, `ConfirmDialog`, `CustomModal`, `SadaqahEditOrRequestModal`, `AddServiceModal`, `ClaimListingModal`, `ReportModal`, `CommunitySuggestionsModal`, `SpotlightSearchModal`, `ContactAdminModal`, `DonorRegisterModal`, `HumanitarianRequestModal`, `MemberPassCardModal`, `PassCheckInKioskModal`).
+2. **التنظيم الذكي العائلي والروابط المستقلة في الصدقة الجارية (`src/utils/sadaqahGrouping.ts`, `src/utils/navigation.ts`, `src/pages/SadaqahPage.tsx`):** ✅
+   - تجميع المتوفين المرفوعين باسم عائلة واحد (مع تطبيع الإملاء العربي لـ ة/ه وى/ي والألف) أو المرفوعين معاً من نفس الحساب في بطاقات عائلية/مجمّعة، مع إبقاء الصفحات الفردية مرتّبة وحدها، وتبويبات (`تنظيم ذكي` · `عرض الكل` · `إضافاتي`).
+   - روابط مباشرة قابلة للمشاركة والنسخ لكل متوفى على حدة (`?page=sadaqah&memorialId=...`) ولكل عائلة كاملة (`?page=sadaqah&family=...`) ولكل صفحات حساب معين (`?page=sadaqah&owner=...`) مع صفحة عرض مخصصة للعائلة/المجموعة.
+3. **ملكية الحساب الصارمة وطلبات التعديل المعتمدة من الإدارة (`SadaqahContext.tsx`, `SadaqahEditOrRequestModal.tsx`, `SadaqahAdminTab.tsx`):** ✅
+   - السماح فقط لصاحب الحساب المنشئ (أو الإدارة) بتعديل بيانات الصفحة التذكارية مباشرة؛ بينما يقدّم أي مستخدم آخر **طلب تعديل** (`sadaqah_edit_requests`) مع ذكر السبب، ولا يُطبّق أي تعديل إلا بعد مراجعة وموافقة الإدارة من تبويب `طلبات التعديل` في `SadaqahAdminTab.tsx` مع مقارنة حقل بحقل وتسجيل في `Audit Log`.
+4. **تحسين الصفحة الرئيسية (`src/pages/HomePage.tsx`):** ✅
+   - رفع جودة شريط الوصول السريع بأسلوب Liquid Glass الزجاجي وترقية شريط الصدقة الجارية والمبادرات وتخصيص الرئيسية بعرض العدد الحي الحقيقي لصفحات الصدقة المعتمدة دون حذف أو إخفاء أي قسم.
+5. **تحصين وتدقيق `firestore.rules` (درجة `4/5` — صفر ثغرات أمنية في القواعد):** ✅
+   - إضافة `familyGroupName` والتحقق من صور آمنة عبر `isValidSafeImageUrl` وحماية الحقول الإلزامية ضد الحذف (`deleteField()`) ومنع تعديل الصفحات المخفية/المرفوضة في `sadaqah_memorials`.
+   - إنشاء قواعد `sadaqah_edit_requests` بعزل قراءة صارم للمُرسِل والإدارة فقط، والتحقق من اعتماد الصفحة المستهدفة ووجود تغيير فعلي واحد على الأقل، وقصر الموافقة/الرفض أحادي الاتجاه (`pending → approved|rejected`) على الإدارة فقط.
+
 
 
 

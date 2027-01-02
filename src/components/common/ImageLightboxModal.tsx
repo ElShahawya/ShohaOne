@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, ChevronRight, ChevronLeft, Download, Maximize2 } from 'lucide-react';
+import { ModalPortal } from './ModalPortal';
 
 interface ImageLightboxModalProps {
   isOpen: boolean;
@@ -33,8 +34,9 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
   };
 
   return (
+    <ModalPortal isOpen={isOpen} onClose={onClose}>
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-md animate-fade-in"
       onClick={onClose}
       dir="rtl"
     >
@@ -123,5 +125,6 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 };

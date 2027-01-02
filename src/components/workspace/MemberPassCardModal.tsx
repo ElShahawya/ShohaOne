@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { WorkspaceClient, ActivityTypeConfig } from '../../context/WorkspaceContext';
 import { escapeHtml } from '../../lib/security';
+import { ModalPortal } from '../common/ModalPortal';
 
 interface MemberPassCardModalProps {
   client: WorkspaceClient;
@@ -118,8 +119,9 @@ export const MemberPassCardModal: React.FC<MemberPassCardModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in" dir="rtl">
-      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xl overflow-hidden">
+    <ModalPortal isOpen={true} onClose={onClose} zIndexClass="z-[115]">
+    <div className="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in" dir="rtl" onClick={onClose}>
+      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
         {/* Top Modal Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200/70 dark:border-slate-800">
           <div className="flex items-center gap-2">
@@ -274,5 +276,6 @@ export const MemberPassCardModal: React.FC<MemberPassCardModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

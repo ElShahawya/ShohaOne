@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle, LogOut, ShieldAlert, X } from 'lucide-react';
 
@@ -44,14 +45,16 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
       : 'bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-600/25';
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md"
+          className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md"
           dir="rtl"
           onClick={() => {
             if (!isLoading) onCancel();
@@ -112,6 +115,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };

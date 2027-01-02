@@ -5,6 +5,7 @@ import { CustomSelect } from '../common/CustomSelect';
 import { CategoryIconBadge } from '../common/CategoryIcon';
 import { optimizeImageFile } from '../../lib/security';
 import { notify } from '../../lib/notify';
+import { ModalPortal } from '../common/ModalPortal';
 
 interface AddServiceModalProps {
   isOpen: boolean;
@@ -103,8 +104,9 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto animate-fade-in">
-      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-8 max-h-[92vh] flex flex-col text-right" dir="rtl">
+    <ModalPortal isOpen={isOpen} onClose={onClose} zIndexClass="z-[115]">
+    <div className="fixed inset-0 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto animate-fade-in" onClick={onClose}>
+      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-8 max-h-[92vh] flex flex-col text-right" dir="rtl" onClick={e => e.stopPropagation()}>
         
         {/* Header */}
         <div className="p-5 sm:p-6 bg-gradient-to-l from-emerald-600 to-teal-700 text-white shrink-0 relative">
@@ -372,5 +374,6 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
 
       </div>
     </div>
+    </ModalPortal>
   );
 };

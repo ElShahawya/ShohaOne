@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Heart,
   Search,
@@ -23,11 +23,15 @@ import {
   BookMarked,
   Type,
   Layers,
-  Settings2
+  Settings2,
+  FileEdit,
+  Link2,
+  UserCheck
 } from 'lucide-react';
 import { NativeTopBar } from '../components/common/NativeTopBar';
 import { CustomSelect } from '../components/common/CustomSelect';
 import { TasbeehWidget } from '../components/sadaqah/TasbeehWidget';
+import { SadaqahEditOrRequestModal } from '../components/sadaqah/SadaqahEditOrRequestModal';
 import { useDirectory } from '../context/DirectoryContext';
 import {
   useSadaqah,
@@ -35,13 +39,21 @@ import {
   SadaqahReportReason
 } from '../context/SadaqahContext';
 import { AuthenticDhikr, DuaCategory, MushafLinkType } from '../data/sadaqahContent';
-import { matchesQuery } from '../utils/search';
+import { matchesQuery, normalizeArabicText } from '../utils/search';
+import {
+  groupSadaqahMemorials,
+  buildSadaqahMemorialUrl,
+  buildSadaqahFamilyUrl,
+  buildSadaqahOwnerCollectionUrl
+} from '../utils/sadaqahGrouping';
 import { optimizeProfileImage } from '../utils/imageOptimizer';
 import { goBack, navigateTo } from '../utils/navigation';
 import { sanitizeExternalUrl } from '../utils/clientCrypto';
 
 interface SadaqahPageProps {
   initialMemorialId?: string;
+  initialFamily?: string;
+  initialOwnerUid?: string;
   onShowToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -67,11 +79,17 @@ const MUSHAF_TYPE_META: Record<MushafLinkType, { label: string; icon: React.Comp
   other: { label: 'مورد قرآني', icon: ExternalLink }
 };
 
-export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onShowToast }) => {
+export const SadaqahPage: React.FC<SadaqahPageProps> = ({
+  initialMemorialId,
+  initialFamily,
+  initialOwnerUid,
+  onShowToast
+}) => {
   const { currentUser, isAdmin } = useDirectory();
   const {
     memorials,
     entries,
+    editRequests,
     cmsConfig,
     activeDuas,
     activePassages,
@@ -79,15 +97,27 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
     activeCustomBlocks,
     findPotentialDuplicates,
     createMemorial,
+    updateMemorial,
+    submitSadaqahEditRequest,
     addAuthorizedContributor,
     addSadaqahEntry,
     submitSadaqahReport
   } = useSadaqah();
 
   const [selectedMemorialId, setSelectedMemorialId] = useState<string | null>(initialMemorialId || null);
+  const [selectedFamily, setSelectedFamily] = useState<string | null>(initialFamily || null);
+  const [selectedOwnerUid, setSelectedOwnerUid] = useState<string | null>(initialOwnerUid || null);
   const [hubTab, setHubTab] = useState<'memorials' | 'duas' | 'tasbeeh' | 'quran' | 'additions'>('memorials');
+  const [directoryView, setDirectoryView] = useState<'grouped' | 'all' | 'mine'>('grouped');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
+
+  // Sync deep-link route props cleanly
+  useEffect(() => {
+    setSelectedMemorialId(initialMemorialId || null);
+    setSelectedFamily(initialFamily || null);
+    setSelectedOwnerUid(initialOwnerUid || null);
+  }, [initialMemorialId, initialFamily, initialOwnerUid]);
 
   // Reading preferences
   const [duaCategory, setDuaCategory] = useState<'all' | DuaCategory>('all');
@@ -96,6 +126,7 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
 
   // Add memorial form state
   const [fullName, setFullName] = useState('');
+  const [familyGroupName, setFamilyGroupName] = useState('');
   const [relationNote, setRelationNote] = useState('');
   const [deathDate, setDeathDate] = useState('');
   const [bio, setBio] = useState('');
@@ -103,6 +134,12 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
   const [allowFamilyContributions, setAllowFamilyContributions] = useState(true);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [isSubmittingMemorial, setIsSubmittingMemorial] = useState(false);
+
+  // Edit / Edit-Request Modal State
+  const [editModalState, setEditModalState] = useState<{
+    memorial: SadaqahMemorial;
+    mode: 'owner_edit' | 'request_edit';
+  } | null>(null);
 
   // Memorial detail interactive state
   const [detailTab, setDetailTab] = useState<'dua' | 'tasbeeh' | 'quran' | 'charity'>('dua');
@@ -137,11 +174,26 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
       if (!q) return true;
       return (
         matchesQuery(m.fullName, q) ||
-        matchesQuery(m.relationNote, q) ||
-        matchesQuery(m.bio, q)
+        matchesQuery(m.familyGroupName || '', q) ||
+        matchesQuery(m.relationNote || '', q) ||
+        matchesQuery(m.createdByName || '', q) ||
+        matchesQuery(m.bio || '', q)
       );
     });
   }, [memorials, currentUser, isAdmin, searchQuery]);
+
+  const groupedDirectory = useMemo(
+    () => groupSadaqahMemorials(visibleMemorials, currentUser?.uid),
+    [visibleMemorials, currentUser?.uid]
+  );
+
+  const existingFamilySuggestions = useMemo(() => {
+    const names = new Set<string>();
+    for (const m of memorials) {
+      if (m.familyGroupName?.trim()) names.add(m.familyGroupName.trim());
+    }
+    return Array.from(names).slice(0, 8);
+  }, [memorials]);
 
   const activeMemorial: SadaqahMemorial | null = useMemo(() => {
     const id = selectedMemorialId || initialMemorialId;
@@ -149,10 +201,58 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
     return memorials.find(m => m.id === id) || null;
   }, [selectedMemorialId, initialMemorialId, memorials]);
 
+  // Dedicated Collection View (Family or Account Uploader link)
+  const activeCollection = useMemo(() => {
+    if (activeMemorial) return null;
+    const fam = selectedFamily?.trim();
+    const ownUid = selectedOwnerUid?.trim();
+    if (!fam && !ownUid) return null;
+
+    const uid = currentUser?.uid || '';
+    const accessible = memorials.filter(
+      m => m.status === 'approved' || isAdmin || (uid && m.createdByUid === uid)
+    );
+
+    if (fam) {
+      const normFam = normalizeArabicText(fam).replace(/^عائله\s+|^عائلة\s+/g, '').trim();
+      const items = accessible.filter(m => {
+        const mf = normalizeArabicText(m.familyGroupName || '').replace(/^عائله\s+|^عائلة\s+/g, '').trim();
+        return mf && mf === normFam;
+      });
+      const displayTitle = fam.startsWith('عائلة') || fam.startsWith('عائله') ? fam : `عائلة ${fam}`;
+      return {
+        kind: 'family' as const,
+        title: displayTitle,
+        shareUrl: buildSadaqahFamilyUrl(fam),
+        items
+      };
+    }
+
+    if (ownUid) {
+      const items = accessible.filter(m => m.createdByUid === ownUid);
+      const uploaderName = items[0]?.createdByName || 'أحد أهالي شها';
+      return {
+        kind: 'uploader' as const,
+        title: `صفحات متوفي ${uploaderName}`,
+        shareUrl: buildSadaqahOwnerCollectionUrl(ownUid),
+        items
+      };
+    }
+
+    return null;
+  }, [activeMemorial, selectedFamily, selectedOwnerUid, memorials, currentUser, isAdmin]);
+
   const memorialEntries = useMemo(() => {
     if (!activeMemorial) return [];
     return entries.filter(e => e.memorialId === activeMemorial.id && e.status === 'approved');
   }, [entries, activeMemorial]);
+
+  const myPendingEditRequestsForActive = useMemo(() => {
+    if (!activeMemorial || !currentUser?.uid) return [];
+    return editRequests.filter(
+      r => r.memorialId === activeMemorial.id && r.requesterUid === currentUser.uid && r.status === 'pending'
+    );
+  }, [editRequests, activeMemorial, currentUser?.uid]);
 
   const filteredDuas = useMemo(() => {
     if (duaCategory === 'all') return activeDuas;
@@ -177,12 +277,47 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
 
   const handleOpenMemorial = (id: string) => {
     setSelectedMemorialId(id);
+    setSelectedFamily(null);
+    setSelectedOwnerUid(null);
     navigateTo({ page: 'sadaqah', memorialId: id });
+  };
+
+  const handleOpenFamily = (familyName: string) => {
+    setSelectedMemorialId(null);
+    setSelectedOwnerUid(null);
+    setSelectedFamily(familyName);
+    navigateTo({ page: 'sadaqah', family: familyName });
+  };
+
+  const handleOpenOwnerCollection = (ownerUid: string) => {
+    setSelectedMemorialId(null);
+    setSelectedFamily(null);
+    setSelectedOwnerUid(ownerUid);
+    navigateTo({ page: 'sadaqah', ownerUid });
   };
 
   const handleBackToDirectory = () => {
     setSelectedMemorialId(null);
+    setSelectedFamily(null);
+    setSelectedOwnerUid(null);
     navigateTo({ page: 'sadaqah' });
+  };
+
+  const handleCopyDirectLink = (url: string, label: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    navigator.clipboard.writeText(url).catch(() => {});
+    onShowToast?.(`تم نسخ ${label} بنجاح`, 'success');
+  };
+
+  const handleShareCollection = (title: string, url: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const text = `صدقة جارية ودعاء لـ ${title} — شارك بالدعاء عبر منصة شها ون`;
+    if (navigator.share) {
+      navigator.share({ title: `صدقة جارية — ${title}`, text, url }).catch(() => {});
+    } else {
+      navigator.clipboard.writeText(`${text}\n${url}`).catch(() => {});
+      onShowToast?.(`تم نسخ رابط «${title}» للمشاركة`, 'success');
+    }
   };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -208,6 +343,7 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
     try {
       const res = await createMemorial({
         fullName: fullName.trim(),
+        familyGroupName: familyGroupName.trim() || undefined,
         relationNote: relationNote.trim() || undefined,
         deathDate: deathDate || undefined,
         bio: bio.trim() || undefined,
@@ -219,6 +355,7 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
       });
 
       setFullName('');
+      setFamilyGroupName('');
       setRelationNote('');
       setDeathDate('');
       setBio('');
@@ -242,8 +379,9 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
     return contributorDisplayName.trim() || currentUser?.displayName || 'أحد أهالي شها';
   };
 
-  const handleShareMemorial = (mem: SadaqahMemorial) => {
-    const url = `${window.location.origin}${window.location.pathname}?page=sadaqah&memorialId=${mem.id}`;
+  const handleShareMemorial = (mem: SadaqahMemorial, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const url = buildSadaqahMemorialUrl(mem.id);
     const text = `صدقة جارية ودعاء للمغفور له بإذن الله: ${mem.fullName} — شارك بالدعاء عبر منصة شها ون`;
     if (navigator.share) {
       navigator.share({ title: `صدقة جارية — ${mem.fullName}`, text, url }).catch(() => {});
@@ -600,13 +738,206 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
     </div>
   );
 
+  const renderEditModal = () =>
+    editModalState ? (
+      <SadaqahEditOrRequestModal
+        isOpen={true}
+        mode={editModalState.mode}
+        memorial={editModalState.memorial}
+        requesterName={currentUser?.displayName || 'أحد أهالي شها'}
+        onClose={() => setEditModalState(null)}
+        onSaveOwnerEdit={async patch => updateMemorial(editModalState.memorial.id, patch)}
+        onSubmitEditRequest={async payload => {
+          await submitSadaqahEditRequest({
+            memorialId: editModalState.memorial.id,
+            memorialName: editModalState.memorial.fullName,
+            requesterName: currentUser?.displayName || 'أحد أهالي شها',
+            ...payload
+          });
+          return true;
+        }}
+        onShowToast={onShowToast}
+      />
+    ) : null;
+
+  const renderMemorialCard = (mem: SadaqahMemorial, options?: { hideFamilyTag?: boolean }) => {
+    const isMine = Boolean(isAdmin || (currentUser?.uid && mem.createdByUid === currentUser.uid));
+    return (
+      <article
+        key={mem.id}
+        onClick={() => handleOpenMemorial(mem.id)}
+        className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500/80 p-4 shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3 group"
+      >
+        <div className="flex items-start gap-3">
+          {mem.photoUrl ? (
+            <img
+              src={mem.photoUrl}
+              alt={mem.fullName}
+              loading="lazy"
+              className="w-14 h-14 rounded-2xl object-cover border border-emerald-200/70 dark:border-emerald-800 shrink-0"
+            />
+          ) : (
+            <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/50 flex items-center justify-center shrink-0">
+              <Heart className="w-6 h-6" />
+            </div>
+          )}
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3 className="font-display text-sm font-black text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 truncate">
+                {mem.fullName}
+              </h3>
+              {mem.status === 'pending' && (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                  قيد المراجعة
+                </span>
+              )}
+              {isMine && (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800">
+                  إضافتك
+                </span>
+              )}
+            </div>
+            {!options?.hideFamilyTag && mem.familyGroupName && (
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  handleOpenFamily(mem.familyGroupName!);
+                }}
+                className="inline-flex items-center gap-1 text-[10.5px] font-black px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/50 hover:bg-amber-100 cursor-pointer"
+              >
+                <Users className="w-3 h-3" />
+                <span>{mem.familyGroupName}</span>
+              </button>
+            )}
+            {mem.relationNote && (
+              <p className="text-[11px] font-bold text-slate-500 truncate">{mem.relationNote}</p>
+            )}
+            {mem.deathDate && (
+              <p className="text-[10px] text-slate-400 font-semibold">تاريخ الوفاة: {mem.deathDate}</p>
+            )}
+          </div>
+        </div>
+
+        {mem.bio && (
+          <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+            {mem.bio}
+          </p>
+        )}
+
+        <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>{mem.prayersCount + mem.tasbeehCount + mem.quranCount + mem.charityDeedsCount} مشاركة</span>
+          </span>
+
+          <div className="flex items-center gap-1">
+            {isMine && (
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  setEditModalState({ memorial: mem, mode: 'owner_edit' });
+                }}
+                className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-emerald-700 cursor-pointer"
+                title="تعديل بيانات الصفحة"
+              >
+                <FileEdit className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={e => handleCopyDirectLink(buildSadaqahMemorialUrl(mem.id), `رابط صفحة «${mem.fullName}»`, e)}
+              className="px-2 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-300 text-[10.5px] font-black inline-flex items-center gap-1 cursor-pointer"
+              title="نسخ رابط هذا الشخص فقط"
+            >
+              <Link2 className="w-3 h-3" />
+              <span>الرابط</span>
+            </button>
+            <span className="text-xs font-black text-emerald-800 dark:text-amber-300 pr-1">
+              ادعُ له ←
+            </span>
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  // ==================== DEDICATED FAMILY / ACCOUNT COLLECTION VIEW ====================
+  if (activeCollection) {
+    return (
+      <div className="space-y-5 pb-12" dir="rtl">
+        <NativeTopBar
+          title={activeCollection.title}
+          subtitle={`${activeCollection.items.length} صفحة تذكارية مجمّعة`}
+          backLabel="كل المتوفين"
+          onBack={handleBackToDirectory}
+          onShare={() => handleShareCollection(activeCollection.title, activeCollection.shareUrl)}
+          badgeText={activeCollection.kind === 'family' ? 'صفحة عائلة' : 'مجموعة متوفين'}
+          badgeVariant="emerald"
+        />
+
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#06241f] via-[#0c352e] to-[#111918] text-white p-5 sm:p-7 border border-emerald-500/25 shadow-lg space-y-4">
+          <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-amber-300/70 to-transparent" />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-amber-300/25 text-[11px] font-bold text-amber-200">
+                <Users className="w-3.5 h-3.5" />
+                <span>اللهم اغفر لهم وارحمهم وأسكنهم فسيح جناتك</span>
+              </div>
+              <h1 className="font-display text-xl sm:text-2xl font-black text-white">
+                {activeCollection.title}
+              </h1>
+              <p className="text-xs text-emerald-100/80">
+                يمكنك مشاركة رابط هذه الصفحة بالكامل للأهل والأقارب أو نسخ رابط كل متوفى على حدة.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <button
+                type="button"
+                onClick={() => handleShareCollection(activeCollection.title, activeCollection.shareUrl)}
+                className="px-4 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>مشاركة رابط العائلة بالكامل</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopyDirectLink(activeCollection.shareUrl, `رابط ${activeCollection.title}`)}
+                className="px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>نسخ الرابط</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {activeCollection.items.length === 0 ? (
+          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-10 text-center space-y-2">
+            <Users className="w-10 h-10 text-slate-300 mx-auto" />
+            <p className="text-sm font-black text-slate-700 dark:text-slate-200">لا توجد صفحات معتمدة في هذه المجموعة حالياً</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {activeCollection.items.map(mem => renderMemorialCard(mem, { hideFamilyTag: activeCollection.kind === 'family' }))}
+          </div>
+        )}
+
+        {renderEditModal()}
+      </div>
+    );
+  }
+
   // ==================== INDIVIDUAL MEMORIAL PAGE ====================
   if (activeMemorial) {
     return (
       <div className="space-y-5 pb-12" dir="rtl">
         <NativeTopBar
           title={activeMemorial.fullName}
-          subtitle="صفحة صدقة جارية ودعاء"
+          subtitle={activeMemorial.familyGroupName || 'صفحة صدقة جارية ودعاء'}
           backLabel="كل المتوفين"
           onBack={handleBackToDirectory}
           onShare={() => handleShareMemorial(activeMemorial)}
@@ -618,6 +949,13 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
           <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 px-4 py-3 text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-2">
             <Clock className="w-4 h-4 shrink-0 text-amber-600" />
             <span>هذه الصفحة ظاهرة لك الآن وبانتظار اعتماد الإدارة السريع قبل ظهورها لجميع أهالي القرية حفاظاً على الخصوصية.</span>
+          </div>
+        )}
+
+        {myPendingEditRequestsForActive.length > 0 && (
+          <div className="rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/70 px-4 py-3 text-xs font-bold text-sky-900 dark:text-sky-200 flex items-center gap-2">
+            <Clock className="w-4 h-4 shrink-0 text-sky-600" />
+            <span>لديك طلب تعديل قيد مراجعة الإدارة لهذه الصفحة، وسيُطبّق فور الموافقة عليه.</span>
           </div>
         )}
 
@@ -639,8 +977,20 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
             )}
 
             <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold text-amber-200">
-                <span>رحمه الله وغفر له وأسكنه فسيح جناته</span>
+              <div className="flex items-center justify-center sm:justify-start gap-1.5 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold text-amber-200">
+                  رحمه الله وغفر له وأسكنه فسيح جناته
+                </span>
+                {activeMemorial.familyGroupName && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenFamily(activeMemorial.familyGroupName!)}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-[11px] font-black text-amber-200 cursor-pointer"
+                  >
+                    <Users className="w-3 h-3" />
+                    <span>{activeMemorial.familyGroupName}</span>
+                  </button>
+                )}
               </div>
               <h1 className="font-display text-xl sm:text-2xl font-black text-white leading-snug">
                 {activeMemorial.fullName}
@@ -653,6 +1003,20 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
                     تاريخ الوفاة: {activeMemorial.deathDate}
                   </span>
                 )}
+                {activeMemorial.createdByName && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      activeMemorial.createdByUid && activeMemorial.createdByUid !== 'guest_local'
+                        ? handleOpenOwnerCollection(activeMemorial.createdByUid)
+                        : undefined
+                    }
+                    className="inline-flex items-center gap-1 text-emerald-200/90 hover:text-amber-200 cursor-pointer"
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>أضافها: {activeMemorial.createdByName}</span>
+                  </button>
+                )}
               </div>
               {activeMemorial.bio && (
                 <p className="text-xs sm:text-sm text-emerald-50/90 leading-relaxed pt-1 max-w-2xl">
@@ -662,7 +1026,7 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
             </div>
           </div>
 
-          {/* Quiet Collective Summary (No rankings / No competition) */}
+          {/* Quiet Collective Summary */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-white/10">
             {[
               { label: 'دعوات مسجلة', value: activeMemorial.prayersCount },
@@ -677,7 +1041,7 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
             ))}
           </div>
 
-          {/* Action Row */}
+          {/* Action Row: Individual Link + Family Link + Owner Direct Edit OR Visitor Edit Request */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -686,17 +1050,61 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
                 className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
-                <span>{copiedLink ? 'تم نسخ الرابط' : 'مشاركة الصفحة للدعاء'}</span>
+                <span>{copiedLink ? 'تم نسخ رابط الشخص' : 'مشاركة رابط الشخص'}</span>
               </button>
 
-              {canManageMemorial && (
+              <button
+                type="button"
+                onClick={() => handleCopyDirectLink(buildSadaqahMemorialUrl(activeMemorial.id), `رابط «${activeMemorial.fullName}»`)}
+                className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs inline-flex items-center gap-1.5 border border-white/15 cursor-pointer transition-colors"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>نسخ الرابط</span>
+              </button>
+
+              {activeMemorial.familyGroupName && (
                 <button
                   type="button"
-                  onClick={() => setShowContributorBox(v => !v)}
-                  className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs inline-flex items-center gap-1.5 border border-white/15 cursor-pointer transition-colors"
+                  onClick={() =>
+                    handleShareCollection(
+                      activeMemorial.familyGroupName!,
+                      buildSadaqahFamilyUrl(activeMemorial.familyGroupName!)
+                    )
+                  }
+                  className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 font-bold text-xs inline-flex items-center gap-1.5 border border-amber-300/25 cursor-pointer transition-colors"
                 >
                   <Users className="w-3.5 h-3.5" />
-                  <span>إدارة المساهمين من الأسرة</span>
+                  <span>رابط العائلة</span>
+                </button>
+              )}
+
+              {canManageMemorial ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setEditModalState({ memorial: activeMemorial, mode: 'owner_edit' })}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-100 font-black text-xs inline-flex items-center gap-1.5 border border-emerald-400/35 cursor-pointer transition-colors"
+                  >
+                    <FileEdit className="w-3.5 h-3.5" />
+                    <span>تعديل البيانات</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowContributorBox(v => !v)}
+                    className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs inline-flex items-center gap-1.5 border border-white/15 cursor-pointer transition-colors"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>المساهمون</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditModalState({ memorial: activeMemorial, mode: 'request_edit' })}
+                  className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 font-black text-xs inline-flex items-center gap-1.5 border border-amber-300/30 cursor-pointer transition-colors"
+                >
+                  <FileEdit className="w-3.5 h-3.5" />
+                  <span>طلب تعديل (بموافقة الإدارة)</span>
                 </button>
               )}
             </div>
@@ -707,7 +1115,7 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
               className="px-3 py-2 rounded-xl bg-white/8 hover:bg-white/15 text-emerald-100/80 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer transition-colors"
             >
               <Flag className="w-3.5 h-3.5" />
-              <span>إبلاغ / طلب خصوصية</span>
+              <span>إبلاغ / خصوصية</span>
             </button>
           </div>
         </section>
@@ -960,6 +1368,7 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
             </div>
           )}
         </section>
+        {renderEditModal()}
       </div>
     );
   }
@@ -1133,14 +1542,42 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    صلة القرابة أو العائلة (اختياري)
+                    اسم العائلة / المجموعة (اختياري — لتجميع متوفي العائلة معاً)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={familyGroupName}
+                    onChange={e => setFamilyGroupName(e.target.value)}
+                    placeholder="مثال: عائلة الشهاوي"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:border-emerald-500"
+                  />
+                  {existingFamilySuggestions.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {existingFamilySuggestions.slice(0, 5).map(fam => (
+                        <button
+                          key={fam}
+                          type="button"
+                          onClick={() => setFamilyGroupName(fam)}
+                          className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800 cursor-pointer"
+                        >
+                          {fam}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    صلة القرابة (اختياري)
                   </label>
                   <input
                     type="text"
                     maxLength={100}
                     value={relationNote}
                     onChange={e => setRelationNote(e.target.value)}
-                    placeholder="مثال: والد ... / من عائلة ..."
+                    placeholder="مثال: والد ... / جد ..."
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:border-emerald-500"
                   />
                 </div>
@@ -1230,6 +1667,49 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
             </form>
           )}
 
+          {/* Smart Directory View Switcher */}
+          {visibleMemorials.length > 0 && (
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[
+                  { id: 'grouped' as const, label: 'تنظيم ذكي (العائلات والفردي)' },
+                  { id: 'all' as const, label: `عرض الكل (${visibleMemorials.length})` },
+                  ...(currentUser?.uid
+                    ? [{ id: 'mine' as const, label: `إضافاتي (${groupedDirectory.myMemorials.length})` }]
+                    : [])
+                ].map(v => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setDirectoryView(v.id)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black cursor-pointer transition-all ${
+                      directoryView === v.id
+                        ? 'bg-emerald-700 text-white shadow-xs'
+                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-400'
+                    }`}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+              </div>
+              {currentUser?.uid && groupedDirectory.myMemorials.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleShareCollection(
+                      `متوفي ${currentUser.displayName || 'أسرتي'}`,
+                      buildSadaqahOwnerCollectionUrl(currentUser.uid)
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>مشاركة رابط كل إضافاتي</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Approved Memorials Directory */}
           {visibleMemorials.length === 0 ? (
             <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3 shadow-2xs">
@@ -1253,65 +1733,104 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
                 </button>
               )}
             </div>
-          ) : (
+          ) : directoryView === 'mine' ? (
+            groupedDirectory.myMemorials.length === 0 ? (
+              <div className="rounded-3xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-2">
+                <p className="text-sm font-black text-slate-700 dark:text-slate-200">لم تقم بإضافة أي صفحات تذكارية بعد</p>
+                <p className="text-xs text-slate-500">كل ما تضيفه بحسابك يظهر هنا معاً ويمكنك تعديله أو مشاركة رابط واحد لكل إضافاتك.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {groupedDirectory.myMemorials.map(mem => renderMemorialCard(mem))}
+              </div>
+            )
+          ) : directoryView === 'all' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {visibleMemorials.map(mem => (
-                <article
-                  key={mem.id}
-                  onClick={() => handleOpenMemorial(mem.id)}
-                  className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500/80 p-4 shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3 group"
-                >
-                  <div className="flex items-start gap-3">
-                    {mem.photoUrl ? (
-                      <img
-                        src={mem.photoUrl}
-                        alt={mem.fullName}
-                        loading="lazy"
-                        className="w-14 h-14 rounded-2xl object-cover border border-emerald-200/70 dark:border-emerald-800 shrink-0"
-                      />
-                    ) : (
-                      <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/50 flex items-center justify-center shrink-0">
-                        <Heart className="w-6 h-6" />
-                      </div>
-                    )}
-
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h3 className="font-display text-sm font-black text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 truncate">
-                          {mem.fullName}
-                        </h3>
-                        {mem.status === 'pending' && (
-                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
-                            قيد المراجعة
-                          </span>
-                        )}
-                      </div>
-                      {mem.relationNote && (
-                        <p className="text-[11px] font-bold text-slate-500 truncate">{mem.relationNote}</p>
-                      )}
-                      {mem.deathDate && (
-                        <p className="text-[10px] text-slate-400 font-semibold">تاريخ الوفاة: {mem.deathDate}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {mem.bio && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
-                      {mem.bio}
-                    </p>
-                  )}
-
-                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{mem.prayersCount + mem.tasbeehCount + mem.quranCount + mem.charityDeedsCount} دعوة ومشاركة</span>
-                    </span>
-                    <span className="text-xs font-black text-emerald-800 dark:text-amber-300">
-                      ادعُ له ←
+              {visibleMemorials.map(mem => renderMemorialCard(mem))}
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {/* 1. Grouped Family & Multi-Upload Account Collections */}
+              {groupedDirectory.groups.length > 0 && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                      <Users className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>صفحات العائلات والمجموعات ({groupedDirectory.groups.length})</span>
+                    </h2>
+                    <span className="text-[11px] font-bold text-slate-500">
+                      مرتّبة معاً برابط مشاركة جماعي ورابط لكل شخص
                     </span>
                   </div>
-                </article>
-              ))}
+
+                  {groupedDirectory.groups.map(grp => {
+                    const shareUrl = grp.familyParam
+                      ? buildSadaqahFamilyUrl(grp.familyParam)
+                      : buildSadaqahOwnerCollectionUrl(grp.ownerUidParam || '');
+                    return (
+                      <section
+                        key={grp.id}
+                        className="rounded-3xl bg-gradient-to-br from-emerald-50/70 via-white to-amber-50/40 dark:from-emerald-950/25 dark:via-slate-900 dark:to-slate-900 border border-emerald-200/80 dark:border-emerald-800/60 p-4 sm:p-5 space-y-3.5 shadow-xs"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-emerald-100 dark:border-emerald-900/50">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-10 h-10 rounded-2xl bg-emerald-700 text-amber-300 flex items-center justify-center shrink-0">
+                              <Users className="w-5 h-5" />
+                            </span>
+                            <div className="min-w-0">
+                              <h3 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+                                {grp.title}
+                              </h3>
+                              <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                                {grp.subtitle}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                grp.familyParam
+                                  ? handleOpenFamily(grp.familyParam)
+                                  : handleOpenOwnerCollection(grp.ownerUidParam || '')
+                              }
+                              className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black cursor-pointer"
+                            >
+                              فتح صفحة المجموعة
+                            </button>
+                            <button
+                              type="button"
+                              onClick={e => handleShareCollection(grp.title, shareUrl, e)}
+                              className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                              <span>رابط العائلة</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                          {grp.memorials.map(mem => renderMemorialCard(mem, { hideFamilyTag: grp.kind === 'family' }))}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* 2. Standalone Individual Memorials */}
+              {groupedDirectory.singles.length > 0 && (
+                <div className="space-y-3">
+                  <h2 className="font-display text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                    <Heart className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>صفحات تذكارية فردية ({groupedDirectory.singles.length})</span>
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    {groupedDirectory.singles.map(mem => renderMemorialCard(mem))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1393,6 +1912,7 @@ export const SadaqahPage: React.FC<SadaqahPageProps> = ({ initialMemorialId, onS
           </div>
         </div>
       )}
+      {renderEditModal()}
     </div>
   );
 };

@@ -15,6 +15,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { db, auth } from '../lib/firebase';
 import { readCache, scheduleCacheWrite } from '../utils/storage';
 import { normalizeArabicText } from '../utils/search';
+import { useDirectory } from './DirectoryContext';
 import {
   AUTHENTIC_DECEASED_DUAS,
   AUTHENTIC_ADHKAR,
@@ -35,6 +36,7 @@ export type SadaqahReportReason = 'duplicate' | 'inaccurate' | 'offensive' | 'pr
 export interface SadaqahMemorial {
   id: string;
   fullName: string;
+  familyGroupName?: string;
   relationNote?: string;
   deathDate?: string;
   bio?: string;
@@ -49,6 +51,25 @@ export interface SadaqahMemorial {
   charityDeedsCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface SadaqahEditRequest {
+  id: string;
+  memorialId: string;
+  memorialName: string;
+  requesterUid: string;
+  requesterName: string;
+  reason: string;
+  proposedFullName?: string;
+  proposedFamilyGroupName?: string;
+  proposedRelationNote?: string;
+  proposedDeathDate?: string;
+  proposedBio?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  createdAt: string;
 }
 
 export interface SadaqahEntry {
@@ -79,6 +100,7 @@ interface SadaqahContextType {
   memorials: SadaqahMemorial[];
   entries: SadaqahEntry[];
   reports: SadaqahReport[];
+  editRequests: SadaqahEditRequest[];
 
   // Admin-managed CMS config (cloud-synced via site_settings/sadaqah_cms)
   cmsConfig: SadaqahCmsConfig;
@@ -104,9 +126,18 @@ interface SadaqahContextType {
       'id' | 'prayersCount' | 'tasbeehCount' | 'quranCount' | 'charityDeedsCount' | 'createdAt' | 'updatedAt'
     >
   ) => Promise<{ item: SadaqahMemorial; cloudSynced: boolean }>;
-  updateMemorial: (id: string, patch: Partial<SadaqahMemorial>) => Promise<void>;
+  updateMemorial: (id: string, patch: Partial<SadaqahMemorial>) => Promise<boolean>;
   deleteMemorial: (id: string) => Promise<void>;
   addAuthorizedContributor: (memorialId: string, email: string) => Promise<boolean>;
+
+  submitSadaqahEditRequest: (
+    input: Omit<SadaqahEditRequest, 'id' | 'requesterUid' | 'status' | 'createdAt'> & { requesterUid?: string }
+  ) => Promise<{ item: SadaqahEditRequest; cloudSynced: boolean }>;
+  reviewSadaqahEditRequest: (
+    requestId: string,
+    decision: 'approved' | 'rejected',
+    options?: { adminNote?: string; reviewerName?: string }
+  ) => Promise<boolean>;
 
   addSadaqahEntry: (
     entry: Omit<SadaqahEntry, 'id' | 'authorUid' | 'createdAt'> & { authorUid?: string }
@@ -122,6 +153,7 @@ interface SadaqahContextType {
 const MEMORIALS_KEY = 'shaha_sadaqah_memorials_v1';
 const ENTRIES_KEY = 'shaha_sadaqah_entries_v1';
 const REPORTS_KEY = 'shaha_sadaqah_reports_v1';
+const EDIT_REQUESTS_KEY = 'shaha_sadaqah_edit_requests_v1';
 const CMS_KEY = 'shaha_sadaqah_cms_v1';
 const LOCAL_TASBEEH_KEY = 'shaha_sadaqah_local_tasbeeh_v1';
 
@@ -167,6 +199,7 @@ function hydrateCmsConfig(raw: Partial<SadaqahCmsConfig> | null | undefined): Sa
 }
 
 export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAdmin, currentUser } = useDirectory();
   const [memorials, setMemorials] = useState<SadaqahMemorial[]>(() =>
     readCache<SadaqahMemorial[]>(MEMORIALS_KEY, [])
   );
@@ -175,6 +208,9 @@ export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
   const [reports, setReports] = useState<SadaqahReport[]>(() =>
     readCache<SadaqahReport[]>(REPORTS_KEY, [])
+  );
+  const [editRequests, setEditRequests] = useState<SadaqahEditRequest[]>(() =>
+    readCache<SadaqahEditRequest[]>(EDIT_REQUESTS_KEY, [])
   );
   const [cmsConfig, setCmsConfig] = useState<SadaqahCmsConfig>(() =>
     hydrateCmsConfig(readCache<Partial<SadaqahCmsConfig> | null>(CMS_KEY, null))
@@ -185,6 +221,8 @@ export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const memorialsRef = useRef(memorials);
   memorialsRef.current = memorials;
+  const editRequestsRef = useRef(editRequests);
+  editRequestsRef.current = editRequests;
   const cmsRef = useRef(cmsConfig);
   cmsRef.current = cmsConfig;
 
@@ -324,6 +362,29 @@ export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ child
           )
         );
       } catch {}
+
+      try {
+        const ownEditReqsQ = query(
+          collection(db, 'sadaqah_edit_requests'),
+          where('requesterUid', '==', user.uid),
+          limit(50)
+        );
+        privateUnsubs.push(
+          onSnapshot(
+            ownEditReqsQ,
+            snap => {
+              const own = snap.docs.map(d => ({ ...(d.data() as SadaqahEditRequest), id: d.id }));
+              setEditRequests(prev => {
+                const merged = mergeByIdDesc(prev, own);
+                scheduleCacheWrite(EDIT_REQUESTS_KEY, merged);
+                return merged;
+              });
+            },
+            () => {}
+          )
+        );
+      } catch {}
+
     });
 
     return () => {
@@ -331,6 +392,31 @@ export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ child
       unsubAuth();
     };
   }, []);
+
+  // Admin-only full edit requests stream (strictly gated on isAdmin & resolved Firebase Auth user)
+  useEffect(() => {
+    if (!db || !isAdmin || !currentUser?.uid) return;
+    let unsub: (() => void) | null = null;
+    try {
+      const allEditReqsQ = query(collection(db, 'sadaqah_edit_requests'), limit(100));
+      unsub = onSnapshot(
+        allEditReqsQ,
+        snap => {
+          const list = snap.docs
+            .map(d => ({ ...(d.data() as SadaqahEditRequest), id: d.id }))
+            .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+          setEditRequests(list);
+          scheduleCacheWrite(EDIT_REQUESTS_KEY, list);
+        },
+        () => {}
+      );
+    } catch {}
+    return () => {
+      try {
+        unsub?.();
+      } catch {}
+    };
+  }, [isAdmin, currentUser?.uid]);
 
   // Admin CMS updater (cloud-synced to site_settings/sadaqah_cms)
   const updateCmsConfig = useCallback(
@@ -455,6 +541,7 @@ export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ...data,
         id,
         fullName: data.fullName.trim(),
+        familyGroupName: data.familyGroupName?.trim() || undefined,
         relationNote: data.relationNote?.trim() || undefined,
         deathDate: data.deathDate?.trim() || undefined,
         bio: data.bio?.trim() || undefined,
@@ -485,22 +572,128 @@ export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ child
     []
   );
 
-  const updateMemorial = useCallback(async (id: string, patch: Partial<SadaqahMemorial>) => {
+  const updateMemorial = useCallback(async (id: string, patch: Partial<SadaqahMemorial>): Promise<boolean> => {
     const now = new Date().toISOString();
+    const cleanPatch = stripUndefined({ ...patch, updatedAt: now } as Record<string, unknown>);
+    if (db && auth?.currentUser) {
+      try {
+        await updateDoc(doc(db, 'sadaqah_memorials', id), cleanPatch);
+      } catch (err) {
+        console.warn('Sadaqah memorial update denied by Firestore:', err);
+        return false;
+      }
+    }
     setMemorials(prev => {
       const next = prev.map(m => (m.id === id ? { ...m, ...patch, updatedAt: now } : m));
       scheduleCacheWrite(MEMORIALS_KEY, next);
       return next;
     });
-    if (db && auth?.currentUser) {
-      try {
-        await updateDoc(
-          doc(db, 'sadaqah_memorials', id),
-          stripUndefined({ ...patch, updatedAt: now } as Record<string, unknown>)
-        );
-      } catch {}
-    }
+    return true;
   }, []);
+
+  const submitSadaqahEditRequest = useCallback(
+    async (
+      input: Omit<SadaqahEditRequest, 'id' | 'requesterUid' | 'status' | 'createdAt'> & { requesterUid?: string }
+    ): Promise<{ item: SadaqahEditRequest; cloudSynced: boolean }> => {
+      const now = new Date().toISOString();
+      const id = `sed_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const uid = auth?.currentUser?.uid || input.requesterUid || 'guest_local';
+      const item: SadaqahEditRequest = {
+        id,
+        memorialId: input.memorialId,
+        memorialName: input.memorialName.trim(),
+        requesterUid: uid,
+        requesterName: input.requesterName.trim() || 'أحد أهالي شها',
+        reason: input.reason.trim().slice(0, 400),
+        proposedFullName: input.proposedFullName?.trim() || undefined,
+        proposedFamilyGroupName:
+          input.proposedFamilyGroupName !== undefined ? input.proposedFamilyGroupName.trim() : undefined,
+        proposedRelationNote:
+          input.proposedRelationNote !== undefined ? input.proposedRelationNote.trim() : undefined,
+        proposedDeathDate:
+          input.proposedDeathDate !== undefined ? input.proposedDeathDate.trim() : undefined,
+        proposedBio:
+          input.proposedBio !== undefined ? input.proposedBio.trim() : undefined,
+        status: 'pending',
+        createdAt: now
+      };
+
+      setEditRequests(prev => {
+        const next = [item, ...prev];
+        scheduleCacheWrite(EDIT_REQUESTS_KEY, next);
+        return next;
+      });
+
+      let cloudSynced = false;
+      if (db && auth?.currentUser) {
+        try {
+          await setDoc(doc(db, 'sadaqah_edit_requests', id), stripUndefined(item as unknown as Record<string, unknown>));
+          cloudSynced = true;
+        } catch {}
+      }
+      return { item, cloudSynced };
+    },
+    []
+  );
+
+  const reviewSadaqahEditRequest = useCallback(
+    async (
+      requestId: string,
+      decision: 'approved' | 'rejected',
+      options?: { adminNote?: string; reviewerName?: string }
+    ): Promise<boolean> => {
+      const req = editRequestsRef.current.find(r => r.id === requestId);
+      if (!req) return false;
+      const now = new Date().toISOString();
+
+      if (decision === 'approved') {
+        const patch: Partial<SadaqahMemorial> = {};
+        if (req.proposedFullName) patch.fullName = req.proposedFullName;
+        if (req.proposedFamilyGroupName !== undefined) patch.familyGroupName = req.proposedFamilyGroupName;
+        if (req.proposedRelationNote !== undefined) patch.relationNote = req.proposedRelationNote;
+        if (req.proposedDeathDate !== undefined) patch.deathDate = req.proposedDeathDate;
+        if (req.proposedBio !== undefined) patch.bio = req.proposedBio;
+
+        if (Object.keys(patch).length > 0) {
+          const applied = await updateMemorial(req.memorialId, patch);
+          if (!applied) return false;
+        }
+      }
+
+      const reqUpdate = stripUndefined({
+        status: decision,
+        adminNote: options?.adminNote?.trim() || undefined,
+        reviewedBy: options?.reviewerName?.trim() || 'الإدارة',
+        reviewedAt: now
+      });
+
+      if (db && auth?.currentUser) {
+        try {
+          await updateDoc(doc(db, 'sadaqah_edit_requests', requestId), reqUpdate);
+        } catch {
+          return false;
+        }
+      }
+
+      setEditRequests(prev => {
+        const next = prev.map(r =>
+          r.id === requestId
+            ? {
+                ...r,
+                status: decision,
+                adminNote: options?.adminNote?.trim() || r.adminNote,
+                reviewedBy: options?.reviewerName?.trim() || 'الإدارة',
+                reviewedAt: now
+              }
+            : r
+        );
+        scheduleCacheWrite(EDIT_REQUESTS_KEY, next);
+        return next;
+      });
+      return true;
+    },
+    [updateMemorial]
+  );
 
   const deleteMemorial = useCallback(async (id: string) => {
     setMemorials(prev => {
@@ -650,6 +843,7 @@ export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ child
         memorials,
         entries,
         reports,
+        editRequests,
         cmsConfig,
         updateCmsConfig,
         localAdhkar,
@@ -666,6 +860,8 @@ export const SadaqahProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateMemorial,
         deleteMemorial,
         addAuthorizedContributor,
+        submitSadaqahEditRequest,
+        reviewSadaqahEditRequest,
         addSadaqahEntry,
         deleteSadaqahEntry,
         submitSadaqahReport,

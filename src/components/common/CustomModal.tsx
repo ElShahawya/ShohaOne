@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { ModalPortal } from './ModalPortal';
 
 interface CustomModalProps {
   isOpen: boolean;
@@ -48,10 +49,11 @@ export const CustomModal: React.FC<CustomModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <ModalPortal isOpen={isOpen} onClose={onClose}>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity duration-200 animate-in fade-in"
+        className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm transition-opacity duration-200 animate-in fade-in"
         onClick={onClose}
       />
 
@@ -63,7 +65,7 @@ export const CustomModal: React.FC<CustomModalProps> = ({
         <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {icon && (
-              <div className="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/50 dark:border-blue-800/50 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+              <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/60 dark:border-emerald-800/50 flex items-center justify-center text-emerald-700 dark:text-emerald-400 shrink-0">
                 {icon}
               </div>
             )}
@@ -80,6 +82,7 @@ export const CustomModal: React.FC<CustomModalProps> = ({
           </div>
 
           <button
+            type="button"
             onClick={onClose}
             className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             aria-label="إغلاق النافذة"
@@ -89,7 +92,7 @@ export const CustomModal: React.FC<CustomModalProps> = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-4 sm:p-6 max-h-[78vh] overflow-y-auto overscroll-contain">
+        <div className="p-4 sm:p-6 max-h-[78dvh] overflow-y-auto overscroll-contain">
           {children}
         </div>
 
@@ -101,5 +104,6 @@ export const CustomModal: React.FC<CustomModalProps> = ({
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 };

@@ -4,6 +4,7 @@ import { CommunitySuggestion } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
 import { CustomSelect } from '../common/CustomSelect';
 import { notify } from '../../lib/notify';
+import { ModalPortal } from '../common/ModalPortal';
 
 interface CommunitySuggestionsModalProps {
   isOpen: boolean;
@@ -72,8 +73,9 @@ export const CommunitySuggestionsModal: React.FC<CommunitySuggestionsModalProps>
   };
 
   return (
+    <ModalPortal isOpen={isOpen} onClose={onClose} zIndexClass="z-[115]">
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
       dir="rtl"
     >
@@ -274,5 +276,6 @@ export const CommunitySuggestionsModal: React.FC<CommunitySuggestionsModalProps>
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

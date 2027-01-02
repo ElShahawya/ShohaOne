@@ -15,9 +15,11 @@ import {
   BookMarked,
   Layers,
   ExternalLink,
-  Save
+  Save,
+  FileEdit
 } from 'lucide-react';
 import { useSadaqah } from '../../context/SadaqahContext';
+import { useDirectory } from '../../context/DirectoryContext';
 import { CustomSelect } from '../common/CustomSelect';
 import { requestConfirm } from '../../lib/notify';
 import {
@@ -61,22 +63,27 @@ const BLOCK_KIND_OPTIONS: { value: SadaqahBlockKind; label: string }[] = [
   { value: 'charity', label: 'مبادرة صدقة جارية' }
 ];
 
-type AdminSubTab = 'memorials' | 'duas' | 'tasbeeh' | 'quran' | 'blocks' | 'reports';
+type AdminSubTab = 'memorials' | 'edit_requests' | 'duas' | 'tasbeeh' | 'quran' | 'blocks' | 'reports';
 
 export const SadaqahAdminTab: React.FC<SadaqahAdminTabProps> = ({ onSuccessToast }) => {
+  const { adminSession, currentUser, logAdminAction } = useDirectory();
   const {
     memorials,
     entries,
     reports,
+    editRequests,
     cmsConfig,
     updateCmsConfig,
     updateMemorial,
     deleteMemorial,
+    reviewSadaqahEditRequest,
     deleteSadaqahEntry,
     resolveSadaqahReport
   } = useSadaqah();
 
   const [subTab, setSubTab] = useState<AdminSubTab>('memorials');
+  const [editReqNotes, setEditReqNotes] = useState<Record<string, string>>({});
+  const [reviewingReqId, setReviewingReqId] = useState<string | null>(null);
 
   // Form states: New Dua
   const [duaText, setDuaText] = useState('');
@@ -115,6 +122,8 @@ export const SadaqahAdminTab: React.FC<SadaqahAdminTabProps> = ({ onSuccessToast
 
   const pendingMemorials = memorials.filter(m => m.status === 'pending');
   const pendingReports = reports.filter(r => r.status === 'pending');
+  const pendingEditRequests = editRequests.filter(r => r.status === 'pending');
+  const reviewerName = adminSession?.name || adminSession?.email || currentUser?.displayName || 'الإدارة';
 
   // ---- Handlers ----
   const handleAddDua = async (e: React.FormEvent) => {
@@ -279,6 +288,12 @@ export const SadaqahAdminTab: React.FC<SadaqahAdminTabProps> = ({ onSuccessToast
             <div className="text-lg font-black tabular-nums text-amber-200">{pendingMemorials.length}</div>
             <div className="text-[10px] text-amber-100/90 font-bold">بانتظار الاعتماد</div>
           </div>
+          {pendingEditRequests.length > 0 && (
+            <div className="px-3 py-2 rounded-2xl bg-sky-500/20 border border-sky-400/25 text-center min-w-[70px]">
+              <div className="text-lg font-black tabular-nums text-sky-200">{pendingEditRequests.length}</div>
+              <div className="text-[10px] text-sky-100/90 font-bold">طلبات تعديل</div>
+            </div>
+          )}
           {pendingReports.length > 0 && (
             <div className="px-3 py-2 rounded-2xl bg-rose-500/20 border border-rose-400/25 text-center min-w-[70px]">
               <div className="text-lg font-black tabular-nums text-rose-200">{pendingReports.length}</div>
@@ -288,10 +303,11 @@ export const SadaqahAdminTab: React.FC<SadaqahAdminTabProps> = ({ onSuccessToast
         </div>
       </div>
 
-      {/* 6 CMS Sub-Tabs */}
+      {/* 7 CMS Sub-Tabs */}
       <div className="flex flex-wrap gap-2">
         {[
           { id: 'memorials' as const, label: `الصفحات (${memorials.length})`, icon: Heart },
+          { id: 'edit_requests' as const, label: `طلبات التعديل (${pendingEditRequests.length})`, icon: FileEdit },
           { id: 'duas' as const, label: `الأدعية (${cmsConfig.customDuas.length}+)`, icon: BookMarked },
           { id: 'tasbeeh' as const, label: `السبحة والأذكار (${cmsConfig.customAdhkar.length}+)`, icon: Sparkles },
           { id: 'quran' as const, label: `المصحف والقرآن (${cmsConfig.mushafLinks.length})`, icon: BookOpen },
@@ -316,6 +332,148 @@ export const SadaqahAdminTab: React.FC<SadaqahAdminTabProps> = ({ onSuccessToast
           );
         })}
       </div>
+
+      {/* ==================== 1.5. MEMORIAL EDIT REQUESTS QUEUE ==================== */}
+      {subTab === 'edit_requests' && (
+        <div className="space-y-3">
+          {editRequests.length === 0 ? (
+            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-700 p-8 text-center text-xs font-bold text-slate-400">
+              لا توجد طلبات تعديل مرسلة لصفحات المتوفين حتى الآن.
+            </div>
+          ) : (
+            editRequests.map(req => {
+              const targetMemorial = memorials.find(m => m.id === req.memorialId);
+              const isBusy = reviewingReqId === req.id;
+              return (
+                <div
+                  key={req.id}
+                  className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-2xs"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="text-sm font-black text-slate-900 dark:text-white">{req.memorialName}</h4>
+                        <span
+                          className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${
+                            req.status === 'pending'
+                              ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                              : req.status === 'approved'
+                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
+                          }`}
+                        >
+                          {req.status === 'pending' ? 'بانتظار الموافقة' : req.status === 'approved' ? 'تم الاعتماد والتطبيق' : 'مرفوض'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        مقدم الطلب: <strong className="text-slate-700 dark:text-slate-200">{req.requesterName}</strong> · {new Date(req.createdAt).toLocaleDateString('ar-EG')}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50 text-xs font-bold text-amber-900 dark:text-amber-200">
+                    سبب التعديل: {req.reason}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    {req.proposedFullName && (
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70">
+                        <span className="text-[10px] text-slate-400 block font-bold">الاسم المقترح (الحالي: {targetMemorial?.fullName || '—'})</span>
+                        <span className="font-black text-emerald-700 dark:text-emerald-300">{req.proposedFullName}</span>
+                      </div>
+                    )}
+                    {req.proposedFamilyGroupName !== undefined && (
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70">
+                        <span className="text-[10px] text-slate-400 block font-bold">اسم العائلة المقترح (الحالي: {targetMemorial?.familyGroupName || 'غير محدد'})</span>
+                        <span className="font-black text-emerald-700 dark:text-emerald-300">{req.proposedFamilyGroupName || 'إزالة'}</span>
+                      </div>
+                    )}
+                    {req.proposedRelationNote !== undefined && (
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70">
+                        <span className="text-[10px] text-slate-400 block font-bold">صلة القرابة المقترحة</span>
+                        <span className="font-black text-emerald-700 dark:text-emerald-300">{req.proposedRelationNote}</span>
+                      </div>
+                    )}
+                    {req.proposedDeathDate !== undefined && (
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70">
+                        <span className="text-[10px] text-slate-400 block font-bold">تاريخ الوفاة المقترح</span>
+                        <span className="font-black text-emerald-700 dark:text-emerald-300">{req.proposedDeathDate}</span>
+                      </div>
+                    )}
+                    {req.proposedBio !== undefined && (
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 sm:col-span-2">
+                        <span className="text-[10px] text-slate-400 block font-bold">النبذة المقترحة</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200">{req.proposedBio}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {req.status === 'pending' && (
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <input
+                        type="text"
+                        maxLength={200}
+                        value={editReqNotes[req.id] || ''}
+                        onChange={e => setEditReqNotes(prev => ({ ...prev, [req.id]: e.target.value }))}
+                        placeholder="ملاحظة إدارية اختيارية..."
+                        className="flex-1 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                      />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={async () => {
+                            setReviewingReqId(req.id);
+                            try {
+                              const ok = await reviewSadaqahEditRequest(req.id, 'approved', {
+                                adminNote: editReqNotes[req.id],
+                                reviewerName
+                              });
+                              if (ok) {
+                                logAdminAction('APPROVE_SADAQAH_EDIT', req.memorialName, `اعتماد وتطبيق تعديل مقترح من ${req.requesterName}`);
+                                onSuccessToast(`تم اعتماد وتطبيق التعديل على «${req.memorialName}»`);
+                              }
+                            } finally {
+                              setReviewingReqId(null);
+                            }
+                          }}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>اعتماد وتطبيق</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={async () => {
+                            setReviewingReqId(req.id);
+                            try {
+                              const ok = await reviewSadaqahEditRequest(req.id, 'rejected', {
+                                adminNote: editReqNotes[req.id],
+                                reviewerName
+                              });
+                              if (ok) {
+                                logAdminAction('REJECT_SADAQAH_EDIT', req.memorialName, `رفض طلب تعديل من ${req.requesterName}`);
+                                onSuccessToast('تم رفض طلب التعديل');
+                              }
+                            } finally {
+                              setReviewingReqId(null);
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-black inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>رفض</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
 
       {/* ==================== 1. MEMORIALS MODERATION ==================== */}
       {subTab === 'memorials' && (

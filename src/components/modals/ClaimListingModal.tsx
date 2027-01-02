@@ -3,6 +3,7 @@ import { X, ShieldCheck, CheckCircle2, Upload, Phone, AlertCircle, FileText, Loc
 import { Listing } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
 import { notify } from '../../lib/notify';
+import { ModalPortal } from '../common/ModalPortal';
 
 interface ClaimListingModalProps {
   listing: Listing | null;
@@ -60,8 +61,9 @@ export const ClaimListingModal: React.FC<ClaimListingModalProps> = ({
   };
 
   return (
+    <ModalPortal isOpen={isOpen && Boolean(listing)} onClose={onClose} zIndexClass="z-[115]">
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
       dir="rtl"
     >
@@ -171,5 +173,6 @@ export const ClaimListingModal: React.FC<ClaimListingModalProps> = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };

@@ -607,14 +607,14 @@ function DirectoryMain() {
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={`${currentRoute.page}-${'categoryId' in currentRoute ? currentRoute.categoryId : ''}-${'listingId' in currentRoute ? currentRoute.listingId : ''}`}
-              initial={isFullScreenSubPage ? { opacity: 0, x: -20 } : { opacity: 0.72, y: 4 }}
-              animate={{ opacity: 1, x: 0, y: 0 }}
-              exit={isFullScreenSubPage ? { opacity: 0, x: 14 } : { opacity: 0.72, y: -3 }}
+              initial={{ opacity: 0.6 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0.6 }}
               transition={{
-                duration: isFullScreenSubPage ? 0.22 : 0.15,
+                duration: isFullScreenSubPage ? 0.16 : 0.12,
                 ease: [0.22, 1, 0.36, 1]
               }}
-              className="w-full max-w-full will-change-transform"
+              className="w-full max-w-full"
             >
           {/* Page 1: HOME */}
         {currentRoute.page === 'home' && (
@@ -836,7 +836,12 @@ function DirectoryMain() {
         {/* Page 21: SADAQAH JARIYAH & MEMORIAL PRAYERS */}
         {currentRoute.page === 'sadaqah' && (
           <ErrorBoundary moduleName="صدقة جارية لأهل شها">
-            <SadaqahPage initialMemorialId={currentRoute.memorialId} onShowToast={addToast} />
+            <SadaqahPage
+              initialMemorialId={currentRoute.memorialId}
+              initialFamily={currentRoute.family}
+              initialOwnerUid={currentRoute.ownerUid}
+              onShowToast={addToast}
+            />
           </ErrorBoundary>
         )}
           </motion.div>

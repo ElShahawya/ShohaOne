@@ -21,6 +21,7 @@ import {
 import { AdminMessageTopic, AdminMessage } from '../../types';
 import { useDirectory } from '../../context/DirectoryContext';
 import { notify } from '../../lib/notify';
+import { ModalPortal } from '../common/ModalPortal';
 
 interface ContactAdminModalProps {
   isOpen: boolean;
@@ -112,8 +113,9 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
   };
 
   return (
+    <ModalPortal isOpen={isOpen} onClose={onClose} zIndexClass="z-[115]">
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
       dir="rtl"
     >
@@ -386,5 +388,6 @@ export const ContactAdminModal: React.FC<ContactAdminModalProps> = ({
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 };

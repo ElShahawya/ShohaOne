@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ModalPortal } from '../common/ModalPortal';
 import {
   X,
   Calendar,
@@ -330,8 +331,9 @@ export const QuickBookOrOrderModal: React.FC<QuickBookOrOrderModalProps> = ({
   const isConfirmed = Boolean(confirmedBooking || confirmedOrder || confirmedTransport);
 
   return (
+    <ModalPortal isOpen={isOpen} onClose={onClose}>
     <div
-      className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in"
       dir="rtl"
       role="dialog"
       aria-modal="true"
@@ -913,5 +915,6 @@ export const QuickBookOrOrderModal: React.FC<QuickBookOrOrderModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

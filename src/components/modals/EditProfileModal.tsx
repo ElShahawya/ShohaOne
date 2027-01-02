@@ -41,6 +41,7 @@ import {
   InAppBookingApprovalStatus
 } from '../../types';
 import { CustomSelect } from '../common/CustomSelect';
+import { ModalPortal } from '../common/ModalPortal';
 import {
   SocialPlatformIcon,
   getSocialIconContainerClass
@@ -453,11 +454,18 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   ];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/65 backdrop-blur-sm"
-      dir="rtl"
-    >
-      <div className="relative w-full max-w-3xl bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col max-h-[93vh]">
+    <ModalPortal isOpen={isOpen} onClose={onClose}>
+      <div
+        className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in"
+        dir="rtl"
+        role="dialog"
+        aria-modal="true"
+        onClick={onClose}
+      >
+        <div
+          className="relative w-full max-w-3xl bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col max-h-[92dvh]"
+          onClick={e => e.stopPropagation()}
+        >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-gradient-to-l from-emerald-950 via-[#062823] to-slate-950 text-white">
           <div className="flex items-center gap-3 min-w-0">
@@ -1491,7 +1499,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             </button>
           </div>
         </form>
+        </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 };

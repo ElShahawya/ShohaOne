@@ -12,6 +12,7 @@ import {
   UniversalSearchResultsPanel,
   navigateForUniversalResult
 } from '../search/UniversalSearchResultsPanel';
+import { ModalPortal } from './ModalPortal';
 
 interface SpotlightSearchModalProps {
   isOpen: boolean;
@@ -131,8 +132,9 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
   };
 
   return (
+    <ModalPortal isOpen={isOpen} onClose={onClose} zIndexClass="z-[120]">
     <div
-      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-6 bg-slate-950/60 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 flex items-start sm:items-center justify-center p-3 sm:p-6 bg-slate-950/60 backdrop-blur-md animate-fade-in"
       onClick={onClose}
       dir="rtl"
     >
@@ -269,5 +271,6 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

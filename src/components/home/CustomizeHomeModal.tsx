@@ -1,5 +1,6 @@
 import React from 'react';
 import { X, ArrowUp, ArrowDown, Eye, EyeOff, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { ModalPortal } from '../common/ModalPortal';
 import {
   useCommunityHub,
   DEFAULT_HOME_WIDGETS,
@@ -35,8 +36,9 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({ isOpen, 
   };
 
   return (
+    <ModalPortal isOpen={isOpen} onClose={onClose}>
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm"
+      className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm"
       onClick={onClose}
       dir="rtl"
     >
@@ -139,5 +141,6 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({ isOpen, 
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

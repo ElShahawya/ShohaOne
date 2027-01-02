@@ -1729,7 +1729,7 @@ service cloud.firestore {
         resource.data.status == 'approved' ||
         (isSignedIn() && resource.data.createdByUid == request.auth.uid);
       allow create: if isSignedIn() && isValidId(memorialId) &&
-        incoming().keys().hasOnly(['id', 'fullName', 'relationNote', 'deathDate', 'bio', 'photoUrl', 'createdByUid', 'createdByName', 'allowFamilyContributions', 'status', 'prayersCount', 'tasbeehCount', 'quranCount', 'charityDeedsCount', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['id', 'fullName', 'familyGroupName', 'relationNote', 'deathDate', 'bio', 'photoUrl', 'createdByUid', 'createdByName', 'allowFamilyContributions', 'status', 'prayersCount', 'tasbeehCount', 'quranCount', 'charityDeedsCount', 'createdAt', 'updatedAt']) &&
         (!('id' in incoming()) || (incoming().id is string && incoming().id == memorialId)) &&
         incoming().fullName is string && incoming().fullName.size() >= 2 && incoming().fullName.size() <= 120 &&
         incoming().createdByUid is string && incoming().createdByUid == request.auth.uid &&
@@ -1740,13 +1740,14 @@ service cloud.firestore {
         incoming().quranCount == 0 && incoming().charityDeedsCount == 0 &&
         incoming().createdAt is string && incoming().createdAt.size() <= 40 &&
         incoming().updatedAt is string && incoming().updatedAt.size() <= 40 &&
+        (!('familyGroupName' in incoming()) || (incoming().familyGroupName is string && incoming().familyGroupName.size() <= 80)) &&
         (!('relationNote' in incoming()) || (incoming().relationNote is string && incoming().relationNote.size() <= 120)) &&
         (!('deathDate' in incoming()) || (incoming().deathDate is string && incoming().deathDate.size() <= 30)) &&
         (!('bio' in incoming()) || (incoming().bio is string && incoming().bio.size() <= 600)) &&
-        (!('photoUrl' in incoming()) || (incoming().photoUrl is string && incoming().photoUrl.size() <= 400000 && incoming().photoUrl.matches('^(https?://|data:image/).*')));
+        (!('photoUrl' in incoming()) || isValidSafeImageUrl(incoming().photoUrl, 400000));
       allow update: if isValidId(memorialId) && (
         (isAdmin() &&
-         incoming().keys().hasOnly(['id', 'fullName', 'relationNote', 'deathDate', 'bio', 'photoUrl', 'createdByUid', 'createdByName', 'allowFamilyContributions', 'status', 'prayersCount', 'tasbeehCount', 'quranCount', 'charityDeedsCount', 'createdAt', 'updatedAt']) &&
+         incoming().keys().hasOnly(['id', 'fullName', 'familyGroupName', 'relationNote', 'deathDate', 'bio', 'photoUrl', 'createdByUid', 'createdByName', 'allowFamilyContributions', 'status', 'prayersCount', 'tasbeehCount', 'quranCount', 'charityDeedsCount', 'createdAt', 'updatedAt']) &&
          (!('id' in incoming()) || (incoming().id is string && incoming().id == memorialId)) &&
          incoming().fullName is string && incoming().fullName.size() >= 2 && incoming().fullName.size() <= 120 &&
          incoming().createdByName is string && incoming().createdByName.size() <= 120 &&
@@ -1758,10 +1759,11 @@ service cloud.firestore {
          incoming().charityDeedsCount is int && incoming().charityDeedsCount >= 0 &&
          !incoming().diff(existing()).affectedKeys().hasAny(['createdByUid', 'createdByName', 'createdAt']) &&
          incoming().updatedAt is string && incoming().updatedAt.size() <= 40 &&
+         (!('familyGroupName' in incoming()) || (incoming().familyGroupName is string && incoming().familyGroupName.size() <= 80)) &&
          (!('relationNote' in incoming()) || (incoming().relationNote is string && incoming().relationNote.size() <= 120)) &&
          (!('deathDate' in incoming()) || (incoming().deathDate is string && incoming().deathDate.size() <= 30)) &&
          (!('bio' in incoming()) || (incoming().bio is string && incoming().bio.size() <= 600)) &&
-         (!('photoUrl' in incoming()) || (incoming().photoUrl is string && incoming().photoUrl.size() <= 400000 && incoming().photoUrl.matches('^(https?://|data:image/).*')))) ||
+         (!('photoUrl' in incoming()) || isValidSafeImageUrl(incoming().photoUrl, 400000))) ||
         // Single-field tightly bounded counter increment on approved memorials
         (isSignedIn() &&
          existing().get('status', '') == 'approved' &&
@@ -1780,29 +1782,34 @@ service cloud.firestore {
          (!incoming().diff(existing()).affectedKeys().hasAny(['charityDeedsCount']) ||
            (incoming().get('charityDeedsCount', 0) is int &&
             incoming().get('charityDeedsCount', 0) == existing().get('charityDeedsCount', 0) + 1))) ||
-        // Creator-only metadata & family contribution toggle update
+        // Creator-only metadata & family contribution toggle update (strict account ownership, active/pending only, required fields non-deletable)
         (isSignedIn() &&
          existing().get('createdByUid', '') == request.auth.uid &&
-         incoming().diff(existing()).affectedKeys().hasOnly(['relationNote', 'deathDate', 'bio', 'photoUrl', 'allowFamilyContributions', 'updatedAt']) &&
+         existing().get('status', '') in ['pending', 'approved'] &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'familyGroupName', 'relationNote', 'deathDate', 'bio', 'photoUrl', 'allowFamilyContributions', 'updatedAt']) &&
+         incoming().fullName is string && incoming().fullName.size() >= 2 && incoming().fullName.size() <= 120 &&
+         (!('familyGroupName' in incoming()) || (incoming().familyGroupName is string && incoming().familyGroupName.size() <= 80)) &&
          (!('relationNote' in incoming()) || (incoming().relationNote is string && incoming().relationNote.size() <= 120)) &&
          (!('deathDate' in incoming()) || (incoming().deathDate is string && incoming().deathDate.size() <= 30)) &&
          (!('bio' in incoming()) || (incoming().bio is string && incoming().bio.size() <= 600)) &&
-         (!('photoUrl' in incoming()) || (incoming().photoUrl is string && incoming().photoUrl.size() <= 400000 && incoming().photoUrl.matches('^(https?://|data:image/).*'))) &&
-         (!('allowFamilyContributions' in incoming()) || incoming().allowFamilyContributions is bool) &&
-         (!('updatedAt' in incoming()) || (incoming().updatedAt is string && incoming().updatedAt.size() <= 40))) ||
-        // Authorized family contributor content-only update (cannot modify allowFamilyContributions or grants)
+         (!('photoUrl' in incoming()) || isValidSafeImageUrl(incoming().photoUrl, 400000)) &&
+         incoming().allowFamilyContributions is bool &&
+         incoming().updatedAt is string && incoming().updatedAt.size() <= 40) ||
+        // Authorized family contributor content-only update (approved only; cannot modify fullName, allowFamilyContributions, or grants; updatedAt required)
         (isSignedIn() &&
+         existing().get('status', '') == 'approved' &&
          existing().get('allowFamilyContributions', false) == true &&
          request.auth.token.get('email_verified', false) == true &&
          request.auth.token.get('email', '') is string &&
          request.auth.token.get('email', '').size() > 0 &&
          exists(/databases/$(database)/documents/sadaqah_memorials/$(memorialId)/contributors/$(request.auth.token.get('email', '').lower())) &&
-         incoming().diff(existing()).affectedKeys().hasOnly(['relationNote', 'deathDate', 'bio', 'photoUrl', 'updatedAt']) &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['familyGroupName', 'relationNote', 'deathDate', 'bio', 'photoUrl', 'updatedAt']) &&
+         (!('familyGroupName' in incoming()) || (incoming().familyGroupName is string && incoming().familyGroupName.size() <= 80)) &&
          (!('relationNote' in incoming()) || (incoming().relationNote is string && incoming().relationNote.size() <= 120)) &&
          (!('deathDate' in incoming()) || (incoming().deathDate is string && incoming().deathDate.size() <= 30)) &&
          (!('bio' in incoming()) || (incoming().bio is string && incoming().bio.size() <= 600)) &&
-         (!('photoUrl' in incoming()) || (incoming().photoUrl is string && incoming().photoUrl.size() <= 400000 && incoming().photoUrl.matches('^(https?://|data:image/).*'))) &&
-         (!('updatedAt' in incoming()) || (incoming().updatedAt is string && incoming().updatedAt.size() <= 40)))
+         (!('photoUrl' in incoming()) || isValidSafeImageUrl(incoming().photoUrl, 400000)) &&
+         incoming().updatedAt is string && incoming().updatedAt.size() <= 40)
       );
       allow delete: if isAdmin() || (isSignedIn() && existing().get('createdByUid', '') == request.auth.uid);
 
@@ -1878,6 +1885,40 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
         incoming().status in ['pending', 'resolved', 'dismissed'];
       allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // Admin-moderated edit requests for Sadaqah memorials (non-owners can only request edits; Admin reviews & applies)
+    match /sadaqah_edit_requests/{requestId} {
+      allow get: if isAdmin() ||
+        (isSignedIn() && resource != null && existing().get('requesterUid', '') == request.auth.uid);
+      allow list: if isAdmin() ||
+        (isSignedIn() && resource.data.requesterUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(requestId) &&
+        incoming().keys().hasOnly(['id', 'memorialId', 'memorialName', 'requesterUid', 'requesterName', 'reason', 'proposedFullName', 'proposedFamilyGroupName', 'proposedRelationNote', 'proposedDeathDate', 'proposedBio', 'status', 'createdAt']) &&
+        incoming().keys().hasAny(['proposedFullName', 'proposedFamilyGroupName', 'proposedRelationNote', 'proposedDeathDate', 'proposedBio']) &&
+        (!('id' in incoming()) || (incoming().id is string && incoming().id == requestId)) &&
+        incoming().memorialId is string && isValidId(incoming().memorialId) &&
+        exists(/databases/$(database)/documents/sadaqah_memorials/$(incoming().memorialId)) &&
+        get(/databases/$(database)/documents/sadaqah_memorials/$(incoming().memorialId)).data.get('status', '') == 'approved' &&
+        incoming().memorialName is string && incoming().memorialName.size() >= 1 && incoming().memorialName.size() <= 140 &&
+        incoming().requesterUid is string && incoming().requesterUid == request.auth.uid &&
+        incoming().requesterName is string && incoming().requesterName.size() >= 1 && incoming().requesterName.size() <= 120 &&
+        incoming().reason is string && incoming().reason.size() >= 3 && incoming().reason.size() <= 400 &&
+        (!('proposedFullName' in incoming()) || (incoming().proposedFullName is string && incoming().proposedFullName.size() >= 2 && incoming().proposedFullName.size() <= 120)) &&
+        (!('proposedFamilyGroupName' in incoming()) || (incoming().proposedFamilyGroupName is string && incoming().proposedFamilyGroupName.size() <= 80)) &&
+        (!('proposedRelationNote' in incoming()) || (incoming().proposedRelationNote is string && incoming().proposedRelationNote.size() <= 120)) &&
+        (!('proposedDeathDate' in incoming()) || (incoming().proposedDeathDate is string && incoming().proposedDeathDate.size() <= 30)) &&
+        (!('proposedBio' in incoming()) || (incoming().proposedBio is string && incoming().proposedBio.size() <= 600)) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt is string && incoming().createdAt.size() <= 40;
+      allow update: if isAdmin() && isValidId(requestId) &&
+        existing().get('status', '') == 'pending' &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'reviewedBy', 'reviewedAt']) &&
+        incoming().status in ['approved', 'rejected'] &&
+        (!('adminNote' in incoming()) || (incoming().adminNote is string && incoming().adminNote.size() <= 400)) &&
+        (!('reviewedBy' in incoming()) || (incoming().reviewedBy is string && incoming().reviewedBy.size() <= 120)) &&
+        (!('reviewedAt' in incoming()) || (incoming().reviewedAt is string && incoming().reviewedAt.size() <= 40));
+      allow delete: if isAdmin() && isValidId(requestId);
     }
 
     // Strictly private, owner-isolated workspaces gated by Admin-approved 'workspace' access grant with locked activityType immutability

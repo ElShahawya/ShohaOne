@@ -5,6 +5,7 @@ import {
   PassCheckInResult,
   WorkspaceRecord
 } from '../../context/WorkspaceContext';
+import { ModalPortal } from '../common/ModalPortal';
 
 interface PassCheckInKioskModalProps {
   activityConfig: ActivityTypeConfig;
@@ -72,8 +73,9 @@ export const PassCheckInKioskModal: React.FC<PassCheckInKioskModalProps> = ({
   const memberWord = activityConfig.entityLabels.client;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in" dir="rtl">
-      <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-emerald-500/25 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+    <ModalPortal isOpen={true} onClose={onClose} zIndexClass="z-[115]">
+    <div className="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in" dir="rtl" onClick={onClose}>
+      <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-emerald-500/25 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]" onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div className="px-5 py-4 bg-gradient-to-l from-emerald-900 via-emerald-800 to-teal-800 text-white flex items-center justify-between">
           <div>
@@ -201,5 +203,6 @@ export const PassCheckInKioskModal: React.FC<PassCheckInKioskModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
